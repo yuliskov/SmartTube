@@ -33,10 +33,12 @@ public class SabrMatroskaAdapter extends MatroskaExtractor {
     public int read(ExtractorInput input, PositionHolder seekPosition)
             throws IOException, InterruptedException {
         int result = RESULT_END_OF_INPUT;
+        boolean readCompleted = false;
 
         try {
             extractorInput.init(input);
             result = super.read(extractorInput, seekPosition);
+            readCompleted = true;
         } catch (SabrReloadPlayerError | SabrBackoffError | PoTokenError | SabrProtocolError e) {
             // Swallowed below, a SabrProtocolError ended the chunk as if it had loaded, empty, and the app never heard of it
             Log.e(TAG, "Propagating SABR control signal: %s", e.getMessage());
@@ -54,7 +56,12 @@ public class SabrMatroskaAdapter extends MatroskaExtractor {
             }
         } finally {
             if (result != RESULT_CONTINUE) {
-                Log.e(TAG, "MatroskaAdapter: disposing, result=%s", result);
+                // The normal end of a chunk isn't an error. When super.read() throws, result keeps its initial value.
+                if (readCompleted && result == RESULT_END_OF_INPUT) {
+                    Log.d(TAG, "MatroskaAdapter: disposing, result=%s", result);
+                } else {
+                    Log.e(TAG, "MatroskaAdapter: disposing, result=%s, completed=%s", result, readCompleted);
+                }
                 extractorInput.dispose();
             }
         }
