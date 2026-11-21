@@ -82,6 +82,7 @@ public class SabrFragmentedMp4Adapter extends FragmentedMp4Extractor {
     public int read(ExtractorInput input, PositionHolder seekPosition)
             throws IOException, InterruptedException {
         int result = RESULT_END_OF_INPUT;
+        boolean readCompleted = false;
 
         try {
             extractorInput.init(input);
@@ -91,6 +92,7 @@ public class SabrFragmentedMp4Adapter extends FragmentedMp4Extractor {
             // SabrExtractorInput#endInitResponseAtSample). Kept apart till that returns: a backoff it throws leaves the result
             // unset, so the input is disposed below.
             result = read == RESULT_CONTINUE && extractorInput.endInitResponseAtSample() ? RESULT_END_OF_INPUT : read;
+            readCompleted = true;
         } catch (IOException | IllegalStateException e) {
             IOException connectionError = SabrStream.getConnectionError(e);
 
@@ -105,7 +107,12 @@ public class SabrFragmentedMp4Adapter extends FragmentedMp4Extractor {
             sabrStream.setResponseError(connectionError);
         } finally {
             if (result != RESULT_CONTINUE) {
-                Log.e(TAG, "Mp4Adapter: disposing, result=%s", result);
+                // The normal end of a chunk isn't an error. When super.read() throws, result keeps its initial value.
+                if (readCompleted && result == RESULT_END_OF_INPUT) {
+                    Log.d(TAG, "Mp4Adapter: disposing, result=%s", result);
+                } else {
+                    Log.e(TAG, "Mp4Adapter: disposing, result=%s, completed=%s", result, readCompleted);
+                }
                 extractorInput.dispose();
             }
         }
