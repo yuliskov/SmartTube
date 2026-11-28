@@ -728,6 +728,12 @@ public class VideoStateController extends BasePlayerController {
             return true;
         }
 
+        // A position saved during the current session
+        // must take priority over remote YouTube history.
+        if (state.timestamp >= getStateService().getSessionStartTimeMs()) {
+            return false;
+        }
+
         // Web live position is broken. Ignore it.
         if (item.isLive || item.getPositionMs() <= 0) {
             return false;
@@ -736,7 +742,9 @@ public class VideoStateController extends BasePlayerController {
         float posPercents1 = state.positionMs * 100f / state.durationMs;
         float posPercents2 = item.getPositionMs() * 100f / item.getDurationMs();
 
-        return (posPercents2 != 0 && Math.abs(posPercents1 - posPercents2) > 3) && state.timestamp < item.timestamp;
+        return (posPercents2 != 0 &&
+                Math.abs(posPercents1 - posPercents2) > 3) &&
+                state.timestamp < item.timestamp;
     }
 
     private void syncWithPlaylists() {

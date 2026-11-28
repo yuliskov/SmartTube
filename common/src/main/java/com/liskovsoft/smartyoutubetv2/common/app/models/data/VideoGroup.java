@@ -467,10 +467,12 @@ public class VideoGroup {
         video.setGroup(this);
 
         VideoStateService stateService = VideoStateService.instance(null);
-        // Keep remote completion when an older local playback position exists.
-        if (stateService != null && video.percentWatched == -1) {
+        if (stateService != null && video.videoId != null) {
             State state = stateService.getByVideoId(video.videoId);
-            video.sync(state);
+            if (state != null && (video.percentWatched == -1 ||
+                    state.timestamp >= stateService.getSessionStartTimeMs())) {
+                video.sync(state);
+            }
         }
 
         mVideos.add(idx, video);
