@@ -85,20 +85,20 @@ public class VideoStateService implements ProfileChangeListener {
         return mStates.isEmpty();
     }
 
-public void save(State state) {
-if (state == null || state.video == null ||
-        state.video.videoId == null) {
-    return;
-}
-    String videoId = state.video.videoId;
+    public void save(State state) {
+        if (state == null || state.video == null ||
+            state.video.videoId == null) {
+        return;
+        }
+        String videoId = state.video.videoId;
 
-    Helpers.removeIf(mStates,
-            existing -> existing.video != null &&
-                    Helpers.equals(existing.video.videoId, videoId));
+        Helpers.removeIf(mStates,
+                existing -> existing.video != null &&
+                        Helpers.equals(existing.video.videoId, videoId));
 
-    mStates.add(state);
-    persistState();
-}
+        mStates.add(state);
+        persistState();
+    }
 
     public void clear() {
         mStates.clear();
