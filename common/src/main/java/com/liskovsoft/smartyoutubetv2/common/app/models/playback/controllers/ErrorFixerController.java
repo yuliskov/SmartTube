@@ -52,7 +52,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
     private void handleUnthrownErrorsIfNeeded() {
         // Handle only those errors where the video not playing but not sign of buffering
-        if (getPlayer() == null || !getPlayer().getPlayWhenReady() || mBufferingDetector.isBuffering()) {
+        if (getPlayer() == null || getPlayer().getPositionMs() < 58_000 || !getPlayer().getPlayWhenReady() || mBufferingDetector.isBuffering()) {
             return;
         }
 
