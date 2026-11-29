@@ -1,6 +1,6 @@
-# SmartTube Voice: voice-only (music removed) mode
+# Voice-only (music removed) mode
 
-This fork adds a **Voice only** mode to SmartTube's own player. The AI model (the Spleeter 2-stem vocals model, fp32 ONNX, run directly on ONNX Runtime) runs on the TV or phone itself. No server or computer is needed.
+This adds a **Voice only** mode to SmartTube's own player. The AI model (the Spleeter 2-stem vocals model, fp32 ONNX, run directly on ONNX Runtime) runs on the TV or phone itself. No server or computer is needed.
 
 ## Build
 
@@ -9,7 +9,7 @@ This fork adds a **Voice only** mode to SmartTube's own player. The AI model (th
 ./gradlew :smarttubetv:assembleStfdroidDebug
 ```
 
-The APKs are written to `smarttubetv/build/outputs/apk/stfdroid/debug/`. Use `armeabi-v7a` for Chromecast with Google TV and most TV boxes, and `arm64-v8a` for phones. The app installs as **SmartTube Voice** (`app.smarttube.voice`) next to the normal SmartTube.
+The APKs are written to `smarttubetv/build/outputs/apk/stfdroid/debug/`. Use `armeabi-v7a` for Chromecast with Google TV and most TV boxes, and `arm64-v8a` for phones.
 
 ## Use
 
