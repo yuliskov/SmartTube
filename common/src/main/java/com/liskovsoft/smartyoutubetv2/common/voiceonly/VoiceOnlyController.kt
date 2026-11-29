@@ -19,6 +19,7 @@ import com.liskovsoft.googlecommon.common.helpers.DefaultHeaders
 import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.sharedutils.helpers.MessageHelpers
+import com.liskovsoft.smartyoutubetv2.common.R
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerController
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.HQDialogController
@@ -33,7 +34,7 @@ import kotlin.math.abs
  * player plays the vocals-only audio that [VoiceEngine] makes on this device, kept in sync with
  * the video. If the piece under the playhead is not cleaned yet, the video waits for it.
  *
- * Toggle: red button on the remote, or the player settings (gear) dialog.
+ * Toggle: Settings > Player > Voice only, the player's HQ menu, or the red button on the remote.
  */
 class VoiceOnlyController : BasePlayerController() {
     private val handler = Handler(Looper.getMainLooper())
@@ -83,24 +84,24 @@ class VoiceOnlyController : BasePlayerController() {
 
     private fun setEnabled(on: Boolean) {
         val ctx = context ?: return
-        Log.i(TAG, "enabled=$on")
-        prefs(ctx).edit().putBoolean(KEY_ENABLED, on).apply()
+        if (on && !isSupported(ctx)) { note(ctx.getString(R.string.voice_only_unsupported)); addSettingsSwitch(); return }
+        setEnabled(ctx, on)
         addSettingsSwitch()
         if (on) {
-            MessageHelpers.showMessage(ctx, "Voice only: ON (music removed)")
+            MessageHelpers.showMessage(ctx, ctx.getString(R.string.voice_only_on))
             maybeStart()
         } else {
-            MessageHelpers.showMessage(ctx, "Voice only: OFF (original sound)")
+            MessageHelpers.showMessage(ctx, ctx.getString(R.string.voice_only_off))
             stopSession()
-            Thread { VoiceModel.release() }.start()
         }
     }
 
     private fun addSettingsSwitch() {
         val ctx = context ?: return
         val hq = getController(HQDialogController::class.java) ?: return
-        hq.addCategory(OptionCategory.from(CATEGORY_ID, OptionCategory.TYPE_SINGLE_SWITCH, TITLE,
-            UiOptionItem.from(TITLE, { option -> setEnabled(option.isSelected) }, isEnabled(ctx))))
+        val title = ctx.getString(R.string.voice_only)
+        hq.addCategory(OptionCategory.from(CATEGORY_ID, OptionCategory.TYPE_SINGLE_SWITCH, title,
+            UiOptionItem.from(title, { option -> setEnabled(option.isSelected) }, isEnabled(ctx))))
     }
 
     private fun note(msg: String) { Log.i(TAG, msg); context?.let { MessageHelpers.showMessage(it, msg) } }
@@ -110,8 +111,8 @@ class VoiceOnlyController : BasePlayerController() {
         val p = player ?: return
         val v = video ?: return
         if (!isEnabled(ctx) || session?.engine?.videoId == v.videoId) return
-        if (Build.VERSION.SDK_INT < 23 || !NativeSeparator.isAvailable()) {
-            note("Voice only is not supported on this device"); return
+        if (!isSupported(ctx)) {
+            note(ctx.getString(R.string.voice_only_unsupported)); return
         }
         val info = getController(VideoLoaderController::class.java)?.lastFormatInfo
         if (info == null || info.videoId != v.videoId) { Log.w(TAG, "no format info for ${v.videoId}"); return }
@@ -222,7 +223,6 @@ class VoiceOnlyController : BasePlayerController() {
 
     companion object {
         private const val TAG = "VoiceOnly"
-        private const val TITLE = "Voice only (remove music)"
         private const val CATEGORY_ID = 0x70CE
         private const val KEY_ENABLED = "enabled"
         private const val TICK_MS = 250L
@@ -232,7 +232,26 @@ class VoiceOnlyController : BasePlayerController() {
 
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("voice_only", Context.MODE_PRIVATE)
 
-        /** On by default: this build exists for voice-only playback. */
-        @JvmStatic fun isEnabled(ctx: Context?) = ctx != null && prefs(ctx).getBoolean(KEY_ENABLED, true)
+        private var bundled: Boolean? = null
+
+        /**
+         * True when this device and build can run voice-only mode: Android 6+, an ARM build with the
+         * native library, and the AI model packed into the APK (scripts/fetch-voice-only.sh).
+         */
+        @JvmStatic fun isSupported(ctx: Context): Boolean {
+            if (Build.VERSION.SDK_INT < 23 || !NativeSeparator.isAvailable()) return false
+            return bundled ?: (runCatching { ctx.assets.list("voiceonly")?.contains("vocals.onnx") == true }.getOrDefault(false)
+                .also { bundled = it })
+        }
+
+        /** The user's choice from Settings > Player or the player's HQ menu. Defaults to on when the build includes the model. */
+        @JvmStatic fun isEnabled(ctx: Context?) = ctx != null && isSupported(ctx) && prefs(ctx).getBoolean(KEY_ENABLED, true)
+
+        /** Saves the choice; turning it off also frees the model's memory. The next video picks it up. */
+        @JvmStatic fun setEnabled(ctx: Context, on: Boolean) {
+            Log.i(TAG, "enabled=$on")
+            prefs(ctx).edit().putBoolean(KEY_ENABLED, on).apply()
+            if (!on) Thread { VoiceModel.release() }.start()
+        }
     }
 }

@@ -13,7 +13,8 @@ The APKs are written to `smarttubetv/build/outputs/apk/stfdroid/debug/`. Use `ar
 
 ## Use
 
-- Voice only is **on by default**. To switch it off or on, open the player's **HQ** button (Advanced playback settings) and use **Voice only (remove music)**. A **red** remote button also toggles it, if your remote has one.
+- Turn it on or off in **Settings → Player → Voice only (remove music)**. The same switch is in the player's **HQ** menu, and the **red** remote button toggles it too, if your remote has one. All three change the same setting.
+- It is on by default only when the build includes the AI model. A build made without `scripts/fetch-voice-only.sh` behaves like stock SmartTube, and the switch says the feature isn't available.
 - When you open a video, the first clean audio is ready after about 5–10 s. Until then the video is paused. After that the AI stays ahead of playback.
 
 ## How it works
