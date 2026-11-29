@@ -111,7 +111,11 @@ internal class BlockHttpSource(private val url: String, private val userAgent: S
         return if (done == 0) -1 else done
     }
 
-    override fun close() { closed = true }
+    // MediaExtractor.release() calls close(); the source is shared across chunks, so ignore it.
+    override fun close() {}
+
+    /** Stops all further fetches (the engine is shutting down). */
+    fun shutdown() { closed = true }
 
     private companion object {
         const val BLOCK = 1L shl 20

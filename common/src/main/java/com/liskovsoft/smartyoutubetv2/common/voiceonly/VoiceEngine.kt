@@ -64,7 +64,7 @@ internal class VoiceEngine(
 
     fun stop() {
         stopped = true
-        src.close()
+        src.shutdown()
         io.shutdownNow()
     }
 
