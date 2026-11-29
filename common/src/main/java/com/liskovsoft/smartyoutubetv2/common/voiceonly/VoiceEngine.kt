@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 
 /** The Spleeter model, loaded once and shared by all videos (about 290 MB of RAM while loaded). */
 internal object VoiceModel {
-    private val FILES = listOf("vocals.int8.onnx", "accompaniment.int8.onnx")
+    private val FILES = listOf("vocals.onnx", "accompaniment.onnx") // fp32: ~1.4x faster than int8 on 32-bit ARM TVs
     private var sep: NativeSeparator? = null
 
     @Synchronized fun get(ctx: Context): NativeSeparator {
@@ -48,7 +48,7 @@ internal class VoiceEngine(
     val duration: Double,
 ) {
     val plan = ChunkPlan.plan(duration)
-    private val dir = File(ctx.cacheDir, "voiceonly/$videoId").apply { mkdirs(); setLastModified(System.currentTimeMillis()) }
+    private val dir = File(ctx.cacheDir, "voiceonly/$videoId.p$PLAN_VERSION").apply { mkdirs(); setLastModified(System.currentTimeMillis()) }
     private val ready = BooleanArray(plan.size) { file(it).isFile }
     private val src = BlockHttpSource(audioUrl, userAgent)
     private val io = Executors.newSingleThreadExecutor()
@@ -97,7 +97,11 @@ internal class VoiceEngine(
                 val (wa, _) = window(i)
                 val t0 = SystemClock.elapsedRealtime()
                 val job = pre?.takeIf { it.first == i }?.second ?: run { pre?.second?.cancel(true); decodeAsync(i).second }
-                val (l, r) = job.get()
+                val (l0, r0) = job.get()
+                // Never feed more than the window: a few extra samples would cost a whole extra block.
+                val cap = window(i).let { (x, y) -> ((y - x) * AudioDecoder.SR).roundToInt() }
+                val l = if (l0.size > cap) l0.copyOf(cap) else l0
+                val r = if (r0.size > cap) r0.copyOf(cap) else r0
                 if (stopped) break
                 pre = next(skip = i)?.let { decodeAsync(it) } // fetch/decode the next piece while the AI works on this one
                 val tDec = SystemClock.elapsedRealtime()
@@ -142,5 +146,9 @@ internal class VoiceEngine(
         all.sortedByDescending { it.lastModified() }.drop(1).forEach { it.deleteRecursively() }
     }
 
-    companion object { private const val TAG = "VoiceOnly" }
+    companion object {
+        private const val TAG = "VoiceOnly"
+        /** Bump when [ChunkPlan] changes, so pieces cut the old way are never reused. */
+        private const val PLAN_VERSION = 2
+    }
 }

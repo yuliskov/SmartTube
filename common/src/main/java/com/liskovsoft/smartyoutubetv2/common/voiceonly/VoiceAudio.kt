@@ -13,31 +13,30 @@ import java.nio.ByteOrder
 import kotlin.math.round
 import kotlin.math.roundToInt
 
-/** How a video is cut into pieces for the AI: a short first piece so sound starts fast, then even pieces. */
+/**
+ * How a video is cut into pieces for the AI. Spleeter works on fixed blocks of 512 STFT frames
+ * (about 11.9 s) and sherpa-onnx pads every input up to whole blocks, so a window even slightly
+ * longer than a block costs a whole extra block. Each piece's window (the piece plus its context)
+ * is therefore sized to fit one block. Short pieces also mean the sound starts fast and a seek
+ * waits for only one block of work.
+ */
 internal object ChunkPlan {
-    const val FIRST_S = 10.0
-    const val CHUNK_S = 30.0
+    /** One block (511 hops of 1024 samples at 44.1 kHz, so at most 512 frames) minus a small margin. */
+    const val WINDOW_S = 511 * 1024 / 44100.0 - 0.02
     /** Extra audio fed to the model on each side and trimmed off afterwards, so piece edges sound clean. */
-    const val CONTEXT_S = 1.0
+    const val CONTEXT_S = 0.5
 
-    fun plan(total: Double, first: Double = FIRST_S, size: Double = CHUNK_S): List<Pair<Double, Double>> {
-        if (total <= 0) return emptyList()
-        if (total <= first) return listOf(0.0 to total)
-        val out = mutableListOf(0.0 to first)
-        val rest = total - first
-        val nFull = (rest / size).toInt()
-        val rem = rest - nFull * size
-        for (i in 0 until nFull) { val s = first + i * size; out += s to s + size }
-        if (rem > 1e-6) {
-            if (nFull == 0 && rem < size / 2) return listOf(0.0 to r3(total))
-            if (rem >= size / 2 || nFull == 0) out += out.last().second to total
-            else {
-                val (a, _) = out.removeAt(out.size - 1)
-                val mid = a + (total - a) / 2
-                out += a to mid; out += mid to total
-            }
+    fun plan(total: Double): List<Pair<Double, Double>> {
+        val out = ArrayList<Pair<Double, Double>>()
+        var s = 0.0
+        while (s < total - 1e-6) {
+            val e = s + WINDOW_S - (if (s > 0) CONTEXT_S else 0.0)
+            if (e >= total) { out += s to r3(total); break } // last piece needs no right context
+            val end = r3(e - CONTEXT_S)
+            out += s to end
+            s = end
         }
-        return out.map { r3(it.first) to r3(it.second) }
+        return out
     }
 
     private fun r3(x: Double) = round(x * 1000) / 1000
