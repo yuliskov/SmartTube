@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+project(hmsep C)
+set(SHERPA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI})
+add_library(sherpa-onnx-c-api SHARED IMPORTED)
+set_target_properties(sherpa-onnx-c-api PROPERTIES IMPORTED_LOCATION ${SHERPA_DIR}/libsherpa-onnx-c-api.so)
+add_library(hmsep SHARED hm_sep.c)
+target_link_libraries(hmsep sherpa-onnx-c-api log)
