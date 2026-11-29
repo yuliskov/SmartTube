@@ -1,7 +1,7 @@
 package org.hatemusic.app.ondevice;
 
 /**
- * Spleeter 2-stem vocals through sherpa-onnx (C API, see common/src/main/cpp/hm_sep.c).
+ * Spleeter 2-stem vocals from the vocals model alone, on ONNX Runtime (see common/src/main/cpp/hm_vocals.c).
  * The package name is fixed by the JNI symbol names in hm_sep.c.
  */
 public final class NativeSeparator implements AutoCloseable {
@@ -21,26 +21,20 @@ public final class NativeSeparator implements AutoCloseable {
         return sLoadError == null;
     }
 
-    public NativeSeparator(String vocals, String accompaniment, int threads) {
+    /** Throws IllegalStateException if the model can't be loaded. */
+    public NativeSeparator(String vocals, int threads) {
         if (sLoadError != null) {
             throw new IllegalStateException("Voice-only native library is missing", sLoadError);
         }
-        mHandle = nCreate(vocals, accompaniment, threads);
-        if (mHandle == 0) {
-            throw new IllegalStateException("Could not load the AI model");
-        }
+        mHandle = nCreate(vocals, threads);
     }
 
-    /** Planar stereo in; returns planar vocals [L..., R...]. Output may be a few samples short. */
-    public synchronized float[] vocals(float[] left, float[] right, int sampleRate) {
+    /** Planar 44.1 kHz stereo in; returns planar vocals [L..., R...]. Output may be a few samples short. */
+    public synchronized float[] vocals(float[] left, float[] right) {
         if (mHandle == 0) {
             throw new IllegalStateException("closed");
         }
-        float[] out = nVocals(mHandle, left, right, sampleRate);
-        if (out == null) {
-            throw new IllegalStateException("separation failed");
-        }
-        return out;
+        return nVocals(mHandle, left, right);
     }
 
     @Override
@@ -51,7 +45,7 @@ public final class NativeSeparator implements AutoCloseable {
         }
     }
 
-    private static native long nCreate(String vocals, String accompaniment, int threads);
+    private static native long nCreate(String vocals, int threads);
     private static native void nDestroy(long h);
-    private static native float[] nVocals(long h, float[] l, float[] r, int sampleRate);
+    private static native float[] nVocals(long h, float[] l, float[] r);
 }

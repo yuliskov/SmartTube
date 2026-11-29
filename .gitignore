@@ -75,4 +75,5 @@ hs_err_pid*.log
 # Voice-only mode: fetched by scripts/fetch-voice-only.sh
 /common/src/main/jniLibs/
 /common/src/main/assets/voiceonly/
+/common/src/main/cpp/ort/
 /common/.cxx/

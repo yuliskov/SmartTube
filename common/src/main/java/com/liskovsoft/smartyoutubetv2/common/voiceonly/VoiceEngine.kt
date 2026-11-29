@@ -13,9 +13,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import kotlin.math.roundToInt
 
-/** The Spleeter model, loaded once and shared by all videos (about 290 MB of RAM while loaded). */
+/** The Spleeter vocals model, loaded once and shared by all videos. */
 internal object VoiceModel {
-    private val FILES = listOf("vocals.onnx", "accompaniment.onnx") // fp32: ~1.4x faster than int8 on 32-bit ARM TVs
+    private val FILES = listOf("vocals.onnx") // fp32: ~1.4x faster than int8 on 32-bit ARM TVs
     private var sep: NativeSeparator? = null
 
     @Synchronized fun get(ctx: Context): NativeSeparator {
@@ -27,8 +27,9 @@ internal object VoiceModel {
             dir.deleteRecursively()
             check(stage.renameTo(dir)) { "Could not install the AI model" }
         }
+        File(dir, "accompaniment.onnx").delete() // left by older builds, which ran both models
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
-        return NativeSeparator(File(dir, FILES[0]).path, File(dir, FILES[1]).path, threads).also { sep = it }
+        return NativeSeparator(File(dir, FILES[0]).path, threads).also { sep = it }
     }
 
     /** Frees the model's memory. Blocks while a separation is running, so call it off the main thread. */
@@ -105,7 +106,7 @@ internal class VoiceEngine(
                 if (stopped) break
                 pre = next(skip = i)?.let { decodeAsync(it) } // fetch/decode the next piece while the AI works on this one
                 val tDec = SystemClock.elapsedRealtime()
-                val out = sep.vocals(l, r, AudioDecoder.SR)
+                val out = sep.vocals(l, r)
                 val n2 = out.size / 2
                 Log.i(TAG, "$videoId chunk $i ${b - a}s waitAudio=${tDec - t0}ms separate=${SystemClock.elapsedRealtime() - tDec}ms")
                 writeWav(file(i), out, n2, ((a - wa) * AudioDecoder.SR).roundToInt(), ((b - a) * AudioDecoder.SR).roundToInt())
