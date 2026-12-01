@@ -352,25 +352,6 @@ public class SabrStream {
         return processor.isLive();
     }
 
-    /**
-     * Of a live stream, the newest segment the server has (see LiveMetadata), -1 before it says
-     */
-    public long getLiveSegmentDurationMs() {
-        return processor.getLiveSegmentTargetDurationSec() * 1_000L;
-    }
-
-    public long getLiveStartPositionMs() {
-        return processor.getLiveStartPositionMs();
-    }
-
-    public long getLiveEdgeMs() {
-        return processor.getLiveEdgeMs();
-    }
-
-    public long getMinSeekableTimeMs() {
-        return processor.getMinSeekableTimeMs();
-    }
-
     public long getLiveHeadSequenceNumber() {
         return processor.getLiveHeadSequenceNumber();
     }

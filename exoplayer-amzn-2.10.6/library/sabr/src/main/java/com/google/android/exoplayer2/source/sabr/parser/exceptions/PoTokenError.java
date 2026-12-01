@@ -7,7 +7,7 @@ import com.google.android.exoplayer2.source.sabr.parser.parts.PoTokenStatusSabrP
  * (StreamProtectionStatus ATTESTATION_REQUIRED): the one sent is invalid, or none was sent. Or the attestation is still pending
  * (ATTESTATION_PENDING) and it stopped sending media (see SabrStream#onResponseEnd).
  */
-public class PoTokenError extends SabrPoTokenError {
+public class PoTokenError extends SabrStreamError {
     /**
      * INVALID when a poToken was sent, MISSING when none was. PENDING and PENDING_MISSING likewise, its attestation pending.
      */

@@ -193,7 +193,8 @@ public class SabrManifestParser {
     }
 
     /**
-     * A video's: its length in whole seconds. A live stream's: the 48 hours its timeline spans from the start segment, as the DASH
+     * A video's: its media's, to the ms (see MediaItemFormatInfo#getMediaDurationMs()). Its whole seconds (lengthSeconds) are
+     * rounded: past the end, or short of it. A live stream's: the 48 hours its timeline spans from the start segment, as the DASH
      * live manifest's segments do (see parseSegmentTemplate). Unset, the player had no duration: SABR representations have no index
      * to take it from (see SabrMediaSource.PeriodSeekInfo), and the app's live position is the player's duration less a buffer.
      */
@@ -208,7 +209,9 @@ public class SabrManifestParser {
             return C.TIME_UNSET;
         }
 
-        return lenSeconds * 1_000;
+        long durationMs = formatInfo.getMediaDurationMs();
+
+        return durationMs > 0 ? durationMs : lenSeconds * 1_000;
     }
 
     private Pair<Period, Long> parsePeriod(MediaItemFormatInfo formatInfo) {
@@ -333,8 +336,12 @@ public class SabrManifestParser {
         //long segmentCount = (long) lengthSeconds / targetDurationSec * 10000 / 9999;
         //int segmentCount = (int)(lengthSeconds * (long) unitsPerSecond / segmentDurationUnits);
         int segmentCount = (int) Math.ceil(lengthSeconds * (double) unitsPerSecond / segmentDurationUnits);
-        // The start segment's media time: the number x the average duration
-        long offsetUnits = (long) segmentDurationUnits * mFormatInfo.getStartSegmentNum();
+        // The start segment's media time, as the DASH live manifest's (see DashManifestParser2): the server's times (requests, media
+        // headers, samples) less it are the timeline's, so a live stream plays at the same positions over SABR as over DASH. Not the
+        // number × the average duration, which is seconds off on a stream with millions of segments (see
+        // MediaItemFormatInfo#getStartSegmentTimeUs). The units are microseconds: not scaled, the product overflows on a long stream.
+        long startSegmentTimeUs = mFormatInfo.getStartSegmentTimeUs();
+        long offsetUnits = startSegmentTimeUs >= 0 ? startSegmentTimeUs : (long) segmentDurationUnits * mFormatInfo.getStartSegmentNum();
 
         long timescale = unitsPerSecond;
         long presentationTimeOffset = offsetUnits;

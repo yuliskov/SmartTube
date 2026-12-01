@@ -55,7 +55,6 @@ import java.util.Set;
 public class SabrProcessor {
     private static final String TAG = SabrProcessor.class.getSimpleName();
     private static final int NO_VALUE = -1;
-    private static final long LIVE_START_OFFSET_MS = 10_000;
     private final String videoPlaybackUstreamerConfig;
     private final ClientInfo clientInfo;
     private FormatSelector formatSelector;
@@ -672,40 +671,6 @@ public class SabrProcessor {
 
     public boolean isLive() {
         return liveMetadata != null || isLive;
-    }
-
-    /**
-     * @return position to start a live stream from (near the live edge) or -1 if unknown.
-     * Without it the first request is made at 0 and the server answers with the head segment out of order.
-     */
-    public long getLiveStartPositionMs() {
-        long maxSeekableTimeMs = getMaxSeekableTimeMs();
-
-        // The seekable window may start later than max - offset
-        return maxSeekableTimeMs > 0 ? Math.max(Math.max(getMinSeekableTimeMs(), 0), maxSeekableTimeMs - LIVE_START_OFFSET_MS) : -1;
-    }
-
-    /**
-     * @return latest max seekable position or -1 if unknown
-     */
-    public long getLiveEdgeMs() {
-        return getMaxSeekableTimeMs();
-    }
-
-    public long getMinSeekableTimeMs() {
-        LiveMetadata metadata = liveMetadata;
-
-        return metadata == null ? -1 : Utils.ticksToMs(
-                metadata.hasMinSeekableTimeTicks() ? metadata.getMinSeekableTimeTicks() : -1,
-                metadata.hasMinSeekableTimescale() ? metadata.getMinSeekableTimescale() : -1);
-    }
-
-    public long getMaxSeekableTimeMs() {
-        LiveMetadata metadata = liveMetadata;
-
-        return metadata == null ? -1 : Utils.ticksToMs(
-                metadata.hasMaxSeekableTimeTicks() ? metadata.getMaxSeekableTimeTicks() : -1,
-                metadata.hasMaxSeekableTimescale() ? metadata.getMaxSeekableTimescale() : -1);
     }
 
     public long getLiveHeadSequenceNumber() {
