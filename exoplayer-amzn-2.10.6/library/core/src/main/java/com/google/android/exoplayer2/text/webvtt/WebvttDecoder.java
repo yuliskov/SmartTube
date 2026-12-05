@@ -15,13 +15,19 @@
  */
 package com.google.android.exoplayer2.text.webvtt;
 
+import android.text.Html;
+import android.text.Spanned;
 import android.text.TextUtils;
 import com.google.android.exoplayer2.ParserException;
 import com.google.android.exoplayer2.text.SimpleSubtitleDecoder;
 import com.google.android.exoplayer2.text.SubtitleDecoderException;
+import com.google.android.exoplayer2.util.Log;
 import com.google.android.exoplayer2.util.ParsableByteArray;
+import com.google.android.exoplayer2.util.Util;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A {@link SimpleSubtitleDecoder} for WebVTT.
@@ -36,8 +42,12 @@ public final class WebvttDecoder extends SimpleSubtitleDecoder {
   private static final int EVENT_STYLE_BLOCK = 2;
   private static final int EVENT_CUE = 3;
 
+  private static final String TAG = "WebvttDecoder";
   private static final String COMMENT_START = "NOTE";
   private static final String STYLE_START = "STYLE";
+  // MOD: YouTube puts its styles inside the file header ("Style:" ... "##") instead of a STYLE block
+  private static final String YOUTUBE_HEADER_STYLE_START = "Style:";
+  private static final String YOUTUBE_HEADER_STYLE_END = "##";
 
   private final WebvttCueParser cueParser;
   private final ParsableByteArray parsableWebvttData;
@@ -68,10 +78,11 @@ public final class WebvttDecoder extends SimpleSubtitleDecoder {
     } catch (ParserException e) {
       throw new SubtitleDecoderException(e);
     }
-    while (!TextUtils.isEmpty(parsableWebvttData.readLine())) {}
+    parseHeader(parsableWebvttData);
 
     int event;
     ArrayList<WebvttCue> subtitles = new ArrayList<>();
+    Set<String> addedCues = new HashSet<>();
     while ((event = getNextEvent(parsableWebvttData)) != EVENT_END_OF_FILE) {
       if (event == EVENT_COMMENT) {
         skipComment(parsableWebvttData);
@@ -83,7 +94,12 @@ public final class WebvttDecoder extends SimpleSubtitleDecoder {
         definedStyles.addAll(cssParser.parseBlock(parsableWebvttData));
       } else if (event == EVENT_CUE) {
         if (cueParser.parseCue(parsableWebvttData, webvttCueBuilder, definedStyles)) {
-          subtitles.add(webvttCueBuilder.build());
+          WebvttCue cue = webvttCueBuilder.build();
+          // MOD: Skip exact duplicates. Styled YouTube subs stack two identical copies of every cue
+          // (one per edge effect). Unpositioned copies would otherwise be shown twice, one under another.
+          if (addedCues.add(getCueKey(cue))) {
+            subtitles.add(cue);
+          }
           webvttCueBuilder.reset();
         }
       }
@@ -119,6 +135,47 @@ public final class WebvttDecoder extends SimpleSubtitleDecoder {
 
   private static void skipComment(ParsableByteArray parsableWebvttData) {
     while (!TextUtils.isEmpty(parsableWebvttData.readLine())) {}
+  }
+
+  /**
+   * Skips the remainder of the header, reading the styles YouTube puts there:
+   * <pre>
+   * Kind: captions
+   * Language: en
+   * Style:
+   * ::cue(c.color56AAEE) { color: rgb(86,170,238);
+   *  }
+   * ##
+   * </pre>
+   */
+  private void parseHeader(ParsableByteArray parsableWebvttData) {
+    String line;
+    while (!TextUtils.isEmpty(line = parsableWebvttData.readLine())) {
+      if (!YOUTUBE_HEADER_STYLE_START.equals(line.trim())) {
+        continue;
+      }
+      StringBuilder styleBlock = new StringBuilder();
+      while (!TextUtils.isEmpty(line = parsableWebvttData.readLine())
+          && !YOUTUBE_HEADER_STYLE_END.equals(line.trim())) {
+        styleBlock.append(line).append('\n');
+      }
+      try {
+        definedStyles.addAll(
+            cssParser.parseBlock(new ParsableByteArray(Util.getUtf8Bytes(styleBlock.toString()))));
+      } catch (RuntimeException e) {
+        Log.w(TAG, "Skipping malformed header styles", e);
+      }
+      if (TextUtils.isEmpty(line)) {
+        return; // the header ended inside the style block
+      }
+    }
+  }
+
+  private static String getCueKey(WebvttCue cue) {
+    return cue.startTime + "|" + cue.endTime + "|" + cue.textAlignment
+        + "|" + cue.line + "|" + cue.lineType + "|" + cue.lineAnchor
+        + "|" + cue.position + "|" + cue.positionAnchor + "|" + cue.size
+        + "|" + (cue.text instanceof Spanned ? Html.toHtml((Spanned) cue.text) : cue.text);
   }
 
 }

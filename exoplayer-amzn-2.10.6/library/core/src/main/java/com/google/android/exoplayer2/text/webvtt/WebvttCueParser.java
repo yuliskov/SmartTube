@@ -160,7 +160,8 @@ public final class WebvttCueParser {
   /* package */ static void parseCueText(String id, String markup, WebvttCue.Builder builder,
       List<WebvttCssStyle> styles) {
     // MOD: Fix embedded styles by decoding html entities
-    markup = Html.fromHtml(markup).toString();
+    // Escape real tags first, otherwise Html.fromHtml() strips them (e.g. YouTube's <c.color56AAEE>)
+    markup = Html.fromHtml(markup.replace("<", "&lt;").replace(">", "&gt;")).toString();
 
     SpannableStringBuilder spannedText = new SpannableStringBuilder();
     ArrayDeque<StartTag> startTagStack = new ArrayDeque<>();
