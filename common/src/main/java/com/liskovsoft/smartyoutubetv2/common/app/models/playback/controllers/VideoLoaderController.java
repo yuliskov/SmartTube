@@ -1,10 +1,13 @@
 package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 
 import android.os.Build.VERSION;
+import android.util.Pair;
 
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.ServiceManager;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.sharedutils.helpers.Helpers;
@@ -28,14 +31,24 @@ import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
 import io.reactivex.disposables.Disposable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class VideoLoaderController extends BasePlayerController {
     private static final String TAG = VideoLoaderController.class.getSimpleName();
-    private static final int MIN_SHUFFLE_SIZE = 30;
     private final Playlist mPlaylist;
     private Video mPendingVideo;
     private SuggestionsController mSuggestionsController;
     private ErrorFixerController mErrorFixerController;
     private Disposable mFormatInfoAction;
+    private Disposable mRandomNextAction;
+    private Pair<Video, MediaItem> mSequentialNext;
+    private MediaItemMetadata mMetadata;
+    private static final int SHUFFLE_ROW_ID = "shuffle_row".hashCode();
+    private final ShuffleOrder mShuffleOrder = new ShuffleOrder();
+    private Disposable mShuffleLoadAction;
+    // Upper bound of continuation pages loaded for one shuffled playlist
+    private static final int MAX_SHUFFLE_PAGES = 50;
     private final Runnable mReloadVideo = () -> {
         getMainController().onNewVideo(getVideo());
     };
@@ -78,6 +91,7 @@ public class VideoLoaderController extends BasePlayerController {
         }
 
         item.isShuffled = false;
+        mMetadata = null; // belongs to the previous video
 
         if (!item.fromQueue && !item.belongsToPlaybackQueue()) {
             mPlaylist.add(item);
@@ -383,7 +397,7 @@ public class VideoLoaderController extends BasePlayerController {
 
     private void disposeActions() {
         MediaServiceManager.instance().disposeActions();
-        RxHelper.disposeActions(mFormatInfoAction);
+        RxHelper.disposeActions(mFormatInfoAction, mRandomNextAction);
         Utils.removeCallbacks(mReloadVideo, mLoadNext, mRestartEngine, mMetadataSync);
     }
 
@@ -527,56 +541,217 @@ public class VideoLoaderController extends BasePlayerController {
 
     @Override
     public void onMetadata(MediaItemMetadata metadata) {
+        mMetadata = metadata;
         initRandomNext();
     }
 
     private void initRandomNext() {
-        MediaServiceManager.instance().disposeActions();
+        MediaItemMetadata metadata = mMetadata;
+
+        // Own action: the shared MediaServiceManager metadata action is disposed by unrelated loads,
+        // which silently dropped the random pick and fell back to sequential playback.
+        RxHelper.disposeActions(mRandomNextAction);
 
         PlaybackView player = getPlayer();
         PlayerData playerData = getPlayerData();
         Video current = getVideo();
 
-        if (player == null || playerData == null || current == null || current.playlistInfo == null ||
+        if (player == null || playerData == null || current == null || current.playlistId == null ||
                 playerData.getPlaybackMode() != PlayerConstants.PLAYBACK_MODE_SHUFFLE) {
             return;
         }
 
-        // NOTE: Shuffle only user created playlists (size != -1)
-        if (current.playlistInfo.getSize() > MIN_SHUFFLE_SIZE) {
-            Video video = new Video();
-            video.playlistId = current.playlistId;
-            video.playlistIndex = Utils.getRandomIndex(current.playlistInfo.getCurrentIndex(), current.playlistInfo.getSize());
-            MediaServiceManager.instance().loadMetadata(video, randomMetadata -> {
-                if (randomMetadata.getNextVideo() == null) {
-                    return;
-                }
+        if (mShuffleOrder.belongsTo(current) && mShuffleOrder.contains(current)) {
+            mShuffleOrder.moveTo(current);
 
-                current.nextMediaItem = SimpleMediaItem.from(randomMetadata);
-                current.isShuffled = true;
-                player.setNextTitle(Video.from(current.nextMediaItem));
-            });
+            if (mShuffleOrder.next() == null) {
+                mShuffleOrder.restart(current); // round over: same videos, new order
+                mSuggestionsController.redrawSuggestions(current, metadata);
+            }
+
+            setRandomNext(player, current, mShuffleOrder.next());
+            return;
         }
-        //else {
-        //    VideoGroup topRow = player.getSuggestionsByIndex(0); // the playlist row
-        //
-        //    if (topRow != null && topRow.isChapters()) {
-        //        topRow = player.getSuggestionsByIndex(1);
-        //    }
-        //
-        //    if (topRow != null) {
-        //        int currentIdx = topRow.indexOf(current);
-        //        int randomIndex = Utils.getRandomIndex(currentIdx, topRow.getSize());
-        //
-        //        if (randomIndex != -1) {
-        //            Video nextVideo = topRow.get(randomIndex);
-        //            current.nextMediaItem = SimpleMediaItem.from(nextVideo);
-        //            current.isShuffled = true;
-        //            player.setNextTitle(nextVideo);
-        //        }
-        //    }
-        //}
+
+        // Shuffle the loaded part of the playlist: the playlist row shows the new order
+        // and the videos play in that order, each once per round.
+        VideoGroup playlistRow = findPlaylistRow(metadata, current);
+        if (playlistRow != null) {
+            RxHelper.disposeActions(mShuffleLoadAction);
+            mShuffleOrder.start(current.playlistId, playlistRow.getTitle(), playlistRow.getVideos(), current);
+
+            if (mShuffleOrder.next() != null) {
+                // SuggestionsController draws the playlist row from the shuffle order from now on
+                mSuggestionsController.redrawSuggestions(current, metadata);
+                setRandomNext(player, current, mShuffleOrder.next());
+                // The row holds only a page of the playlist: pull the rest and mix it in
+                loadRestOfPlaylist(playlistRow.getMediaGroup(), 0);
+                return;
+            }
+
+            mShuffleOrder.clear();
+        }
+
+        int playlistSize = current.playlistInfo != null ? current.playlistInfo.getSize() : -1;
+
+        if (playlistSize <= 1) {
+            return;
+        }
+
+        // No playlist row to shuffle: ask the server for a random index.
+        int randomIndex = Utils.getRandomIndex(current.playlistInfo.getCurrentIndex(), playlistSize);
+        if (randomIndex == -1) {
+            return;
+        }
+
+        String playlistId = current.playlistId;
+        mRandomNextAction = YouTubeServiceManager.instance().getMediaItemService()
+                .getMetadataObserve(null, playlistId, randomIndex, null)
+                .subscribe(
+                        randomMetadata -> {
+                            // Videos switched meanwhile: drop the stale pick
+                            if (getVideo() != current || randomMetadata == null || randomMetadata.getVideoId() == null) {
+                                return;
+                            }
+
+                            MediaItem item = SimpleMediaItem.from(randomMetadata);
+                            setRandomNext(player, current, Video.from(item));
+                        },
+                        error -> Log.e(TAG, "initRandomNext error: %s", error.getMessage())
+                );
     }
+
+    /**
+     * True when the playlist row of this video should be shown in the shuffled order.
+     */
+    public boolean isShuffleRowActive(Video video) {
+        return getPlayerData() != null && getPlayerData().getPlaybackMode() == PlayerConstants.PLAYBACK_MODE_SHUFFLE &&
+                mShuffleOrder.belongsTo(video) && mShuffleOrder.contains(video);
+    }
+
+    /**
+     * The playlist row in the shuffled order: the current video, then the ones still to play.
+     */
+    public VideoGroup createShuffleRow(Video current) {
+        mShuffleOrder.moveTo(current);
+
+        VideoGroup row = VideoGroup.from(mShuffleOrder.upcoming());
+        row.setTitle(mShuffleOrder.getTitle());
+        row.setId(SHUFFLE_ROW_ID);
+        row.setAction(VideoGroup.ACTION_REPLACE); // refreshes in place when more of the playlist is mixed in
+        return row;
+    }
+
+    private void loadRestOfPlaylist(MediaGroup group, int page) {
+        if (group == null || group.getNextPageKey() == null || page >= MAX_SHUFFLE_PAGES) {
+            return;
+        }
+
+        mShuffleLoadAction = YouTubeServiceManager.instance().getContentService()
+                .continueGroupObserve(group)
+                .subscribe(
+                        nextGroup -> {
+                            Video current = getVideo();
+
+                            // Left the shuffle meanwhile. Keeps loading across track changes.
+                            if (getPlayer() == null || current == null || !isShuffleRowActive(current)) {
+                                return;
+                            }
+
+                            VideoGroup loaded = VideoGroup.from(nextGroup);
+                            mSuggestionsController.processGroup(loaded); // same title processing as the playlist row
+
+                            if (mShuffleOrder.mix(loaded.getVideos()) > 0) {
+                                getPlayer().updateSuggestions(createShuffleRow(current));
+                                setRandomNext(getPlayer(), current, mShuffleOrder.next());
+                            }
+
+                            loadRestOfPlaylist(nextGroup, page + 1);
+                        },
+                        error -> Log.e(TAG, "loadRestOfPlaylist error: %s", error.getMessage())
+                );
+    }
+
+    /**
+     * Apply the new mode to the video that is already playing, not only from the next one on.
+     */
+    public void onPlaybackModeChanged() {
+        Video current = getVideo();
+
+        if (getPlayer() == null || current == null) {
+            return;
+        }
+
+        if (getPlayerData().getPlaybackMode() == PlayerConstants.PLAYBACK_MODE_SHUFFLE) {
+            initRandomNext();
+        } else if (current.isShuffled || !mShuffleOrder.isEmpty()) {
+            // Back to the playlist order: SuggestionsController.getNext() prefers the next section video again
+            RxHelper.disposeActions(mRandomNextAction, mShuffleLoadAction);
+            boolean hadRow = !mShuffleOrder.isEmpty();
+            mShuffleOrder.clear();
+            current.isShuffled = false;
+            if (mSequentialNext != null && mSequentialNext.first == current) {
+                current.nextMediaItem = mSequentialNext.second;
+            }
+            mSequentialNext = null;
+
+            if (hadRow) {
+                mSuggestionsController.redrawSuggestions(current, mMetadata); // the playlist row in its order again
+            }
+            getPlayer().setNextTitle(mSuggestionsController.getNext());
+        }
+    }
+
+    private void setRandomNext(PlaybackView player, Video current, Video next) {
+        if (next == null || next.videoId == null) {
+            return;
+        }
+
+        if (next.playlistId == null) {
+            next.playlistId = current.playlistId;
+        }
+
+        if (!current.isShuffled) {
+            mSequentialNext = new Pair<>(current, current.nextMediaItem); // restored when leaving shuffle
+        }
+
+        current.nextMediaItem = SimpleMediaItem.from(next);
+        current.isShuffled = true;
+        player.setNextTitle(next);
+    }
+
+    /**
+     * The playlist row of the current video, from the metadata: unlike the copies of the rows on screen,
+     * it keeps the title and the continuation key.
+     */
+    private static VideoGroup findPlaylistRow(MediaItemMetadata metadata, Video current) {
+        if (metadata != null && metadata.getSuggestions() != null && !metadata.getSuggestions().isEmpty()) {
+            MediaGroup group = metadata.getSuggestions().get(0);
+            VideoGroup row = group != null ? VideoGroup.from(group) : null;
+
+            if (isPlaylistRow(row, current)) {
+                return row;
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean isPlaylistRow(VideoGroup row, Video current) {
+        if (row == null || row.isEmpty() || row.isChapters() || row.getType() == MediaGroup.TYPE_PLAYBACK_QUEUE ||
+                row.getId() == SHUFFLE_ROW_ID) {
+            return false;
+        }
+
+        for (Video video : row.getVideos()) {
+            if (Helpers.equals(video.videoId, current.videoId) && Helpers.equals(video.playlistId, current.playlistId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
 
     private int getPlaybackMode() {
         int playbackMode = getPlayerData().getPlaybackMode();
