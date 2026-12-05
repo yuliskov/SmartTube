@@ -50,6 +50,7 @@ public class WebvttDecoderTest {
   private static final String WITH_CSS_STYLES = "webvtt/with_css_styles";
   private static final String WITH_CSS_COMPLEX_SELECTORS = "webvtt/with_css_complex_selectors";
   private static final String WITH_BOM = "webvtt/with_bom";
+  private static final String WITH_YOUTUBE_HEADER_STYLES = "webvtt/with_youtube_header_styles";
   private static final String EMPTY_FILE = "webvtt/empty";
 
   @Test
@@ -388,6 +389,32 @@ public class WebvttDecoderTest {
     assertThat(text.getSpans(/* start= */ 9, /* end= */ 17, StyleSpan.class)).hasLength(0);
     assertThat(text.getSpans(/* start= */ 19, text.length(), StyleSpan.class)).hasLength(1);
     assertThat(text.getSpans(/* start= */ 19, text.length(), StyleSpan.class)[0].getStyle())
+        .isEqualTo(Typeface.ITALIC);
+  }
+
+  @Test
+  public void testYouTubeHeaderStyles() throws IOException, SubtitleDecoderException {
+    WebvttSubtitle subtitle = getSubtitleForTestAsset(WITH_YOUTUBE_HEADER_STYLES);
+
+    // Duplicates are dropped: one positioned cue and one normal cue (not "Second line\nSecond line").
+    List<Cue> cues = subtitle.getCues(1_000_000);
+    assertThat(cues).hasSize(2);
+    assertThat(cues.get(0).text.toString()).isEqualTo("First line");
+    assertThat(cues.get(1).text.toString()).isEqualTo("Second line");
+
+    // Colors from the header "Style:" section are applied to <c.colorXXXXXX> tags.
+    Spanned first = (Spanned) cues.get(0).text;
+    ForegroundColorSpan[] white = first.getSpans(0, 1, ForegroundColorSpan.class);
+    ForegroundColorSpan[] blue = first.getSpans(6, 7, ForegroundColorSpan.class);
+    assertThat(white).hasLength(1);
+    assertThat(white[0].getForegroundColor()).isEqualTo(0xFFFEFEFE);
+    assertThat(blue).hasLength(1);
+    assertThat(blue[0].getForegroundColor()).isEqualTo(0xFF56AAEE);
+
+    // Entity-encoded tags are still decoded (SmartTube MOD in WebvttCueParser).
+    Spanned encoded = getUniqueSpanTextAt(subtitle, 3_000_000);
+    assertThat(encoded.toString()).isEqualTo("Encoded tag");
+    assertThat(encoded.getSpans(0, encoded.length(), StyleSpan.class)[0].getStyle())
         .isEqualTo(Typeface.ITALIC);
   }
 

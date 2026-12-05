@@ -1,0 +1,24 @@
+WEBVTT
+Kind: captions
+Language: en
+Style:
+::cue(c.color56AAEE) { color: rgb(86,170,238);
+ }
+::cue(c.colorFEFEFE) { color: rgb(254,254,254);
+ }
+##
+
+00:00:01.000 --> 00:00:02.000 position:63% line:0%
+<c.colorFEFEFE>First </c><c.color56AAEE>line</c>
+
+00:00:01.000 --> 00:00:02.000 position:63% line:0%
+<c.colorFEFEFE>First </c><c.color56AAEE>line</c>
+
+00:00:01.000 --> 00:00:02.000
+<c.colorFEFEFE>Second line</c>
+
+00:00:01.000 --> 00:00:02.000
+<c.colorFEFEFE>Second line</c>
+
+00:00:03.000 --> 00:00:04.000
+&lt;i&gt;Encoded tag&lt;/i&gt;
