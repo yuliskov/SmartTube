@@ -64,8 +64,11 @@ public class VideoStateService implements ProfileChangeListener {
     }
 
     public State getByVideoId(String videoId) {
-        for (State state : mStates) {
-            if (Helpers.equals(videoId, state.video.videoId)) {
+        for (int i = mStates.size() - 1; i >= 0; i--) {
+            State state = mStates.get(i);
+
+            if (state.video != null &&
+                    Helpers.equals(videoId, state.video.videoId)) {
                 return state;
             }
         }
@@ -83,6 +86,16 @@ public class VideoStateService implements ProfileChangeListener {
     }
 
     public void save(State state) {
+        if (state == null || state.video == null ||
+            state.video.videoId == null) {
+        return;
+        }
+        String videoId = state.video.videoId;
+
+        Helpers.removeIf(mStates,
+                existing -> existing.video != null &&
+                        Helpers.equals(existing.video.videoId, videoId));
+
         mStates.add(state);
         persistState();
     }
