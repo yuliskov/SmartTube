@@ -22,6 +22,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.views.SplashView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.app.views.WebBrowserView;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.ExoMediaSourceFactory;
+import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.NetworkData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
@@ -86,10 +87,11 @@ public class MainApplication extends MultiDexApplication implements Configuratio
             }
         }
 
-        // Activity startup can restore account auth and create the shared HTTP client.
+        // Profile initialization can start account restoration as soon as the global preferences are ready.
         if (GeneralData.instance(this).isProxyEnabled()) {
             new ProxyManager(this).configureSystemProxy();
         }
+        AppPrefs.instance(this).initProfiles();
 
         setupGlobalExceptionHandler();
         setupViewManager();
