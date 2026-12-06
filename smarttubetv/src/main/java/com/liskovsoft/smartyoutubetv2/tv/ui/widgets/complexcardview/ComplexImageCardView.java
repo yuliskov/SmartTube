@@ -1,15 +1,24 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.widgets.complexcardview;
 
 import android.content.Context;
+import android.graphics.Outline;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import androidx.core.content.ContextCompat;
+import android.os.Build.VERSION;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
+import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.ImageView.ScaleType;
 import android.widget.TextView;
 import androidx.leanback.widget.ImageCardView;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
 
 public class ComplexImageCardView extends ImageCardView {
@@ -17,6 +26,8 @@ public class ComplexImageCardView extends ImageCardView {
     private Handler mHandler;
     private boolean mIsCardTextAutoScrollEnabled;
     private boolean mIsBadgeEnabled;
+    private boolean mIsModernStyle;
+    private Drawable mFocusRing;
 
     public ComplexImageCardView(Context context) {
         super(context);
@@ -67,6 +78,64 @@ public class ComplexImageCardView extends ImageCardView {
             }
 
             ViewUtil.disableMarquee(view);
+        }
+    }
+
+    /**
+     * Modern layout: rounded corners, title over the thumbnail (card should be created with an ImageOnly style).<br/>
+     * Call once, right after the view is created.
+     */
+    public void enableModernStyle(float cornerRadius) {
+        mIsModernStyle = true;
+        mComplexImageView.enableModernStyle();
+        mFocusRing = createFocusRing();
+        updateFocusRing(hasFocus());
+
+        if (VERSION.SDK_INT >= 21) {
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadius);
+                }
+            });
+            setClipToOutline(true);
+        }
+    }
+
+    @Override
+    protected void onFocusChanged(boolean gainFocus, int direction, Rect previouslyFocusedRect) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect);
+
+        updateFocusRing(gainFocus);
+    }
+
+    /**
+     * Rounded ring in the accent of the active color scheme.<br/>
+     * BaseCardView filters focus states out of the drawable state, so a state selector won't work here.
+     */
+    private Drawable createFocusRing() {
+        int width = getResources().getDimensionPixelSize(R.dimen.modern_card_focus_ring_width);
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.RECTANGLE);
+        // The stroke is centered on the inset rect: its outer corner is rounder by half the width.
+        // Smaller radius: the outer edge matches the card's rounded clip (no thumbnail corner outside the ring).
+        ring.setCornerRadius(Math.max(0, getResources().getDimension(R.dimen.modern_card_corner_radius) - width / 2f));
+        ring.setStroke(width, ModernUi.getAccentColor(getContext()));
+        return ring;
+    }
+
+    private void updateFocusRing(boolean focused) {
+        if (mFocusRing != null) {
+            setForeground(focused ? mFocusRing : null);
+        }
+    }
+
+    @Override
+    public void setTitleText(CharSequence text) {
+        super.setTitleText(text);
+
+        if (mIsModernStyle) {
+            mComplexImageView.setModernTitle(text);
         }
     }
 

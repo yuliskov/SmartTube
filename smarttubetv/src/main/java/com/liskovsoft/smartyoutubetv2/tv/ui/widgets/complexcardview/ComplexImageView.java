@@ -1,8 +1,11 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.widgets.complexcardview;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -36,6 +39,8 @@ public class ComplexImageView extends RelativeLayout {
     private WeakReference<Video> mVideo;
     private boolean mIsPreviewUrlEnabled;
     private boolean mMute;
+    private TextView mModernTitle;
+    private GradientDrawable mModernBadgeBackground;
 
     public ComplexImageView(Context context) {
         super(context);
@@ -59,6 +64,56 @@ public class ComplexImageView extends RelativeLayout {
         mProgressBar = findViewById(R.id.clip_progress);
         mProgressContainer = findViewById(R.id.clip_info);
         mPreviewContainer = findViewById(R.id.preview_container);
+    }
+
+    /**
+     * Modern layout: title drawn over the bottom of the thumbnail, badge moved to the top corner as a rounded pill.<br/>
+     * Call once, right after the view is created.
+     */
+    public void enableModernStyle() {
+        if (mModernTitle != null) {
+            return;
+        }
+
+        Resources res = getResources();
+
+        // Title above the image/preview, below the progress bar
+        inflate(getContext(), R.layout.modern_card_overlay, this);
+        mModernTitle = findViewById(R.id.modern_card_title);
+        mProgressContainer.bringToFront();
+
+        // Badge: from the bottom (next to the progress) to the top end corner
+        if (mBadgeText != null) {
+            ((ViewGroup) mBadgeText.getParent()).removeView(mBadgeText);
+
+            mModernBadgeBackground = new GradientDrawable();
+            mModernBadgeBackground.setCornerRadius(res.getDimension(R.dimen.modern_card_badge_corner_radius));
+            mModernBadgeBackground.setColor(res.getColor(R.color.modern_card_badge_bg));
+            mBadgeText.setBackground(mModernBadgeBackground);
+
+            int padH = res.getDimensionPixelSize(R.dimen.modern_card_badge_padding_horizontal);
+            int padV = res.getDimensionPixelSize(R.dimen.modern_card_badge_padding_vertical);
+            mBadgeText.setPadding(padH, padV, padH, padV);
+            mBadgeText.setTextSize(TypedValue.COMPLEX_UNIT_PX, res.getDimension(R.dimen.modern_card_badge_text_size));
+            mBadgeText.setTextColor(res.getColor(R.color.modern_card_title));
+
+            int margin = res.getDimensionPixelSize(R.dimen.modern_card_badge_margin);
+            LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.addRule(ALIGN_PARENT_TOP);
+            // NOTE: ALIGN_PARENT_END doesn't work here: this view is measured as wrap content
+            lp.addRule(ALIGN_END, R.id.main_image);
+            lp.setMargins(margin, margin, margin, margin);
+            addView(mBadgeText, lp);
+        }
+    }
+
+    public void setModernTitle(CharSequence title) {
+        if (mModernTitle == null) {
+            return;
+        }
+
+        mModernTitle.setText(title);
+        mModernTitle.setVisibility(title != null && title.length() > 0 ? View.VISIBLE : View.GONE);
     }
 
     /**
@@ -109,7 +164,11 @@ public class ComplexImageView extends RelativeLayout {
             return;
         }
 
-        mBadgeText.setBackgroundColor(color);
+        if (mModernBadgeBackground != null) {
+            mModernBadgeBackground.setColor(color); // keep rounded corners
+        } else {
+            mBadgeText.setBackgroundColor(color);
+        }
     }
 
     /**
@@ -251,6 +310,12 @@ public class ComplexImageView extends RelativeLayout {
         ViewGroup.LayoutParams lp = mProgressContainer.getLayoutParams();
         lp.width = width;
         mProgressContainer.setLayoutParams(lp);
+
+        if (mModernTitle != null) {
+            ViewGroup.LayoutParams titleLp = mModernTitle.getLayoutParams();
+            titleLp.width = width;
+            mModernTitle.setLayoutParams(titleLp);
+        }
     }
 
     private void setPreviewDimensions(int width, int height) {

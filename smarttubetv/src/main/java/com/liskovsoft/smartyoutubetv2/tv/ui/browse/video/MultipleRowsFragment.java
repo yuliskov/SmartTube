@@ -3,6 +3,7 @@ package com.liskovsoft.smartyoutubetv2.tv.ui.browse.video;
 import android.os.Bundle;
 import android.widget.Toast;
 import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
 import androidx.leanback.app.RowsSupportFragment;
 import androidx.leanback.widget.ArrayObjectAdapter;
 import androidx.leanback.widget.ClassPresenterSelector;
@@ -14,6 +15,7 @@ import androidx.leanback.widget.Presenter;
 import androidx.leanback.widget.Row;
 import androidx.leanback.widget.RowPresenter;
 import androidx.leanback.widget.RowPresenter.ViewHolder;
+import androidx.leanback.widget.VerticalGridView;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.liskovsoft.sharedutils.helpers.Helpers;
@@ -29,7 +31,10 @@ import com.liskovsoft.smartyoutubetv2.tv.presenter.ShortsCardPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.VideoCardPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.CustomListRowPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.base.OnItemLongPressedListener;
+import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.HeroHost;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.VideoSection;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.LeanbackActivity;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.UriBackgroundManager;
 import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
@@ -58,13 +63,66 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         super.onCreate(savedInstanceState);
         
         mMainPresenter = getMainPresenter();
-        mCardPresenter = new VideoCardPresenter();
-        mShortsPresenter = new ShortsCardPresenter();
+        // Modern cards only where the hero is shown (home sections)
+        boolean modernCards = getHeroHost() != null;
+        mCardPresenter = new VideoCardPresenter(modernCards);
+        mShortsPresenter = new ShortsCardPresenter(modernCards);
         mBackgroundManager = ((LeanbackActivity) getActivity()).getBackgroundManager();
 
         setupAdapter();
         setupEventListeners();
         applyPendingUpdates();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+
+        HeroHost heroHost = getHeroHost();
+        if (heroHost != null) {
+            heroHost.showHero(this);
+        }
+    }
+
+    @Override
+    public void onStop() {
+        HeroHost heroHost = getHeroHost();
+        if (heroHost != null) {
+            heroHost.hideHero(this);
+        }
+
+        super.onStop();
+    }
+
+    @Override
+    public void setAlignment(int windowAlignOffsetFromTop) {
+        // Integer.MIN_VALUE: alignment not set yet. Not attached: resources unavailable, will be called again from onViewCreated.
+        if (windowAlignOffsetFromTop == Integer.MIN_VALUE || !isAdded() || getHeroHost() == null) {
+            super.setAlignment(windowAlignOffsetFromTop);
+            return;
+        }
+
+        // Hero mode: focused row sits right below the hero, rows above it are hidden under the hero
+        int rowsTop = getResources().getDimensionPixelSize(R.dimen.modern_hero_rows_top);
+        int clipSlack = getResources().getDimensionPixelSize(R.dimen.modern_hero_rows_clip_slack);
+
+        super.setAlignment(rowsTop);
+
+        VerticalGridView grid = getVerticalGridView();
+        if (grid != null) {
+            // No bottom padding: clipping would cut the cards of the last visible row
+            grid.setPadding(grid.getPaddingLeft(), rowsTop - clipSlack, grid.getPaddingRight(), 0);
+            grid.setClipToPadding(true);
+        }
+    }
+
+    /**
+     * Not null when this section is shown on the home screen with the modern layout
+     */
+    @Nullable
+    private HeroHost getHeroHost() {
+        Fragment parent = getParentFragment();
+        return ModernUi.isEnabled() && parent instanceof HeroHost ? (HeroHost) parent : null;
     }
 
     protected void addHeader(ChannelHeaderCallback callback) {
@@ -90,8 +148,16 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         }
 
         if (mRowsAdapter == null) {
-            mRowPresenter = new CustomListRowPresenter();
-            mRowPresenter.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
+            CustomListRowPresenter rowPresenter = new CustomListRowPresenter();
+            if (getHeroHost() != null) {
+                // Modern cards: always rounded, bigger radius than the leanback one.
+                // Done by the row presenter: its dynamic shadow replaces the card's own outline.
+                rowPresenter.enableChildRoundedCorners(true);
+                rowPresenter.setChildRoundedCornerRadius(getResources().getDimensionPixelSize(R.dimen.modern_card_corner_radius));
+            } else {
+                rowPresenter.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
+            }
+            mRowPresenter = rowPresenter;
 
             ClassPresenterSelector presenterSelector = new ClassPresenterSelector();
             presenterSelector.addClassPresenter(ListRow.class, mRowPresenter);
@@ -355,6 +421,11 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             if (item instanceof Video) {
                 mBackgroundManager.setBackgroundFrom((Video) item);
+
+                HeroHost heroHost = getHeroHost();
+                if (heroHost != null) {
+                    heroHost.setHeroVideo((Video) item);
+                }
 
                 mMainPresenter.onVideoItemSelected((Video) item);
 

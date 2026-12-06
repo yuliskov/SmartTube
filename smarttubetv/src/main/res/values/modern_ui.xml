@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modern (floating) home layout. Phase 1: side navigation panel. -->
+<resources>
+    <!-- Accent comes from the color scheme (attr modernAccentColor, see ModernUi.getAccentColor).
+         Monochrome scheme: its own grey is too dark for a highlight on the dark panel. -->
+    <color name="modern_accent_monochrome">#FF6E6E6E</color>
+
+    <!-- Floating navigation panel -->
+    <color name="modern_nav_panel_bg">#FF18181E</color>
+    <color name="modern_nav_panel_stroke">#1FFFFFFF</color>
+    <!-- Frosted glass panel (GlassDrawable): tint over the blurred content, top highlight, light edge -->
+    <color name="modern_nav_glass_tint">#7A101016</color>
+    <color name="modern_nav_glass_highlight">#1AFFFFFF</color>
+    <color name="modern_nav_glass_stroke">#33FFFFFF</color>
+    <dimen name="modern_nav_glass_stroke_width">1dp</dimen>
+    <color name="modern_nav_item_text_focused">#FFFFFFFF</color>
+    <color name="modern_nav_item_text_normal">#D9FFFFFF</color>
+
+    <dimen name="modern_nav_panel_margin">20dp</dimen>
+    <dimen name="modern_nav_panel_corner_radius">28dp</dimen>
+    <dimen name="modern_nav_panel_padding_vertical">16dp</dimen>
+    <dimen name="modern_nav_panel_padding_horizontal">12dp</dimen>
+    <dimen name="modern_nav_panel_elevation">16dp</dimen>
+
+    <dimen name="modern_nav_item_spacing">6dp</dimen>
+    <dimen name="modern_nav_item_width">246dp</dimen>
+    <dimen name="modern_nav_item_height">44dp</dimen>
+    <dimen name="modern_nav_item_corner_radius">22dp</dimen>
+    <dimen name="modern_nav_item_padding_horizontal">18dp</dimen>
+    <dimen name="modern_nav_item_icon_size">24dp</dimen>
+    <dimen name="modern_nav_item_label_margin">16dp</dimen>
+    <dimen name="modern_nav_item_text_size">17sp</dimen>
+
+    <!-- Alpha of not selected items -->
+    <item name="modern_nav_item_unselected_alpha" format="float" type="dimen">0.8</item>
+
+    <!-- Phase 2: hero header (backdrop + info of the focused video) -->
+    <color name="modern_hero_text_title">#FFFFFFFF</color>
+    <color name="modern_hero_text_meta">#E6FFFFFF</color>
+    <color name="modern_hero_text_description">#B3FFFFFF</color>
+    <color name="modern_hero_chip_bg">#40FFFFFF</color>
+    <color name="modern_hero_chip_live_bg">#FFE62117</color>
+
+    <dimen name="modern_hero_content_margin_start">56dp</dimen>
+    <dimen name="modern_hero_content_margin_top">84dp</dimen>
+    <dimen name="modern_hero_content_width">540dp</dimen>
+    <dimen name="modern_hero_title_text_size">28sp</dimen>
+    <dimen name="modern_hero_meta_text_size">15sp</dimen>
+    <dimen name="modern_hero_chip_text_size">12sp</dimen>
+    <dimen name="modern_hero_description_text_size">14sp</dimen>
+    <dimen name="modern_hero_stats_text_size">14sp</dimen>
+    <dimen name="modern_hero_stats_margin_top">6dp</dimen>
+    <dimen name="modern_hero_stats_spacing">10dp</dimen>
+    <dimen name="modern_hero_stats_icon_padding">6dp</dimen>
+    <!-- Date/likes/dislikes are fetched only once the user stops on a card -->
+    <integer name="modern_hero_stats_delay">600</integer>
+    <integer name="modern_hero_stats_fade_duration">200</integer>
+    <dimen name="modern_hero_chip_corner_radius">4dp</dimen>
+    <!-- Top of the focused row. Rows above it are hidden under the hero. -->
+    <dimen name="modern_hero_rows_top">262dp</dimen>
+    <!-- Backdrop fade (screen is 540dp tall): clear down to the hero text, black by the middle of the first row's cards.
+         modern_hero_fade_end = fade_top + fade_height - 1dp (overlap, no seam) -->
+    <dimen name="modern_hero_fade_top">200dp</dimen>
+    <dimen name="modern_hero_fade_height">160dp</dimen>
+    <dimen name="modern_hero_fade_end">359dp</dimen>
+    <color name="modern_hero_background">#FF000000</color>
+    <!-- Space kept visible above the focused row: row title + focus zoom of the cards -->
+    <dimen name="modern_hero_rows_clip_slack">46dp</dimen>
+    <integer name="modern_hero_fade_duration">350</integer>
+    <integer name="modern_hero_image_delay">250</integer>
+    <!-- Info text fades out, then fades in rising by this shift on focus change -->
+    <dimen name="modern_hero_info_shift">10dp</dimen>
+    <integer name="modern_hero_text_out_duration">90</integer>
+    <integer name="modern_hero_text_in_duration">220</integer>
+
+    <!-- Phase 3: cards (image only, title over the thumbnail, rounded, focus ring) -->
+    <color name="modern_card_title">#FFFFFFFF</color>
+    <color name="modern_card_scrim_start">#00000000</color>
+    <color name="modern_card_scrim_end">#D9000000</color>
+    <color name="modern_card_badge_bg">#B3000000</color>
+    <color name="modern_card_badge_live_bg">#FFE62117</color>
+
+    <!-- 16:9, smaller than the classic card (200dp image + text area under it) -->
+    <dimen name="modern_card_width">224dp</dimen>
+    <dimen name="modern_card_height">126dp</dimen>
+    <!-- Grids with the hero (Subscriptions): cards per row -->
+    <integer name="modern_hero_grid_columns">3</integer>
+    <!-- Space kept visible above the focused grid row: focus zoom of the cards (~8dp), less than the row spacing (15dp) -->
+    <dimen name="modern_hero_grid_clip_slack">11dp</dimen>    <dimen name="modern_card_corner_radius">12dp</dimen>
+    <dimen name="modern_card_focus_ring_width">3dp</dimen>
+    <dimen name="modern_card_title_text_size">13sp</dimen>
+    <dimen name="modern_card_title_padding_horizontal">10dp</dimen>
+    <dimen name="modern_card_title_padding_bottom">9dp</dimen>
+    <!-- Gradient area above the title text -->
+    <dimen name="modern_card_scrim_padding_top">28dp</dimen>
+    <dimen name="modern_card_badge_margin">7dp</dimen>
+    <dimen name="modern_card_badge_corner_radius">5dp</dimen>
+    <dimen name="modern_card_badge_padding_horizontal">6dp</dimen>
+    <dimen name="modern_card_badge_padding_vertical">2dp</dimen>
+    <dimen name="modern_card_badge_text_size">11sp</dimen>
+
+    <!-- Applied with ContextThemeWrapper over the activity theme -->
+    <style name="ModernCardTheme">
+        <item name="imageCardViewStyle">@style/ModernCardStyle</item>
+    </style>
+
+    <style name="ModernCardStyle" parent="Widget.Leanback.ImageCardViewStyle">
+        <item name="cardType">mainOnly</item>
+        <item name="lbImageCardViewType">ImageOnly</item>
+    </style>
+
+    <!-- Phase 3.5: player controls (one control row, thin seek bar, badges, clock at top right) -->
+    <color name="modern_player_text">#FFFFFFFF</color>
+    <color name="modern_player_text_secondary">#CCFFFFFF</color>
+    <color name="modern_player_seek_buffered">#80FFFFFF</color>
+    <color name="modern_player_seek_track">#40FFFFFF</color>
+    <color name="modern_player_button_focused_bg">#FFFFFFFF</color>
+    <color name="modern_player_button_focused_icon">#FF141414</color>
+    <color name="modern_player_play_bg">#33FFFFFF</color>
+    <color name="modern_player_badge_stroke">#B3FFFFFF</color>
+    <color name="modern_player_badge_bg">#26000000</color>
+
+    <dimen name="modern_player_title_text_size">24sp</dimen>
+    <dimen name="modern_player_meta_text_size">16sp</dimen>
+    <dimen name="modern_player_time_text_size">17sp</dimen>
+    <dimen name="modern_player_info_spacing">8dp</dimen>
+    <dimen name="modern_player_badge_text_size">11sp</dimen>
+    <dimen name="modern_player_badge_padding_horizontal">6dp</dimen>
+    <dimen name="modern_player_badge_padding_vertical">2dp</dimen>
+    <dimen name="modern_player_badge_corner_radius">4dp</dimen>
+    <dimen name="modern_player_badge_stroke_width">1dp</dimen>
+    <dimen name="modern_player_badge_spacing">8dp</dimen>
+    <dimen name="modern_player_seek_bar_height">4dp</dimen>
+    <dimen name="modern_player_seek_bar_active_height">6dp</dimen>
+    <dimen name="modern_player_seek_knob_radius">8dp</dimen>
+    <dimen name="modern_player_controls_margin_top">10dp</dimen>
+    <dimen name="modern_player_button_size">48dp</dimen>
+    <dimen name="modern_player_icon_size">28dp</dimen>
+    <dimen name="modern_player_play_button_size">60dp</dimen>
+    <dimen name="modern_player_play_icon_size">34dp</dimen>
+    <!-- (button 48 - icon 32) / 2: chevron drawn a bit bigger than the 28dp icons, it has empty space -->
+    <dimen name="modern_player_chevron_padding">8dp</dimen>
+    <dimen name="modern_player_clock_text_size">26sp</dimen>
+    <dimen name="modern_player_ending_text_size">15sp</dimen>
+    <dimen name="modern_player_clock_margin">28dp</dimen>
+    <!-- Controls rise by this distance while fading in (classic: slide from below the screen) -->
+    <dimen name="modern_player_fade_translate_y">24dp</dimen>
+
+    <style name="ModernPlayerTimeStyle">
+        <item name="android:textColor">@color/modern_player_text</item>
+        <item name="android:textSize">@dimen/modern_player_time_text_size</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:shadowColor">#99000000</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:shadowRadius">2</item>
+    </style>
+
+    <!-- Channels section: avatar rail (expands when focused, pushing the videos right) + hero + 3 videos per row.
+         Screen is 960dp wide: rail 20..88dp, videos 108..894dp (3 x 252 + 2 x 15). -->
+    <dimen name="modern_channel_rail_margin">20dp</dimen>
+    <dimen name="modern_channel_rail_padding">10dp</dimen>
+    <dimen name="modern_channel_rail_padding_vertical">10dp</dimen>
+    <!-- Rail starts at the top of the first video row -->
+    <dimen name="modern_channel_rail_top">@dimen/modern_hero_rows_top</dimen>
+    <!-- Panel width: collapsed = padding + item height + padding, expanded = padding + item width + padding -->
+    <dimen name="modern_channel_rail_collapsed_width">68dp</dimen>
+    <dimen name="modern_channel_rail_expanded_width">280dp</dimen>
+    <!-- Grid view width: margin + expanded panel -->
+    <dimen name="modern_channel_rail_view_width">300dp</dimen>
+    <!-- Dock slot of the rail: margin + collapsed panel. Expanded, the videos are moved right by the extra width. -->
+    <dimen name="modern_channel_rail_slot_width">88dp</dimen>
+    <dimen name="modern_channel_rail_corner_radius">28dp</dimen>
+    <dimen name="modern_channel_rail_item_spacing">6dp</dimen>
+    <dimen name="modern_channel_item_width">260dp</dimen>
+    <dimen name="modern_channel_item_height">48dp</dimen>
+    <dimen name="modern_channel_avatar_size">40dp</dimen>
+    <dimen name="modern_channel_new_dot_size">11dp</dimen>
+    <dimen name="modern_channel_new_dot_stroke">2dp</dimen>
+    <dimen name="modern_channel_name_margin">10dp</dimen>
+    <dimen name="modern_channel_name_text_size">16sp</dimen>
+    <dimen name="modern_channel_search_icon_size">22dp</dimen>
+    <integer name="modern_channel_rail_anim_duration">200</integer>
+    <!-- Static navigation: content moves with the panel (same length as the panel slide) -->
+    <integer name="modern_static_nav_duration">220</integer>
+    <color name="modern_channel_rail_bg">#FF18181E</color>
+    <color name="modern_channel_selected_bg">#33FFFFFF</color>
+    <color name="modern_channel_avatar_bg">#FF2A2A30</color>
+    <color name="modern_channel_new_dot_stroke">#FF18181E</color>
+    <!-- Video cards right of the rail (exact size, not stretched to the screen) -->
+    <dimen name="modern_channel_videos_margin_start">20dp</dimen>
+    <dimen name="modern_channel_videos_margin_end">40dp</dimen>
+    <dimen name="modern_channel_card_width">252dp</dimen>
+    <dimen name="modern_channel_card_height">142dp</dimen>
+    <!-- Hero text aligned with the first video column -->
+    <dimen name="modern_channel_hero_content_start">108dp</dimen>
+
+    <!-- Hero likes/dislikes line -->
+    <style name="ModernHeroStatsText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textSize">@dimen/modern_hero_stats_text_size</item>
+        <item name="android:textColor">@color/modern_hero_text_meta</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:drawablePadding">@dimen/modern_hero_stats_icon_padding</item>
+        <item name="android:shadowColor">#99000000</item>
+        <item name="android:shadowRadius">6</item>
+        <item name="android:shadowDy">1</item>
+    </style>
+</resources>

@@ -36,6 +36,9 @@ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.IconHeaderItemPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.dialog.ErrorDialogFragment;
+import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.HeroHost;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.GlassSourceLayout;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.headers.ExtendedHeadersSupportFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.ProgressBarManager;
 
@@ -45,7 +48,7 @@ import java.util.Map;
 /*
  * Main class to show BrowseFragment with header and rows of videos
  */
-public class BrowseFragment extends BrowseSupportFragment implements BrowseView {
+public class BrowseFragment extends BrowseSupportFragment implements BrowseView, HeroHost {
     private static final String TAG = BrowseFragment.class.getSimpleName();
     private ArrayObjectAdapter mSectionRowAdapter;
     private BrowsePresenter mBrowsePresenter;
@@ -56,6 +59,9 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
     private boolean mIsFragmentCreated;
     private boolean mFocusOnContent;
     private CrashRestorer mCrashRestorer;
+    private HeroController mHero;
+    private NavActionRows mActionRows;
+    private StaticNavigation mStaticNavigation;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -65,6 +71,9 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
             return;
         }
         
+        // Home screen is created on the app (re)start: apply the layout style setting
+        ModernUi.refresh(getContext());
+
         mCrashRestorer = new CrashRestorer(getContext(), savedInstanceState);
         mIsFragmentCreated = true;
 
@@ -79,6 +88,52 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
         setupUi();
 
         enableMainFragmentScaling(false);
+
+        if (ModernUi.isEnabled()) {
+            // Floating side navigation: slides over the content instead of pushing it aside
+            enableHeadersOverlay(true, getResources().getDimensionPixelSize(R.dimen.modern_nav_panel_margin));
+            // Static navigation moves the content aside instead of dimming it
+            setHeadersOverlayDimEnabled(!ModernUi.isStaticNavigation());
+            setActionRowFilter(mActionRows::isActionRow);
+            setBrowseTransitionListener(new BrowseTransitionListener() {
+                @Override
+                public void onHeadersTransitionStart(boolean withHeaders) {
+                    moveContentAside(withHeaders, true);
+
+                    if (withHeaders) {
+                        // Frosted glass panel: blur what's on the screen before the panel covers it
+                        ((ExtendedHeadersSupportFragment) getHeadersSupportFragment()).captureGlassBackdrop();
+
+                        // Panel was left on an action row (e.g. Search): open it on the current section
+                        int position = getSelectedPosition();
+                        if (position >= 0 && getHeadersSupportFragment().getSelectedPosition() != position) {
+                            getHeadersSupportFragment().setSelectedPosition(position, false);
+                        }
+                    }
+                }
+
+                @Override
+                public void onHeadersTransitionStop(boolean withHeaders) {
+                    moveContentAside(withHeaders, false);
+                }
+            });
+        }
+    }
+
+    /**
+     * Static navigation (modern layout): the content moves right while the panel is shown
+     */
+    private void moveContentAside(boolean panelShown, boolean animate) {
+        if (!ModernUi.isStaticNavigation() || getView() == null || getHeadersSupportFragment().getView() == null) {
+            return;
+        }
+
+        if (mStaticNavigation == null) {
+            mStaticNavigation = new StaticNavigation(getHeadersSupportFragment().getView(),
+                    getView().findViewById(R.id.scale_frame), mHero != null ? mHero.getInfoView() : null);
+        }
+
+        mStaticNavigation.setPanelShown(panelShown, animate);
     }
 
     @Override
@@ -86,7 +141,8 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
         super.onSaveInstanceState(outState);
 
         // Called when the activity is paused
-        mCrashRestorer.persistHeaderIndex(outState, getSelectedPosition());
+        int position = getSelectedPosition();
+        mCrashRestorer.persistHeaderIndex(outState, position > 0 ? position - mActionRows.getLeadingCount() : position);
         mCrashRestorer.persistVideo(outState, mBrowsePresenter.getCurrentVideo());
     }
 
@@ -95,6 +151,13 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
         View root = super.onCreateView(inflater, container, savedInstanceState);
 
         mProgressBarManager.setRootView((ViewGroup) root);
+
+        if (ModernUi.isEnabled()) {
+            // Hero + sections: the content blurred live behind the glass navigation panel
+            GlassSourceLayout glassSource = GlassSourceLayout.wrap(root.findViewById(R.id.scale_frame));
+            mHero = HeroController.attach(glassSource);
+            ((ExtendedHeadersSupportFragment) getHeadersSupportFragment()).setGlassSource(glassSource);
+        }
 
         return root;
     }
@@ -125,6 +188,10 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
     private void setupEventListeners() {
         getHeadersSupportFragment().setOnHeaderClickedListener(
                 (viewHolder, row) -> {
+                    if (mActionRows.onClicked(row)) {
+                        return;
+                    }
+
                     long headerId = row.getHeaderItem().getId();
                     int newPosition = indexOf(headerId);
 
@@ -141,6 +208,10 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
 
         ((ExtendedHeadersSupportFragment) getHeadersSupportFragment()).setOnHeaderLongPressedListener(
                 (viewHolder, row) -> {
+                    if (mActionRows.onLongPressed(row)) {
+                        return;
+                    }
+
                     long headerId = row.getHeaderItem().getId();
 
                     mBrowsePresenter.onSectionLongPressed((int) headerId);
@@ -177,6 +248,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
         // Map category results from the database to ListRow objects.
         // This Adapter is used to render the MainFragment sidebar labels.
         mSectionRowAdapter = new ArrayObjectAdapter(new ListRowPresenter());
+        mActionRows = new NavActionRows(this, mSectionRowAdapter);
         setAdapter(mSectionRowAdapter);
     }
 
@@ -280,7 +352,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
             return;
         }
 
-        if (mSections.get(section.getId()) != null && (index == -1 || indexOf(section.getId()) == index)) {
+        if (mSections.get(section.getId()) != null && (index == -1 || indexOf(section.getId()) - mActionRows.getLeadingCount() == index)) {
             return;
         }
 
@@ -304,6 +376,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
     public void removeAllSections() {
         mSections.clear();
         mSectionRowAdapter.clear();
+        mActionRows.reset();
     }
 
     @Override
@@ -324,11 +397,17 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
 
     @Override
     public void selectSection(int index, boolean focusOnContent) {
-        if (index >= 0 && mSectionRowAdapter.size() > 0) {
+        int sectionCount = mActionRows.getSectionCount();
+
+        if (index >= 0 && sectionCount > 0) {
             mFocusOnContent = focusOnContent; // focus after header transition
 
+            // Presenter's index doesn't count the action rows (modern layout)
+            // Fallback to the last section if index above size
+            int position = mActionRows.getLeadingCount() + Math.min(index, sectionCount - 1);
+
             // Fix refresh current section
-            if (getSelectedPosition() == index) {
+            if (getSelectedPosition() == position) {
                 // update section manually
                 // headers transition event not fired on the same index
                 focusOnContentIfNeeded();
@@ -336,8 +415,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
             }
 
             // Need select again if current header is removed previously (can't check for it right now)
-            // Fallback to the last section if index above size
-            setSelectedPosition(index < mSectionRowAdapter.size() ? index : mSectionRowAdapter.size() - 1, false);
+            setSelectedPosition(position, false);
         }
     }
 
@@ -411,11 +489,15 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
     private void createHeader(int index, BrowseSection header) {
         HeaderItem headerItem = new SectionHeaderItem(header);
 
+        mActionRows.addIfNeeded();
+
         PageRow pageRow = new PageRow(headerItem);
-        if (index == -1 || mSectionRowAdapter.size() < index) {
-            mSectionRowAdapter.add(pageRow); // add to the end
+        int leading = mActionRows.getLeadingCount();
+        int sectionCount = mActionRows.getSectionCount();
+        if (index == -1 || sectionCount < index) {
+            mSectionRowAdapter.add(leading + sectionCount, pageRow); // add to the end (before the trailing action rows)
         } else {
-            mSectionRowAdapter.add(index, pageRow);
+            mSectionRowAdapter.add(leading + index, pageRow);
         }
     }
 
@@ -443,12 +525,23 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
     public void onDestroyView() {
         mSectionFragmentFactory.cleanup();
 
+        if (mHero != null) {
+            mHero.release();
+            mHero = null;
+        }
+
+        if (mStaticNavigation != null) {
+            mStaticNavigation.release();
+            mStaticNavigation = null;
+        }
+
         super.onDestroyView();
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
+        mActionRows.release();
         mBrowsePresenter.onViewDestroyed();
     }
 
@@ -480,6 +573,34 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
     private void fixInvisibleSearchOrb() {
         if (isShowingTitle() && getTitleView() != null && getTitleView().getVisibility() != View.VISIBLE) {
             getTitleView().setVisibility(View.VISIBLE);
+        }
+    }
+
+    @Override
+    public void showHero(Object owner) {
+        if (mHero != null) {
+            mHero.show(owner);
+        }
+    }
+
+    @Override
+    public void hideHero(Object owner) {
+        if (mHero != null) {
+            mHero.hide(owner);
+        }
+    }
+
+    @Override
+    public void setHeroVideo(Video video) {
+        if (mHero != null) {
+            mHero.setVideo(video);
+        }
+    }
+
+    @Override
+    public void setHeroContentStart(int startPx) {
+        if (mHero != null) {
+            mHero.setContentStart(startPx);
         }
     }
 

@@ -48,6 +48,7 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
     public void show() {
         AppDialogPresenter settingsPresenter = AppDialogPresenter.instance(getContext());
 
+        appendLayoutStyle(settingsPresenter);
         appendTopButtonsCategory(settingsPresenter);
         appendColorScheme(settingsPresenter);
         if (Build.VERSION.SDK_INT > 19) {
@@ -67,6 +68,50 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
         appendMiscCategory(settingsPresenter);
 
         settingsPresenter.showDialog(getContext().getString(R.string.dialog_main_ui), mOnFinish);
+    }
+
+    private void appendLayoutStyle(AppDialogPresenter settingsPresenter) {
+        List<OptionItem> options = new ArrayList<>();
+
+        boolean isModern = mMainUIData.getLayoutStyle() != MainUIData.LAYOUT_STYLE_CLASSIC;
+
+        for (boolean modern : new boolean[] {false, true}) {
+            options.add(UiOptionItem.from(getContext().getString(modern ? R.string.layout_style_modern : R.string.layout_style_classic),
+                    optionItem -> {
+                        if (isModern != modern) {
+                            setLayoutStyle(modern ? MainUIData.LAYOUT_STYLE_MODERN : MainUIData.LAYOUT_STYLE_CLASSIC);
+                        }
+                    }, isModern == modern));
+        }
+
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.layout_style), options);
+
+        if (isModern) {
+            appendModernNavigation(settingsPresenter);
+        }
+    }
+
+    /**
+     * Modern layout: the navigation panel floats over the content or moves it aside
+     */
+    private void appendModernNavigation(AppDialogPresenter settingsPresenter) {
+        List<OptionItem> options = new ArrayList<>();
+
+        for (int[] pair : new int[][] {
+                {R.string.modern_navigation_floating, MainUIData.LAYOUT_STYLE_MODERN},
+                {R.string.modern_navigation_static, MainUIData.LAYOUT_STYLE_MODERN_STATIC_NAV}}) {
+            options.add(UiOptionItem.from(getContext().getString(pair[0]),
+                    optionItem -> setLayoutStyle(pair[1]), mMainUIData.getLayoutStyle() == pair[1]));
+        }
+
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.modern_navigation), options);
+    }
+
+    private void setLayoutStyle(int layoutStyle) {
+        if (mMainUIData.getLayoutStyle() != layoutStyle) {
+            mMainUIData.setLayoutStyle(layoutStyle);
+            mRestartApp = true;
+        }
     }
 
     private void appendTopButtonsCategory(AppDialogPresenter settingsPresenter) {

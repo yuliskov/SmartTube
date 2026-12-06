@@ -2,10 +2,12 @@ package com.liskovsoft.smartyoutubetv2.tv.presenter;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.os.Build.VERSION;
 import android.util.Pair;
+import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -43,10 +45,29 @@ public class VideoCardPresenter extends LongClickPresenter {
     private int mThumbQuality;
     private int mWidth;
     private int mHeight;
+    private final boolean mIsModern;
+    private Context mModernContext;
+
+    public VideoCardPresenter() {
+        this(false);
+    }
+
+    /**
+     * @param modern image only card with the title over the thumbnail, rounded corners and focus ring (see {@link com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi})
+     */
+    public VideoCardPresenter(boolean modern) {
+        mIsModern = modern;
+    }
+
+    protected boolean isModern() {
+        return mIsModern;
+    }
 
     @Override
     public ViewHolder onCreateViewHolder(ViewGroup parent) {
         Context context = parent.getContext();
+        // Modern card: ImageOnly style through the theme (no text area under the image)
+        Context cardContext = mIsModern ? getModernContext(context) : context;
 
         mDefaultBackgroundColor =
             ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.cardDefaultBackground));
@@ -67,7 +88,7 @@ public class VideoCardPresenter extends LongClickPresenter {
 
         updateDimensions(context);
 
-        ComplexImageCardView cardView = new ComplexImageCardView(context) {
+        ComplexImageCardView cardView = new ComplexImageCardView(cardContext) {
             @Override
             public void setSelected(boolean selected) {
                 updateCardBackgroundColor(this, selected);
@@ -89,7 +110,34 @@ public class VideoCardPresenter extends LongClickPresenter {
         //    cardView.setForeground(ContextCompat.getDrawable(context, R.drawable.lb_card_outline));
         //}
         updateCardBackgroundColor(cardView, false);
+
+        if (mIsModern) {
+            cardView.enableModernStyle(context.getResources().getDimension(R.dimen.modern_card_corner_radius));
+        }
+
         return new ViewHolder(cardView);
+    }
+
+    private Context getModernContext(Context context) {
+        // One wrapper per activity (creating one per card is expensive)
+        if (mModernContext == null || ((ContextThemeWrapper) mModernContext).getBaseContext() != context) {
+            mModernContext = new ContextThemeWrapper(context, R.style.ModernCardTheme);
+        }
+
+        return mModernContext;
+    }
+
+    /**
+     * Card context may be wrapped (modern card theme). Glide and the destroyed check need the activity.
+     */
+    private static Context unwrapContext(Context context) {
+        Context result = context;
+
+        while (!(result instanceof Activity) && result instanceof ContextWrapper && ((ContextWrapper) result).getBaseContext() != null) {
+            result = ((ContextWrapper) result).getBaseContext();
+        }
+
+        return result instanceof Activity ? result : context;
     }
 
     private void updateCardBackgroundColor(ComplexImageCardView view, boolean selected) {
@@ -123,7 +171,7 @@ public class VideoCardPresenter extends LongClickPresenter {
         Video video = (Video) item;
 
         ComplexImageCardView cardView = (ComplexImageCardView) viewHolder.view;
-        Context context = cardView.getContext();
+        Context context = unwrapContext(cardView.getContext());
 
         cardView.setTitleText(video.getTitle());
         cardView.setContentText(video.getSecondTitle());
@@ -135,8 +183,13 @@ public class VideoCardPresenter extends LongClickPresenter {
                 video.isShorts ? context.getString(R.string.header_shorts).toUpperCase() :
                 video.badge
         );
-        cardView.setBadgeColor(video.hasNewContent || video.isLive || video.isUpcoming ?
-                ContextCompat.getColor(context, R.color.dark_red) : ContextCompat.getColor(context, R.color.black));
+        boolean isHighlighted = video.hasNewContent || video.isLive || video.isUpcoming;
+        if (mIsModern) {
+            cardView.setBadgeColor(ContextCompat.getColor(context, isHighlighted ? R.color.modern_card_badge_live_bg : R.color.modern_card_badge_bg));
+        } else {
+            cardView.setBadgeColor(isHighlighted ?
+                    ContextCompat.getColor(context, R.color.dark_red) : ContextCompat.getColor(context, R.color.black));
+        }
 
         if (mCardPreviewType != MainUIData.CARD_PREVIEW_DISABLED) {
             cardView.setPreview(video);
@@ -195,6 +248,10 @@ public class VideoCardPresenter extends LongClickPresenter {
     }
     
     protected Pair<Integer, Integer> getCardDimensPx(Context context) {
+        if (mIsModern) {
+            return GridFragmentHelper.getCardDimensPx(context, R.dimen.modern_card_width, R.dimen.modern_card_height, MainUIData.instance(context).getVideoGridScale());
+        }
+
         return GridFragmentHelper.getCardDimensPx(context, R.dimen.card_width, R.dimen.card_height, MainUIData.instance(context).getVideoGridScale());
     }
 

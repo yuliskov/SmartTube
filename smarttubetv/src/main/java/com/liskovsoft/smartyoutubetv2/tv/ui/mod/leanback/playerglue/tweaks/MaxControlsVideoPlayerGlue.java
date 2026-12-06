@@ -119,6 +119,11 @@ public abstract class MaxControlsVideoPlayerGlue<T extends PlayerAdapter>
 
         if (getTransportViewHolder() != null) {
             getTransportViewHolder().setDateVisibility(show);
+
+            if (!show) {
+                // Modern layout: start from the main buttons next time
+                getTransportViewHolder().showModernPage(false, false);
+            }
         }
     }
 

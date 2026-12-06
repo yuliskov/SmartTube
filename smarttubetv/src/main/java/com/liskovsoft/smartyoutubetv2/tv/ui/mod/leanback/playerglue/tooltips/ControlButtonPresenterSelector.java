@@ -13,7 +13,11 @@
  */
 package com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tooltips;
 
+import android.content.res.Resources;
+import android.graphics.PorterDuff;
 import android.text.TextUtils;
+import androidx.core.content.ContextCompat;
+import com.liskovsoft.smartyoutubetv2.tv.ui.playback.actions.ChannelAction;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -33,14 +37,25 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.playback.actions.PaddingAction;
  * Binds to items of type {@link Action}.
  */
 public class ControlButtonPresenterSelector extends PresenterSelector {
-    private final ControlButtonPresenter mPrimaryPresenter =
-            new ControlButtonPresenter(R.layout.lb_control_button_primary);
-    private final ControlButtonPresenter mSecondaryPresenter =
-            new ControlButtonPresenter(R.layout.lb_control_button_secondary);
-    private final Presenter[] mPresenters = new Presenter[]{mPrimaryPresenter};
+    private final ControlButtonPresenter mPrimaryPresenter;
+    private final ControlButtonPresenter mSecondaryPresenter;
+    private final Presenter[] mPresenters;
 
     public ControlButtonPresenterSelector(boolean tooltipsEnabled) {
+        this(tooltipsEnabled, false);
+    }
+
+    /**
+     * @param modern bare icons, white circle on focus, bigger play/pause (see {@link com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi})
+     */
+    public ControlButtonPresenterSelector(boolean tooltipsEnabled, boolean modern) {
+        mPrimaryPresenter = new ControlButtonPresenter(modern ?
+                com.liskovsoft.smartyoutubetv2.tv.R.layout.modern_control_button : R.layout.lb_control_button_primary);
+        mSecondaryPresenter = new ControlButtonPresenter(modern ?
+                com.liskovsoft.smartyoutubetv2.tv.R.layout.modern_control_button : R.layout.lb_control_button_secondary);
+        mPrimaryPresenter.isModern = mSecondaryPresenter.isModern = modern;
         mPrimaryPresenter.tooltipsEnabled = mSecondaryPresenter.tooltipsEnabled = tooltipsEnabled;
+        mPresenters = new Presenter[]{mPrimaryPresenter};
     }
 
     /**
@@ -74,6 +89,7 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
         ImageView mIcon;
         TextView mLabel;
         View mFocusableView;
+        boolean mTintIconOnFocus; // modern: dark icon on the white focused circle
 
         public ActionViewHolder(View view) {
             super(view);
@@ -86,6 +102,7 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
     public static class ControlButtonPresenter extends Presenter {
         private int mLayoutResourceId;
         private boolean tooltipsEnabled;
+        private boolean isModern;
 
         ControlButtonPresenter(int layoutResourceId) {
             mLayoutResourceId = layoutResourceId;
@@ -95,7 +112,51 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
         public ViewHolder onCreateViewHolder(ViewGroup parent) {
             View v = LayoutInflater.from(parent.getContext())
                     .inflate(mLayoutResourceId, parent, false);
-            return new ActionViewHolder(v);
+            ActionViewHolder vh = new ActionViewHolder(v);
+
+            if (isModern && vh.mFocusableView instanceof FocusAwareImageView) {
+                // NOTE: OnFocusChangeListener is replaced by the tooltips
+                ((FocusAwareImageView) vh.mFocusableView).setFocusCallback(hasFocus -> updateModernIconTint(vh, hasFocus));
+            }
+
+            return vh;
+        }
+
+        private static void updateModernIconTint(ActionViewHolder vh, boolean focused) {
+            if (focused && vh.mTintIconOnFocus) {
+                vh.mIcon.setColorFilter(ContextCompat.getColor(vh.mIcon.getContext(),
+                        com.liskovsoft.smartyoutubetv2.tv.R.color.modern_player_button_focused_icon), PorterDuff.Mode.SRC_IN);
+            } else {
+                vh.mIcon.clearColorFilter();
+            }
+        }
+
+        /**
+         * Modern: play/pause is bigger and always drawn as a circle. Views are reused, so reset for other actions.
+         */
+        private static void bindModernStyle(ActionViewHolder vh, Action action) {
+            boolean isPlayPause = action instanceof PlaybackControlsRow.PlayPauseAction;
+            Resources res = vh.view.getResources();
+            int buttonSize = res.getDimensionPixelSize(isPlayPause ?
+                    com.liskovsoft.smartyoutubetv2.tv.R.dimen.modern_player_play_button_size : com.liskovsoft.smartyoutubetv2.tv.R.dimen.modern_player_button_size);
+            int iconSize = res.getDimensionPixelSize(isPlayPause ?
+                    com.liskovsoft.smartyoutubetv2.tv.R.dimen.modern_player_play_icon_size : com.liskovsoft.smartyoutubetv2.tv.R.dimen.modern_player_icon_size);
+
+            ViewGroup.LayoutParams buttonLp = vh.mFocusableView.getLayoutParams();
+            if (buttonLp.width != buttonSize) {
+                buttonLp.width = buttonLp.height = buttonSize;
+                vh.mFocusableView.setLayoutParams(buttonLp);
+                ViewGroup.LayoutParams iconLp = vh.mIcon.getLayoutParams();
+                iconLp.width = iconLp.height = iconSize;
+                vh.mIcon.setLayoutParams(iconLp);
+            }
+
+            vh.mFocusableView.setBackgroundResource(isPlayPause ?
+                    com.liskovsoft.smartyoutubetv2.tv.R.drawable.modern_player_play_button_bg : com.liskovsoft.smartyoutubetv2.tv.R.drawable.modern_player_button_bg);
+
+            // Channel avatar is a picture: don't paint it over
+            vh.mTintIconOnFocus = !(action instanceof ChannelAction);
+            updateModernIconTint(vh, vh.mFocusableView.hasFocus());
         }
 
         // Used inside: com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.ControlBarPresenter.ViewHolder.bindControlToAction()
@@ -106,6 +167,9 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
             ActionViewHolder vh = (ActionViewHolder) viewHolder;
 
             vh.mIcon.setImageDrawable(action.getIcon());
+            if (isModern) {
+                bindModernStyle(vh, action);
+            }
             if (action instanceof PaddingAction) {
                 int padding = ((PaddingAction) action).getPadding();
                 if (padding > 0) {
