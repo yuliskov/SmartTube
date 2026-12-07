@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modern channel page: header (avatar, name, subscribers, Subscribe), tabs (one per channel row), grid of the selected tab -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/channel_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/modern_hero_background"
+    android:clipChildren="false">
+
+    <!-- Channel has no banner in the API: newest video's picture instead, faded out towards the tabs -->
+    <FrameLayout
+        android:id="@+id/channel_backdrop_area"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/modern_channel_backdrop_height"
+        android:focusable="false"
+        android:importantForAccessibility="noHideDescendants">
+
+        <ImageView
+            android:id="@+id/channel_backdrop"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:alpha="0"
+            android:contentDescription="@null" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/modern_hero_scrim_start" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/modern_channel_backdrop_fade_height"
+            android:layout_gravity="bottom"
+            android:background="@drawable/modern_hero_scrim_bottom" />
+    </FrameLayout>
+
+    <!-- Moved up when the grid scrolls (header hides, tabs stay on top), see ModernChannelFragment.updateCollapse -->
+    <LinearLayout
+        android:id="@+id/channel_column"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/channel_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="@dimen/modern_hero_content_margin_start"
+            android:paddingEnd="@dimen/modern_hero_content_margin_start"
+            android:paddingTop="@dimen/modern_channel_header_margin_top"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/channel_avatar"
+                android:layout_width="@dimen/modern_channel_header_avatar_size"
+                android:layout_height="@dimen/modern_channel_header_avatar_size"
+                android:background="@drawable/modern_channel_header_avatar_bg"
+                android:contentDescription="@null" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/modern_channel_header_spacing"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/channel_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxWidth="@dimen/modern_hero_content_width"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:textSize="@dimen/modern_channel_header_name_text_size"
+                    android:textColor="@color/modern_hero_text_title"
+                    android:fontFamily="sans-serif"
+                    android:textStyle="bold"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="8"
+                    android:shadowDy="2" />
+
+                <TextView
+                    android:id="@+id/channel_subscribers"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true"
+                    android:textSize="@dimen/modern_hero_meta_text_size"
+                    android:textColor="@color/modern_hero_text_meta"
+                    android:fontFamily="sans-serif-medium"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="6"
+                    android:shadowDy="1"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Hidden until the subscription state is known -->
+            <TextView
+                android:id="@+id/channel_subscribe"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/modern_channel_tab_height"
+                android:layout_marginStart="@dimen/modern_channel_subscribe_margin"
+                android:paddingStart="@dimen/modern_channel_tab_padding"
+                android:paddingEnd="@dimen/modern_channel_tab_padding"
+                android:gravity="center"
+                android:singleLine="true"
+                android:focusable="true"
+                android:clickable="true"
+                android:textSize="@dimen/modern_channel_tab_text_size"
+                android:fontFamily="sans-serif-medium"
+                android:visibility="invisible" />
+        </LinearLayout>
+
+        <androidx.leanback.widget.HorizontalGridView
+            android:id="@+id/channel_tabs"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/modern_channel_tab_height"
+            android:layout_marginTop="@dimen/modern_channel_tabs_margin_top"
+            android:paddingStart="@dimen/modern_hero_content_margin_start"
+            android:paddingEnd="@dimen/modern_hero_content_margin_start"
+            android:clipToPadding="false"
+            android:clipChildren="false" />
+
+        <FrameLayout
+            android:id="@+id/channel_grid_dock"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="@dimen/modern_channel_grid_margin_top"
+            android:clipChildren="false" />
+    </LinearLayout>
+
+    <!-- Playlists menu: drops down below the Playlists tab (position set in code) -->
+    <FrameLayout
+        android:id="@+id/channel_playlists_menu"
+        android:layout_width="@dimen/modern_channel_menu_width"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:padding="@dimen/modern_channel_menu_padding"
+        android:elevation="@dimen/modern_nav_panel_elevation"
+        android:visibility="gone">
+
+        <androidx.leanback.widget.VerticalGridView
+            android:id="@+id/channel_playlists_menu_list"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:clipToPadding="false" />
+    </FrameLayout>
+</FrameLayout>

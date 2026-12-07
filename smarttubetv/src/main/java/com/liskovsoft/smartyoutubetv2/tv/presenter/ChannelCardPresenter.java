@@ -3,7 +3,6 @@ package com.liskovsoft.smartyoutubetv2.tv.presenter;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build.VERSION;
 import android.util.Pair;
 import android.view.LayoutInflater;
@@ -25,7 +24,6 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.base.LongClickPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.GridFragmentHelper;
-import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
 
 public class ChannelCardPresenter extends LongClickPresenter {
@@ -37,26 +35,10 @@ public class ChannelCardPresenter extends LongClickPresenter {
     private int mSelectedTextColor;
     private int mWidth;
     private int mHeight;
-    private final boolean mIsModern;
-
-    public ChannelCardPresenter() {
-        this(false);
-    }
-
-    /**
-     * @param modern item of the avatar rail (see {@link com.liskovsoft.smartyoutubetv2.tv.ui.widgets.ChannelRailView})
-     */
-    public ChannelCardPresenter(boolean modern) {
-        mIsModern = modern;
-    }
 
     @Override
     public ViewHolder onCreateViewHolder(ViewGroup parent) {
         Context context = parent.getContext();
-
-        if (mIsModern) {
-            return createModernViewHolder(context);
-        }
 
         mDefaultBackgroundColor =
                 ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.cardDefaultBackground));
@@ -116,11 +98,6 @@ public class ChannelCardPresenter extends LongClickPresenter {
         Context context = viewHolder.view.getContext();
         Video video = (Video) item;
 
-        if (mIsModern) {
-            bindModernViewHolder(viewHolder, video);
-            return;
-        }
-
         ViewUtil.setDimensions(viewHolder.view.findViewById(R.id.channel_card_wrapper), mWidth, -1); // don't do auto height
 
         TextView textView = viewHolder.view.findViewById(R.id.channel_title);
@@ -139,67 +116,6 @@ public class ChannelCardPresenter extends LongClickPresenter {
                 .apply(ViewUtil.glideOptions())
                 .listener(mErrorListener)
                 //.error(R.drawable.card_placeholder) // R.color.lb_grey
-                .into(imageView);
-    }
-
-    private ViewHolder createModernViewHolder(Context context) {
-        @SuppressLint("InflateParams")
-        View container = LayoutInflater.from(context).inflate(R.layout.modern_channel_card, null);
-        // Inflated without a parent: the size from the layout is lost
-        container.setLayoutParams(new ViewGroup.LayoutParams(
-                context.getResources().getDimensionPixelSize(R.dimen.modern_channel_item_width),
-                context.getResources().getDimensionPixelSize(R.dimen.modern_channel_item_height)));
-
-        ImageView imageView = container.findViewById(R.id.channel_image);
-        if (VERSION.SDK_INT >= 21) {
-            imageView.setClipToOutline(true); // circle of the background
-        }
-
-        // Accent dot: channel has new videos
-        GradientDrawable dot = new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(ModernUi.getAccentColor(context));
-        dot.setStroke(context.getResources().getDimensionPixelSize(R.dimen.modern_channel_new_dot_stroke),
-                ContextCompat.getColor(context, R.color.modern_channel_new_dot_stroke));
-        container.findViewById(R.id.channel_new_dot).setBackground(dot);
-
-        TextView textView = container.findViewById(R.id.channel_title);
-        int focusedColor = ContextCompat.getColor(context, R.color.modern_nav_item_text_focused);
-        int normalColor = ContextCompat.getColor(context, R.color.modern_nav_item_text_normal);
-        boolean autoScrollEnabled = isCardTextAutoScrollEnabled(context);
-        if (autoScrollEnabled) {
-            ViewUtil.setTextScrollSpeed(textView, getCardTextScrollSpeed(context));
-        }
-
-        container.setOnFocusChangeListener((v, hasFocus) -> {
-            textView.setTextColor(hasFocus ? focusedColor : normalColor);
-
-            if (!autoScrollEnabled) {
-                return;
-            }
-
-            if (hasFocus) {
-                ViewUtil.enableMarquee(textView);
-            } else {
-                ViewUtil.disableMarquee(textView);
-            }
-        });
-
-        return new ViewHolder(container);
-    }
-
-    private void bindModernViewHolder(ViewHolder viewHolder, Video video) {
-        TextView textView = viewHolder.view.findViewById(R.id.channel_title);
-        textView.setText(video.getTitle());
-
-        viewHolder.view.findViewById(R.id.channel_new_dot).setVisibility(video.hasNewContent ? View.VISIBLE : View.GONE);
-
-        ImageView imageView = viewHolder.view.findViewById(R.id.channel_image);
-
-        Glide.with(viewHolder.view.getContext())
-                .load(video.cardImageUrl)
-                .apply(ViewUtil.glideOptions())
-                .listener(mErrorListener)
                 .into(imageView);
     }
 

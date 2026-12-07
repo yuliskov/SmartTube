@@ -124,6 +124,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     private DoubleTapPlayerAdapter mDoubleTapPlayerAdapter;
     private YouTubeOverlay mYouTubeOverlay;
     private Boolean mIsControlsShownPreviously;
+    private ModernShortsPlayer mShortsPlayer;
     private Video mPendingFocus;
     private String mSelectedVideoId;
 
@@ -548,6 +549,13 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         clock.showDate(false);
         clock.setVisibility(getPlayerData().isGlobalClockEnabled() ? View.VISIBLE : View.GONE);
         ModernPlayerClock.initialize(getView());
+
+        if (getView().findViewById(R.id.shorts_overlay) == null) { // view may be recreated
+            mShortsPlayer = ModernShortsPlayer.create(this, getView());
+            if (mShortsPlayer != null) {
+                mExoPlayerController.setOnVideoLoaded(mShortsPlayer::onVideoLoaded);
+            }
+        }
     }
 
     private void initializeGlobalEndingTime() {
@@ -852,6 +860,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mPlayerGlue.setTitle(video.getTitleFull() != null ? video.getTitleFull() : "...");
             mPlayerGlue.setSubtitle(video.getSecondTitleFull() != null ? createSubtitle(video) : "...");
             mPlayerGlue.setVideo(video);
+        }
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.setVideo(video);
         }
     }
 
@@ -1233,6 +1245,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
     @Override
     public void showControlsOverlay(boolean runAnimation) {
+        if (mShortsPlayer != null && mShortsPlayer.blocksControls()) {
+            return;
+        }
+
         super.showControlsOverlay(mIsUIAnimationsEnabled);
 
         // Do throttle. Called so many times. Rely on boxing because initial state is unknown.
@@ -1258,6 +1274,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     @Override
     public void hideControlsOverlay(boolean runAnimation) {
         super.hideControlsOverlay(mIsUIAnimationsEnabled);
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.onControlsHidden();
+        }
 
         // Do throttle. Called so many times. Rely on boxing because initial state is unknown.
         if (mIsControlsShownPreviously != null && !mIsControlsShownPreviously) {
@@ -1334,6 +1354,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setButtonState(buttonId, buttonState);
         }
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.setButtonState(buttonId, buttonState);
+        }
     }
 
     @Override
@@ -1341,6 +1365,24 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setChannelIcon(iconUrl);
         }
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.setChannelIcon(iconUrl);
+        }
+    }
+
+    @Override
+    protected void onVideoSizeChanged(int width, int height) {
+        super.onVideoSizeChanged(width, height);
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.onVideoSizeChanged(width, height);
+        }
+    }
+
+    @Override
+    protected boolean onInterceptKey(KeyEvent event) {
+        return mShortsPlayer != null && mShortsPlayer.onKey(event);
     }
 
     @Override

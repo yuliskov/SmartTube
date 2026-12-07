@@ -17,6 +17,7 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.SettingsSection;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.VideoSection;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.settings.SettingsGridFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.MultiVideoGridFragment;
+import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.ModernShortsGridFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.ShortsGridFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.SubscriptionsGridFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.ChannelsGridFragment;
@@ -69,13 +70,14 @@ public class BrowseSectionFragmentFactory extends BrowseSupportFragment.Fragment
                 fragment = new VideoRowsFragment();
                 break;
             case BrowseSection.TYPE_GRID:
-                // Modern layout: subscriptions and history look like the home screen (hero + home cards)
+                // Modern layout: subscriptions, history and playback queue look like the home screen (hero + home cards)
                 fragment = ModernUi.isEnabled()
-                        && (isSection(header, MediaGroup.TYPE_SUBSCRIPTIONS) || isSection(header, MediaGroup.TYPE_HISTORY)) ?
+                        && (isSection(header, MediaGroup.TYPE_SUBSCRIPTIONS) || isSection(header, MediaGroup.TYPE_HISTORY)
+                            || isSection(header, MediaGroup.TYPE_PLAYBACK_QUEUE)) ?
                         new SubscriptionsGridFragment() : new VideoGridFragment();
                 break;
             case BrowseSection.TYPE_SHORTS_GRID:
-                fragment = new ShortsGridFragment();
+                fragment = ModernUi.isEnabled() ? new ModernShortsGridFragment() : new ShortsGridFragment();
                 break;
             case BrowseSection.TYPE_SETTINGS_GRID:
                 fragment = new SettingsGridFragment();

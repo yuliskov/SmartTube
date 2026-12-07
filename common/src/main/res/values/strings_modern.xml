@@ -7,4 +7,7 @@
     <string name="modern_navigation">Navigation menu (modern layout)</string>
     <string name="modern_navigation_floating">Floating (over the content)</string>
     <string name="modern_navigation_static">Static (moves the content to the right)</string>
+    <string name="modern_channel_search">Search the channel</string>
+    <string name="modern_channel_playlists">Playlists</string>
+    <string name="modern_channel_all_playlists">All playlists</string>
 </resources>

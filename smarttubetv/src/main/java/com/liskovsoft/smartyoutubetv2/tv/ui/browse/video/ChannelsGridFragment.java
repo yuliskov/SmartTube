@@ -14,7 +14,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.tv.R;
-import com.liskovsoft.smartyoutubetv2.tv.presenter.ChannelCardPresenter;
+import com.liskovsoft.smartyoutubetv2.tv.presenter.ModernChannelCardPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.CustomVerticalGridPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.SearchFieldPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.VideoCardPresenter;
@@ -31,7 +31,7 @@ public class ChannelsGridFragment extends MultiVideoGridFragment {
 
     @Override
     protected LongClickPresenter createChannelPresenter() {
-        return new ChannelCardPresenter(true);
+        return new ModernChannelCardPresenter();
     }
 
     @Override

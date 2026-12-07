@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Item of the account menu (modern layout): avatar, the name fades in while focused -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/modern_account_item_height"
+    android:paddingStart="@dimen/modern_account_item_padding"
+    android:paddingEnd="@dimen/modern_account_item_padding"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:focusable="true"
+    android:clickable="true">
+
+    <ImageView
+        android:id="@+id/account_avatar"
+        android:layout_width="@dimen/modern_account_item_avatar_size"
+        android:layout_height="@dimen/modern_account_item_avatar_size"
+        android:scaleType="centerInside"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/account_name"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/modern_account_item_name_margin"
+        android:layout_marginEnd="@dimen/modern_account_item_name_end"
+        android:maxWidth="260dp"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:textColor="@color/modern_nav_item_text_focused"
+        android:textSize="@dimen/modern_account_item_text_size"
+        android:visibility="gone" />
+</LinearLayout>

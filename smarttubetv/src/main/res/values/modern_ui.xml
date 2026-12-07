@@ -116,7 +116,6 @@
     <color name="modern_player_seek_track">#40FFFFFF</color>
     <color name="modern_player_button_focused_bg">#FFFFFFFF</color>
     <color name="modern_player_button_focused_icon">#FF141414</color>
-    <color name="modern_player_play_bg">#33FFFFFF</color>
     <color name="modern_player_badge_stroke">#B3FFFFFF</color>
     <color name="modern_player_badge_bg">#26000000</color>
 
@@ -135,9 +134,13 @@
     <dimen name="modern_player_seek_knob_radius">8dp</dimen>
     <dimen name="modern_player_controls_margin_top">10dp</dimen>
     <dimen name="modern_player_button_size">48dp</dimen>
-    <dimen name="modern_player_icon_size">28dp</dimen>
-    <dimen name="modern_player_play_button_size">60dp</dimen>
-    <dimen name="modern_player_play_icon_size">34dp</dimen>
+    <dimen name="modern_player_icon_size">32dp</dimen>
+    <dimen name="modern_player_info_row_margin_start">-8dp</dimen>
+    <dimen name="modern_player_info_row_margin_bottom">12dp</dimen>
+    <dimen name="modern_player_info_row_spacing">8dp</dimen>
+    <dimen name="modern_player_info_button_padding">8dp</dimen>
+    <dimen name="modern_player_info_button_padding_end">16dp</dimen>
+    <dimen name="modern_player_info_text_max_width">320dp</dimen>
     <!-- (button 48 - icon 32) / 2: chevron drawn a bit bigger than the 28dp icons, it has empty space -->
     <dimen name="modern_player_chevron_padding">8dp</dimen>
     <dimen name="modern_player_clock_text_size">26sp</dimen>
@@ -195,6 +198,39 @@
     <dimen name="modern_channel_hero_content_start">108dp</dimen>
 
     <!-- Hero likes/dislikes line -->
+    <!-- Single channel page (ModernChannelFragment): header, tabs, grid of the selected tab -->
+    <dimen name="modern_channel_backdrop_height">380dp</dimen>
+    <dimen name="modern_channel_backdrop_fade_height">220dp</dimen>
+    <dimen name="modern_channel_header_margin_top">40dp</dimen>
+    <dimen name="modern_channel_header_avatar_size">72dp</dimen>
+    <dimen name="modern_channel_header_spacing">20dp</dimen>
+    <dimen name="modern_channel_header_name_text_size">30sp</dimen>
+    <dimen name="modern_channel_subscribe_margin">32dp</dimen>
+    <dimen name="modern_channel_tabs_margin_top">24dp</dimen>
+    <!-- Tabs stay this far from the top while the header is hidden -->
+    <dimen name="modern_channel_tabs_collapsed_top">24dp</dimen>
+    <dimen name="modern_channel_tab_height">40dp</dimen>
+    <dimen name="modern_channel_tab_padding">18dp</dimen>
+    <dimen name="modern_channel_tab_spacing">8dp</dimen>
+    <dimen name="modern_channel_tab_corner_radius">20dp</dimen>
+    <dimen name="modern_channel_tab_text_size">16sp</dimen>
+    <dimen name="modern_channel_tab_icon_size">22dp</dimen>
+    <dimen name="modern_channel_grid_margin_top">8dp</dimen>
+    <!-- Focused row's distance from the grid top (room for the focus zoom) -->
+    <dimen name="modern_channel_grid_rows_top">18dp</dimen>
+    <integer name="modern_channel_collapse_duration">220</integer>
+    <!-- Playlists menu (drops down below the Playlists tab) -->
+    <dimen name="modern_channel_menu_width">340dp</dimen>
+    <dimen name="modern_channel_menu_padding">8dp</dimen>
+    <dimen name="modern_channel_menu_spacing">4dp</dimen>
+    <dimen name="modern_channel_menu_margin">8dp</dimen>
+    <dimen name="modern_channel_menu_corner_radius">24dp</dimen>
+    <color name="modern_channel_tab_text">#A6FFFFFF</color>
+    <color name="modern_channel_tab_current_bg">#26FFFFFF</color>
+    <color name="modern_channel_subscribe_bg">#FFFFFFFF</color>
+    <color name="modern_channel_subscribe_text">#FF141414</color>
+    <color name="modern_channel_subscribed_bg">#33FFFFFF</color>
+
     <style name="ModernHeroStatsText">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
@@ -207,4 +243,39 @@
         <item name="android:shadowRadius">6</item>
         <item name="android:shadowDy">1</item>
     </style>
+
+    <!-- Shorts player (modern): Reels-like overlay over vertical videos -->
+    <dimen name="modern_shorts_actions_margin">20dp</dimen>
+    <dimen name="modern_shorts_action_size">52dp</dimen>
+    <dimen name="modern_shorts_action_icon_size">26dp</dimen>
+    <dimen name="modern_shorts_action_spacing">14dp</dimen>
+    <dimen name="modern_shorts_action_text_size">13sp</dimen>
+    <dimen name="modern_shorts_info_padding">16dp</dimen>
+    <dimen name="modern_shorts_avatar_size">36dp</dimen>
+    <dimen name="modern_shorts_author_text_size">15sp</dimen>
+    <dimen name="modern_shorts_title_text_size">14sp</dimen>
+    <dimen name="modern_shorts_subscribe_text_size">13sp</dimen>
+    <dimen name="modern_shorts_progress_height">3dp</dimen>
+    <dimen name="modern_shorts_center_size">76dp</dimen>
+    <dimen name="modern_shorts_center_icon_size">40dp</dimen>
+    <integer name="modern_shorts_slide_out_duration">170</integer>
+    <integer name="modern_shorts_slide_in_duration">230</integer>
+    <color name="modern_shorts_action_bg">#33FFFFFF</color>
+    <color name="modern_shorts_progress_track">#40FFFFFF</color>
+    <dimen name="modern_shorts_menu_width">200dp</dimen>
+    <dimen name="modern_shorts_menu_item_height">52dp</dimen>
+    <dimen name="modern_shorts_menu_corner_radius">20dp</dimen>
+
+    <!-- Account menu: opens right of the nav's account row (avatars, name of the focused one, + last) -->
+    <dimen name="modern_account_menu_gap">12dp</dimen>
+    <dimen name="modern_account_menu_padding">8dp</dimen>
+    <dimen name="modern_account_menu_spacing">6dp</dimen>
+    <dimen name="modern_account_item_height">52dp</dimen>
+    <dimen name="modern_account_item_padding">8dp</dimen>
+    <dimen name="modern_account_item_avatar_size">36dp</dimen>
+    <dimen name="modern_account_item_name_margin">12dp</dimen>
+    <dimen name="modern_account_item_name_end">18dp</dimen>
+    <dimen name="modern_account_item_text_size">17sp</dimen>
+    <integer name="modern_account_menu_anim_duration">180</integer>
+    <color name="modern_account_add_bg">#33FFFFFF</color>
 </resources>

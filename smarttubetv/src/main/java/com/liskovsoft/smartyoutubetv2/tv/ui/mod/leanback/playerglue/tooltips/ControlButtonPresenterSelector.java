@@ -13,11 +13,7 @@
  */
 package com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tooltips;
 
-import android.content.res.Resources;
-import android.graphics.PorterDuff;
 import android.text.TextUtils;
-import androidx.core.content.ContextCompat;
-import com.liskovsoft.smartyoutubetv2.tv.ui.playback.actions.ChannelAction;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -114,49 +110,11 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
                     .inflate(mLayoutResourceId, parent, false);
             ActionViewHolder vh = new ActionViewHolder(v);
 
-            if (isModern && vh.mFocusableView instanceof FocusAwareImageView) {
-                // NOTE: OnFocusChangeListener is replaced by the tooltips
-                ((FocusAwareImageView) vh.mFocusableView).setFocusCallback(hasFocus -> updateModernIconTint(vh, hasFocus));
+            if (isModern) {
+                ModernControlButton.onCreate(vh);
             }
 
             return vh;
-        }
-
-        private static void updateModernIconTint(ActionViewHolder vh, boolean focused) {
-            if (focused && vh.mTintIconOnFocus) {
-                vh.mIcon.setColorFilter(ContextCompat.getColor(vh.mIcon.getContext(),
-                        com.liskovsoft.smartyoutubetv2.tv.R.color.modern_player_button_focused_icon), PorterDuff.Mode.SRC_IN);
-            } else {
-                vh.mIcon.clearColorFilter();
-            }
-        }
-
-        /**
-         * Modern: play/pause is bigger and always drawn as a circle. Views are reused, so reset for other actions.
-         */
-        private static void bindModernStyle(ActionViewHolder vh, Action action) {
-            boolean isPlayPause = action instanceof PlaybackControlsRow.PlayPauseAction;
-            Resources res = vh.view.getResources();
-            int buttonSize = res.getDimensionPixelSize(isPlayPause ?
-                    com.liskovsoft.smartyoutubetv2.tv.R.dimen.modern_player_play_button_size : com.liskovsoft.smartyoutubetv2.tv.R.dimen.modern_player_button_size);
-            int iconSize = res.getDimensionPixelSize(isPlayPause ?
-                    com.liskovsoft.smartyoutubetv2.tv.R.dimen.modern_player_play_icon_size : com.liskovsoft.smartyoutubetv2.tv.R.dimen.modern_player_icon_size);
-
-            ViewGroup.LayoutParams buttonLp = vh.mFocusableView.getLayoutParams();
-            if (buttonLp.width != buttonSize) {
-                buttonLp.width = buttonLp.height = buttonSize;
-                vh.mFocusableView.setLayoutParams(buttonLp);
-                ViewGroup.LayoutParams iconLp = vh.mIcon.getLayoutParams();
-                iconLp.width = iconLp.height = iconSize;
-                vh.mIcon.setLayoutParams(iconLp);
-            }
-
-            vh.mFocusableView.setBackgroundResource(isPlayPause ?
-                    com.liskovsoft.smartyoutubetv2.tv.R.drawable.modern_player_play_button_bg : com.liskovsoft.smartyoutubetv2.tv.R.drawable.modern_player_button_bg);
-
-            // Channel avatar is a picture: don't paint it over
-            vh.mTintIconOnFocus = !(action instanceof ChannelAction);
-            updateModernIconTint(vh, vh.mFocusableView.hasFocus());
         }
 
         // Used inside: com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.ControlBarPresenter.ViewHolder.bindControlToAction()
@@ -168,7 +126,7 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
 
             vh.mIcon.setImageDrawable(action.getIcon());
             if (isModern) {
-                bindModernStyle(vh, action);
+                ModernControlButton.onBind(vh, action);
             }
             if (action instanceof PaddingAction) {
                 int padding = ((PaddingAction) action).getPadding();

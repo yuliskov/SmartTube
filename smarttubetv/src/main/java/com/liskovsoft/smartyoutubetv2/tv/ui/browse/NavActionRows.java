@@ -3,15 +3,16 @@ package com.liskovsoft.smartyoutubetv2.tv.ui.browse;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 
 import androidx.fragment.app.Fragment;
+import androidx.leanback.app.BrowseSupportFragment;
 import androidx.leanback.widget.ArrayObjectAdapter;
 import androidx.leanback.widget.PageRow;
 
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
-import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.AccountSelectionPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AccountSettingsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.AccountChangeListener;
@@ -33,6 +34,7 @@ final class NavActionRows implements AccountChangeListener {
     private final Runnable mUpdateAccountRow = this::updateAccountRow;
     private PageRow mSearchRow;
     private PageRow mAccountRow;
+    private AccountMenu mAccountMenu;
 
     NavActionRows(Fragment fragment, ArrayObjectAdapter adapter) {
         mFragment = fragment;
@@ -91,7 +93,7 @@ final class NavActionRows implements AccountChangeListener {
     /**
      * @return true if the row is an action row (handled)
      */
-    boolean onClicked(Object row) {
+    boolean onClicked(Object row, View view) {
         if (!isActionRow(row)) {
             return false;
         }
@@ -105,7 +107,12 @@ final class NavActionRows implements AccountChangeListener {
         if (row == mSearchRow) {
             SearchPresenter.instance(context).startSearch(null);
         } else if (MediaServiceManager.instance().getSelectedAccount() != null) {
-            AccountSelectionPresenter.instance(context).show(true);
+            // Inline menu right of the account row (avatars + add account)
+            if (mAccountMenu == null) {
+                mAccountMenu = new AccountMenu(mFragment);
+            }
+            mAccountMenu.open(view, mFragment instanceof BrowseSupportFragment ?
+                    ((BrowseSupportFragment) mFragment).getHeadersSupportFragment().getView() : null);
         } else {
             AccountSettingsPresenter.instance(context).show(); // sign in
         }
@@ -128,7 +135,17 @@ final class NavActionRows implements AccountChangeListener {
         return true;
     }
 
+    /**
+     * The nav panel is closing
+     */
+    void closeMenu() {
+        if (mAccountMenu != null) {
+            mAccountMenu.close(false);
+        }
+    }
+
     void release() {
+        closeMenu();
         MediaServiceManager.instance().removeAccountListener(this);
         mHandler.removeCallbacks(mUpdateAccountRow);
     }

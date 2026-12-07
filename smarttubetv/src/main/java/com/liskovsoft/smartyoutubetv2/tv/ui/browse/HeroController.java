@@ -101,7 +101,7 @@ public class HeroController {
      * Same style for every count: "2.3K" or "2,345" (Return YouTube Dislike) -> "2,3 tis." like YouTube's own text.<br/>
      * Text that's already localized (e.g. "2,3 tis.") is kept.
      */
-    private static String localizeCount(String count) {
+    public static String localizeCount(String count) {
         if (count == null || Build.VERSION.SDK_INT < 24) {
             return count;
         }

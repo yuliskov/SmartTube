@@ -1,7 +1,11 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.common;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.util.TypedValue;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.tv.R;
@@ -59,6 +63,34 @@ public final class ModernUi {
         }
 
         return Color.WHITE;
+    }
+
+    /**
+     * Side navigation item: pill highlight of the focused item in the accent of the active color scheme
+     */
+    public static StateListDrawable createNavItemBackground(Context context) {
+        float radius = context.getResources().getDimension(R.dimen.modern_nav_item_corner_radius);
+
+        GradientDrawable focused = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {getAccentColor(context), getAccentDarkColor(context)});
+        focused.setCornerRadius(radius);
+
+        StateListDrawable background = new StateListDrawable();
+        background.setEnterFadeDuration(120);
+        background.setExitFadeDuration(120);
+        background.addState(new int[] {android.R.attr.state_focused}, focused);
+        background.addState(new int[] {}, new ColorDrawable(Color.TRANSPARENT));
+
+        return background;
+    }
+
+    /**
+     * Side navigation item: alpha of the items that aren't selected
+     */
+    public static float getNavItemUnselectedAlpha(Resources res) {
+        TypedValue value = new TypedValue();
+        res.getValue(R.dimen.modern_nav_item_unselected_alpha, value, true);
+        return value.getFloat();
     }
 
     /**

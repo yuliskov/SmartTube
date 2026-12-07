@@ -10,7 +10,7 @@ import com.liskovsoft.smartyoutubetv2.tv.presenter.VideoCardPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.HeroHost;
 
 /**
- * Subscriptions and History sections of the modern layout: looks like the home screen (hero header, home cards, three per row)
+ * Subscriptions, History and Playback queue sections of the modern layout: looks like the home screen (hero header, home cards, three per row)
  */
 public class SubscriptionsGridFragment extends VideoGridFragment {
     @Override

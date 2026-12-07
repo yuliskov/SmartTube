@@ -37,7 +37,6 @@ import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.IconHeaderItemPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.dialog.ErrorDialogFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.HeroHost;
-import com.liskovsoft.smartyoutubetv2.tv.ui.common.GlassSourceLayout;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.headers.ExtendedHeadersSupportFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.ProgressBarManager;
@@ -59,9 +58,8 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView,
     private boolean mIsFragmentCreated;
     private boolean mFocusOnContent;
     private CrashRestorer mCrashRestorer;
-    private HeroController mHero;
     private NavActionRows mActionRows;
-    private StaticNavigation mStaticNavigation;
+    private ModernBrowse mModern;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -89,51 +87,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView,
 
         enableMainFragmentScaling(false);
 
-        if (ModernUi.isEnabled()) {
-            // Floating side navigation: slides over the content instead of pushing it aside
-            enableHeadersOverlay(true, getResources().getDimensionPixelSize(R.dimen.modern_nav_panel_margin));
-            // Static navigation moves the content aside instead of dimming it
-            setHeadersOverlayDimEnabled(!ModernUi.isStaticNavigation());
-            setActionRowFilter(mActionRows::isActionRow);
-            setBrowseTransitionListener(new BrowseTransitionListener() {
-                @Override
-                public void onHeadersTransitionStart(boolean withHeaders) {
-                    moveContentAside(withHeaders, true);
-
-                    if (withHeaders) {
-                        // Frosted glass panel: blur what's on the screen before the panel covers it
-                        ((ExtendedHeadersSupportFragment) getHeadersSupportFragment()).captureGlassBackdrop();
-
-                        // Panel was left on an action row (e.g. Search): open it on the current section
-                        int position = getSelectedPosition();
-                        if (position >= 0 && getHeadersSupportFragment().getSelectedPosition() != position) {
-                            getHeadersSupportFragment().setSelectedPosition(position, false);
-                        }
-                    }
-                }
-
-                @Override
-                public void onHeadersTransitionStop(boolean withHeaders) {
-                    moveContentAside(withHeaders, false);
-                }
-            });
-        }
-    }
-
-    /**
-     * Static navigation (modern layout): the content moves right while the panel is shown
-     */
-    private void moveContentAside(boolean panelShown, boolean animate) {
-        if (!ModernUi.isStaticNavigation() || getView() == null || getHeadersSupportFragment().getView() == null) {
-            return;
-        }
-
-        if (mStaticNavigation == null) {
-            mStaticNavigation = new StaticNavigation(getHeadersSupportFragment().getView(),
-                    getView().findViewById(R.id.scale_frame), mHero != null ? mHero.getInfoView() : null);
-        }
-
-        mStaticNavigation.setPanelShown(panelShown, animate);
+        mModern.onCreate();
     }
 
     @Override
@@ -152,12 +106,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView,
 
         mProgressBarManager.setRootView((ViewGroup) root);
 
-        if (ModernUi.isEnabled()) {
-            // Hero + sections: the content blurred live behind the glass navigation panel
-            GlassSourceLayout glassSource = GlassSourceLayout.wrap(root.findViewById(R.id.scale_frame));
-            mHero = HeroController.attach(glassSource);
-            ((ExtendedHeadersSupportFragment) getHeadersSupportFragment()).setGlassSource(glassSource);
-        }
+        mModern.onCreateView(root);
 
         return root;
     }
@@ -188,7 +137,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView,
     private void setupEventListeners() {
         getHeadersSupportFragment().setOnHeaderClickedListener(
                 (viewHolder, row) -> {
-                    if (mActionRows.onClicked(row)) {
+                    if (mActionRows.onClicked(row, viewHolder != null ? viewHolder.view : null)) {
                         return;
                     }
 
@@ -249,6 +198,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView,
         // This Adapter is used to render the MainFragment sidebar labels.
         mSectionRowAdapter = new ArrayObjectAdapter(new ListRowPresenter());
         mActionRows = new NavActionRows(this, mSectionRowAdapter);
+        mModern = new ModernBrowse(this, mActionRows);
         setAdapter(mSectionRowAdapter);
     }
 
@@ -524,16 +474,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView,
     @Override
     public void onDestroyView() {
         mSectionFragmentFactory.cleanup();
-
-        if (mHero != null) {
-            mHero.release();
-            mHero = null;
-        }
-
-        if (mStaticNavigation != null) {
-            mStaticNavigation.release();
-            mStaticNavigation = null;
-        }
+        mModern.onDestroyView();
 
         super.onDestroyView();
     }
@@ -578,30 +519,22 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView,
 
     @Override
     public void showHero(Object owner) {
-        if (mHero != null) {
-            mHero.show(owner);
-        }
+        mModern.showHero(owner);
     }
 
     @Override
     public void hideHero(Object owner) {
-        if (mHero != null) {
-            mHero.hide(owner);
-        }
+        mModern.hideHero(owner);
     }
 
     @Override
     public void setHeroVideo(Video video) {
-        if (mHero != null) {
-            mHero.setVideo(video);
-        }
+        mModern.setHeroVideo(video);
     }
 
     @Override
     public void setHeroContentStart(int startPx) {
-        if (mHero != null) {
-            mHero.setContentStart(startPx);
-        }
+        mModern.setHeroContentStart(startPx);
     }
 
     @Override

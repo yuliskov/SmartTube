@@ -130,6 +130,30 @@
                 android:layout_below="@+id/quality_info" />
         </RelativeLayout>
 
+        <!-- Channel, like, dislike: above the seek bar, under the badges (UP from the seek bar) -->
+        <com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.ModernInfoRowView
+            android:id="@+id/modern_info_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/modern_player_info_row_margin_start"
+            android:layout_marginBottom="@dimen/modern_player_info_row_margin_bottom"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <include
+                android:id="@+id/modern_info_channel"
+                layout="@layout/modern_player_info_button" />
+
+            <include
+                android:id="@+id/modern_info_like"
+                layout="@layout/modern_player_info_button" />
+
+            <include
+                android:id="@+id/modern_info_dislike"
+                layout="@layout/modern_player_info_button" />
+        </com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.ModernInfoRowView>
+
         <com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.SeekBar
             android:id="@+id/playback_progress"
             android:layout_width="match_parent"
@@ -147,7 +171,7 @@
 
             <LinearLayout
                 android:id="@+id/modern_controls_page"
-                android:minHeight="@dimen/modern_player_play_button_size"
+                android:minHeight="@dimen/modern_player_button_size"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentStart="true"

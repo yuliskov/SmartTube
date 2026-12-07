@@ -1,12 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.tv.presenter;
 
 import android.content.Context;
-import android.content.res.Resources;
-import android.util.TypedValue;
-import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.graphics.drawable.Drawable;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -36,7 +31,6 @@ public class IconHeaderItemPresenter extends RowHeaderPresenter {
     private final int mResId;
     private final String mIconUrl;
     private Drawable mDefaultIcon;
-    private boolean mIsModern;
 
     public IconHeaderItemPresenter(int resId, String iconUrl) {
         mResId = resId;
@@ -45,20 +39,17 @@ public class IconHeaderItemPresenter extends RowHeaderPresenter {
 
     @Override
     public ViewHolder onCreateViewHolder(ViewGroup viewGroup) {
-        boolean isModern = ModernUi.isEnabled();
-        mIsModern = isModern;
-        mUnselectedAlpha = isModern ?
-                getFloat(viewGroup.getResources(), R.dimen.modern_nav_item_unselected_alpha) :
-                viewGroup.getResources().getFraction(R.fraction.lb_browse_header_unselect_alpha, 1, 1);
+        mUnselectedAlpha = viewGroup.getResources()
+                .getFraction(R.fraction.lb_browse_header_unselect_alpha, 1, 1);
         LayoutInflater inflater = (LayoutInflater) viewGroup.getContext()
                 .getSystemService(Context.LAYOUT_INFLATER_SERVICE);
         mDefaultIcon = new ColorDrawable(ContextCompat.getColor(viewGroup.getContext(), R.color.lb_grey));
 
-        View view = inflater.inflate(isModern ? R.layout.modern_header_item : R.layout.icon_header_item, null);
-        if (isModern) {
-            view.setBackground(createModernBackground(viewGroup.getContext()));
+        View view = inflater.inflate(ModernUi.isEnabled() ? R.layout.modern_header_item : R.layout.icon_header_item, null);
+        if (ModernUi.isEnabled()) { // floating navigation: accent pill on focus
+            mUnselectedAlpha = ModernUi.getNavItemUnselectedAlpha(viewGroup.getResources());
+            view.setBackground(ModernUi.createNavItemBackground(viewGroup.getContext()));
         }
-
         view.setAlpha(mUnselectedAlpha); // Initialize icons to be at half-opacity.
 
         return new ViewHolder(view);
@@ -82,7 +73,7 @@ public class IconHeaderItemPresenter extends RowHeaderPresenter {
             if (mIconUrl != null) {
                 Glide.with(rootView.getContext())
                         .load(mIconUrl)
-                        .apply(mIsModern ? ViewUtil.glideOptions().error(mDefaultIcon).circleCrop() : ViewUtil.glideOptions().error(mDefaultIcon)) // modern: round avatars
+                        .apply(ModernUi.isEnabled() ? ViewUtil.glideOptions().error(mDefaultIcon).circleCrop() : ViewUtil.glideOptions().error(mDefaultIcon)) // modern: round avatars
                         .listener(mErrorListener)
                         .into(iconView);
 
@@ -110,31 +101,6 @@ public class IconHeaderItemPresenter extends RowHeaderPresenter {
     protected void onSelectLevelChanged(RowHeaderPresenter.ViewHolder holder) {
         holder.view.setAlpha(mUnselectedAlpha + holder.getSelectLevel() *
                 (1.0f - mUnselectedAlpha));
-    }
-
-    /**
-     * Pill highlight of the focused item in the accent of the active color scheme
-     */
-    private static StateListDrawable createModernBackground(Context context) {
-        float radius = context.getResources().getDimension(R.dimen.modern_nav_item_corner_radius);
-
-        GradientDrawable focused = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[] {ModernUi.getAccentColor(context), ModernUi.getAccentDarkColor(context)});
-        focused.setCornerRadius(radius);
-
-        StateListDrawable background = new StateListDrawable();
-        background.setEnterFadeDuration(120);
-        background.setExitFadeDuration(120);
-        background.addState(new int[] {android.R.attr.state_focused}, focused);
-        background.addState(new int[] {}, new ColorDrawable(Color.TRANSPARENT));
-
-        return background;
-    }
-
-    private static float getFloat(Resources res, int resId) {
-        TypedValue value = new TypedValue();
-        res.getValue(resId, value, true);
-        return value.getFloat();
     }
 
     private final RequestListener<Drawable> mErrorListener = new RequestListener<Drawable>() {
