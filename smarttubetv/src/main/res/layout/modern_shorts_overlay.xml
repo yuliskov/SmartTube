@@ -22,13 +22,6 @@
             android:scaleType="centerCrop"
             android:importantForAccessibility="no" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_gravity="bottom"
-            android:id="@+id/shorts_scrim"
-            android:background="@drawable/modern_shorts_scrim_bottom" />
-
         <FrameLayout
             android:id="@+id/shorts_center"
             android:layout_width="@dimen/modern_shorts_center_size"
@@ -45,92 +38,6 @@
                 android:importantForAccessibility="no" />
         </FrameLayout>
 
-        <LinearLayout
-            android:id="@+id/shorts_info"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:orientation="vertical"
-            android:padding="@dimen/modern_shorts_info_padding">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:id="@+id/shorts_channel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="4dp"
-                    android:paddingTop="4dp"
-                    android:paddingEnd="10dp"
-                    android:paddingBottom="4dp">
-
-                    <FrameLayout
-                        android:layout_width="@dimen/modern_shorts_avatar_size"
-                        android:layout_height="@dimen/modern_shorts_avatar_size">
-
-                        <TextView
-                            android:id="@+id/shorts_avatar_letter"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:background="@drawable/modern_channel_header_avatar_bg"
-                            android:gravity="center"
-                            android:textColor="@color/modern_player_text"
-                            android:textSize="@dimen/modern_shorts_author_text_size"
-                            android:textStyle="bold" />
-
-                        <ImageView
-                            android:id="@+id/shorts_avatar"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:importantForAccessibility="no" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:id="@+id/shorts_author"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:ellipsize="end"
-                        android:maxWidth="180dp"
-                        android:maxLines="1"
-                        android:textColor="@color/modern_player_text"
-                        android:textSize="@dimen/modern_shorts_author_text_size"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/shorts_subscribe"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/modern_shorts_subscribe_bg"
-                    android:paddingStart="12dp"
-                    android:paddingTop="5dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="5dp"
-                    android:maxLines="1"
-                    android:textColor="@color/modern_player_text"
-                    android:textSize="@dimen/modern_shorts_subscribe_text_size"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/shorts_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="@color/modern_player_text"
-                android:textSize="@dimen/modern_shorts_title_text_size" />
-        </LinearLayout>
-
         <ProgressBar
             android:id="@+id/shorts_progress"
             style="?android:attr/progressBarStyleHorizontal"
@@ -146,7 +53,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="start|bottom"
-        android:gravity="center_horizontal"
+        android:gravity="start"
         android:orientation="vertical">
 
         <include
@@ -166,7 +73,88 @@
             layout="@layout/modern_shorts_action" />
     </LinearLayout>
 
-    <!-- More menu: only volume and quality (no full player controls) -->
+    <!-- Channel, Subscribe (own row under the name) and title: in the empty space left of the video, aligned to its bottom -->
+    <LinearLayout
+        android:id="@+id/shorts_info"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="start|bottom"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/shorts_channel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="4dp">
+
+            <FrameLayout
+                android:layout_width="@dimen/modern_shorts_avatar_size"
+                android:layout_height="@dimen/modern_shorts_avatar_size">
+
+                <TextView
+                    android:id="@+id/shorts_avatar_letter"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/modern_channel_header_avatar_bg"
+                    android:gravity="center"
+                    android:textColor="@color/modern_player_text"
+                    android:textSize="@dimen/modern_shorts_author_text_size"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/shorts_avatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/shorts_author"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/modern_player_text"
+                android:textSize="@dimen/modern_shorts_author_text_size"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Under the name (start = avatar + gap) -->
+        <TextView
+            android:id="@+id/shorts_subscribe"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/modern_shorts_subscribe_margin_start"
+            android:layout_marginTop="6dp"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp"
+            android:maxLines="1"
+            android:textColor="@color/modern_player_text"
+            android:textSize="@dimen/modern_shorts_subscribe_text_size"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/shorts_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:paddingStart="4dp"
+            android:ellipsize="end"
+            android:maxLines="4"
+            android:lineSpacingMultiplier="1.15"
+            android:textColor="@color/modern_player_text"
+            android:textSize="@dimen/modern_shorts_title_text_size" />
+    </LinearLayout>
+
+    <!-- More menu: only quality (no full player controls) -->
     <LinearLayout
         android:id="@+id/shorts_menu"
         android:layout_width="wrap_content"
@@ -177,10 +165,6 @@
         android:orientation="vertical"
         android:padding="8dp"
         android:visibility="gone">
-
-        <include
-            android:id="@+id/shorts_menu_volume"
-            layout="@layout/modern_shorts_menu_item" />
 
         <include
             android:id="@+id/shorts_menu_quality"

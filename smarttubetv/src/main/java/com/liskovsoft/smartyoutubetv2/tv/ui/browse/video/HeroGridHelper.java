@@ -36,7 +36,7 @@ public final class HeroGridHelper {
      * Home rows: cards always rounded, bigger radius than the leanback one.<br/>
      * Done by the row presenter: its dynamic shadow replaces the card's own outline.
      */
-    static void applyHeroRows(CustomListRowPresenter presenter, Context context) {
+    public static void applyHeroRows(CustomListRowPresenter presenter, Context context) {
         presenter.enableChildRoundedCorners(true);
         presenter.setChildRoundedCornerRadius(context.getResources().getDimensionPixelSize(R.dimen.modern_card_corner_radius));
     }

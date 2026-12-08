@@ -71,13 +71,6 @@ public class ExtendedHeadersSupportFragment extends HeadersSupportFragment {
     }
 
     /**
-     * Modern layout: blurred copy of the content behind the panel. Call it right before the panel slides in.
-     */
-    public void captureGlassBackdrop() {
-        mFloatingPanel.captureGlassBackdrop(getActivity());
-    }
-
-    /**
      * Modern layout: content blurred live behind the panel
      */
     public void setGlassSource(GlassSourceLayout source) {

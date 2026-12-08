@@ -68,7 +68,7 @@ import java.util.Map;
 
 /**
  * Channel page of the modern layout (like the YouTube TV app).<br/>
- * Header: avatar, name, subscribers, Subscribe button. Tabs: one per row of the classic page, plus search and sorting.<br/>
+ * Header: avatar, name, subscribers, Subscribe, search and sorting buttons. Tabs: one per row of the classic page.<br/>
  * The focused tab is shown below as a grid. The header hides while the grid is scrolled down.
  */
 public class ModernChannelFragment extends Fragment implements ChannelView {
@@ -100,6 +100,7 @@ public class ModernChannelFragment extends Fragment implements ChannelView {
     private TextView mName;
     private TextView mSubscribers;
     private TextView mSubscribe;
+    private ViewGroup mHeaderActions;
     private HorizontalGridView mTabsView;
     private boolean mIsCollapsed;
     // Playlist rows: one tab, chosen from a menu (in the menu order)
@@ -182,6 +183,7 @@ public class ModernChannelFragment extends Fragment implements ChannelView {
 
         mSubscribe.setOnClickListener(v -> toggleSubscribe());
 
+        setupHeaderActions(root.findViewById(R.id.channel_header_actions));
         setupTabs();
         setupGrids(root.findViewById(R.id.channel_grid_dock));
         setupPlaylistsMenu(root);
@@ -243,6 +245,60 @@ public class ModernChannelFragment extends Fragment implements ChannelView {
     public void onDestroy() {
         super.onDestroy();
         mChannelPresenter.onViewDestroyed();
+    }
+
+    /**
+     * Search and sorting: round buttons in the header, next to Subscribe (same look as the tabs)
+     */
+    private void setupHeaderActions(ViewGroup actions) {
+        mHeaderActions = actions;
+        ChannelTabPresenter presenter = new ChannelTabPresenter(tab -> false);
+        int spacing = getResources().getDimensionPixelSize(R.dimen.modern_channel_tab_spacing);
+
+        ChannelTab[] tabs = {
+                new ChannelTab(ChannelTabPresenter.TYPE_SEARCH, NO_TAB, getString(R.string.modern_channel_search), false),
+                new ChannelTab(ChannelTabPresenter.TYPE_SORTING, NO_TAB, getString(R.string.search_sorting), false)
+        };
+
+        for (ChannelTab tab : tabs) {
+            androidx.leanback.widget.Presenter.ViewHolder holder = presenter.onCreateViewHolder(actions);
+            presenter.onBindViewHolder(holder, tab);
+            holder.view.setOnClickListener(v -> onTabClicked(tab));
+
+            if (actions.getChildCount() > 0) {
+                ((ViewGroup.MarginLayoutParams) holder.view.getLayoutParams()).setMarginStart(spacing);
+            }
+
+            actions.addView(holder.view);
+        }
+    }
+
+    /**
+     * Back from the videos: to the tabs (header shown again, grid back on top)
+     */
+    private boolean onGridKey(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+
+        if (keyCode != KeyEvent.KEYCODE_BACK && keyCode != KeyEvent.KEYCODE_ESCAPE) {
+            return false;
+        }
+
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            for (int i = 0; i < mTabs.size(); i++) {
+                if (isCurrentTab((ChannelTab) mTabs.get(i))) {
+                    mTabsView.setSelectedPosition(i);
+                    break;
+                }
+            }
+
+            if (mCurrentGrid != null) {
+                mCurrentGrid.getGridView().setSelectedPosition(0);
+            }
+
+            mTabsView.requestFocus();
+        }
+
+        return true;
     }
 
     private void setupTabs() {
@@ -310,6 +366,7 @@ public class ModernChannelFragment extends Fragment implements ChannelView {
         int marginStart = getResources().getDimensionPixelSize(R.dimen.modern_hero_content_margin_start);
         gridView.setPadding(marginStart, gridView.getPaddingTop(), marginStart, 0);
         HeroGridHelper.applyRowAlignment(gridView, getResources().getDimensionPixelSize(R.dimen.modern_channel_grid_rows_top));
+        gridView.setOnKeyInterceptListener(this::onGridKey);
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
         dock.addView(holder.view, params);
@@ -452,6 +509,7 @@ public class ModernChannelFragment extends Fragment implements ChannelView {
         mBackdrop.setAlpha(0f);
         mAvatar.setImageDrawable(null);
         mSubscribe.setVisibility(View.INVISIBLE);
+        mHeaderActions.setVisibility(View.INVISIBLE);
         applyChannelInfo();
     }
 
@@ -467,10 +525,7 @@ public class ModernChannelFragment extends Fragment implements ChannelView {
             mShortsTabIds.add(id);
         }
 
-        if (mTabs.size() == 0) {
-            mTabs.add(new ChannelTab(ChannelTabPresenter.TYPE_SEARCH, NO_TAB, getString(R.string.modern_channel_search), false));
-            mTabs.add(new ChannelTab(ChannelTabPresenter.TYPE_SORTING, NO_TAB, getString(R.string.search_sorting), false));
-        }
+        mHeaderActions.setVisibility(View.VISIBLE); // search and sorting need the loaded channel
 
         // Search and sorting results come with the position (on top of the classic page)
         boolean isResult = group.getPosition() != -1;
@@ -482,7 +537,7 @@ public class ModernChannelFragment extends Fragment implements ChannelView {
             index = mTabs.indexOf(mPlaylistsTab);
             id = getCurrentPlaylistId();
         } else {
-            // Row tabs first, then Playlists, search and sorting
+            // Row tabs first, then Playlists
             int rowsEnd = getRowTabsEnd();
             index = isResult ? Math.min(group.getPosition(), rowsEnd) : rowsEnd;
             mTabs.add(index, tab);

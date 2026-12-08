@@ -248,19 +248,22 @@
     <dimen name="modern_shorts_actions_margin">20dp</dimen>
     <dimen name="modern_shorts_action_size">52dp</dimen>
     <dimen name="modern_shorts_action_icon_size">26dp</dimen>
-    <dimen name="modern_shorts_action_spacing">14dp</dimen>
-    <dimen name="modern_shorts_action_text_size">13sp</dimen>
-    <dimen name="modern_shorts_info_padding">16dp</dimen>
-    <dimen name="modern_shorts_avatar_size">36dp</dimen>
-    <dimen name="modern_shorts_author_text_size">15sp</dimen>
-    <dimen name="modern_shorts_title_text_size">14sp</dimen>
-    <dimen name="modern_shorts_subscribe_text_size">13sp</dimen>
+    <dimen name="modern_shorts_action_spacing">4dp</dimen>
+    <dimen name="modern_shorts_action_text_size">15sp</dimen>
+    <!-- Channel/title block left of the video -->
+    <dimen name="modern_shorts_info_max_width">340dp</dimen>
+    <dimen name="modern_shorts_avatar_size">40dp</dimen>
+    <!-- Subscribe under the name: avatar padding 4dp + avatar + gap 12dp -->
+    <dimen name="modern_shorts_subscribe_margin_start">56dp</dimen>
+    <dimen name="modern_shorts_author_text_size">17sp</dimen>
+    <dimen name="modern_shorts_title_text_size">16sp</dimen>
+    <dimen name="modern_shorts_subscribe_text_size">14sp</dimen>
+    <dimen name="modern_shorts_menu_text_size">15sp</dimen>
     <dimen name="modern_shorts_progress_height">3dp</dimen>
     <dimen name="modern_shorts_center_size">76dp</dimen>
     <dimen name="modern_shorts_center_icon_size">40dp</dimen>
     <integer name="modern_shorts_slide_out_duration">170</integer>
     <integer name="modern_shorts_slide_in_duration">230</integer>
-    <color name="modern_shorts_action_bg">#33FFFFFF</color>
     <color name="modern_shorts_progress_track">#40FFFFFF</color>
     <dimen name="modern_shorts_menu_width">200dp</dimen>
     <dimen name="modern_shorts_menu_item_height">52dp</dimen>
@@ -278,4 +281,28 @@
     <dimen name="modern_account_item_text_size">17sp</dimen>
     <integer name="modern_account_menu_anim_duration">180</integer>
     <color name="modern_account_add_bg">#33FFFFFF</color>
+
+    <!-- Search page (modern): query on top, suggestions left of an on-screen keyboard, result rows below (like the YouTube TV app) -->
+    <dimen name="modern_search_panel_top">36dp</dimen>
+    <dimen name="modern_search_panel_bottom">12dp</dimen>
+    <dimen name="modern_search_query_height">48dp</dimen>
+    <dimen name="modern_search_query_icon_size">30dp</dimen>
+    <dimen name="modern_search_query_text_size">30sp</dimen>
+    <dimen name="modern_search_body_margin_top">16dp</dimen>
+    <dimen name="modern_search_suggestions_width">360dp</dimen>
+    <dimen name="modern_search_keyboard_margin_start">40dp</dimen>
+    <!-- 5 key rows: 5 x key height + 4 x gap -->
+    <dimen name="modern_search_keyboard_height">214dp</dimen>
+    <dimen name="modern_search_key_width">44dp</dimen>
+    <dimen name="modern_search_key_height">38dp</dimen>
+    <dimen name="modern_search_key_gap">6dp</dimen>
+    <dimen name="modern_search_key_icon_size">22dp</dimen>
+    <dimen name="modern_search_key_text_size">20sp</dimen>
+    <dimen name="modern_search_wide_key_text_size">14sp</dimen>
+    <dimen name="modern_search_suggestion_spacing">4dp</dimen>
+    <!-- Result rows: the focused row's distance from the top of the results -->
+    <dimen name="modern_search_rows_top">60dp</dimen>
+    <color name="modern_search_key_text">#D9FFFFFF</color>
+    <color name="modern_search_wide_key_bg">#1FFFFFFF</color>
+    <color name="modern_search_query_hint">#66FFFFFF</color>
 </resources>

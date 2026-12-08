@@ -1,6 +1,5 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.headers;
 
-import android.app.Activity;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.Build;
@@ -65,7 +64,7 @@ final class FloatingNavPanel {
         int paddingVertical = res.getDimensionPixelSize(R.dimen.modern_nav_panel_padding_vertical);
         int paddingHorizontal = res.getDimensionPixelSize(R.dimen.modern_nav_panel_padding_horizontal);
 
-        // Frosted glass: blurred copy of the content behind the panel (see captureGlassBackdrop)
+        // Frosted glass: content blurred live behind the panel (see setGlassSource)
         mGlass = new GlassDrawable(root,
                 res.getDimension(R.dimen.modern_nav_panel_corner_radius),
                 ContextCompat.getColor(root.getContext(), R.color.modern_nav_glass_tint),
@@ -139,16 +138,7 @@ final class FloatingNavPanel {
     }
 
     /**
-     * Glass panel: takes a blurred copy of the content. Call it right before the panel slides in.
-     */
-    void captureGlassBackdrop(Activity activity) {
-        if (mGlass != null) {
-            mGlass.capture(activity);
-        }
-    }
-
-    /**
-     * Glass panel: content blurred live behind the panel (Android 12+, the snapshot is used otherwise)
+     * Glass panel: content blurred live behind the panel (Android 12+, a solid panel otherwise)
      */
     void setGlassSource(GlassSourceLayout source) {
         mGlassSource = source;

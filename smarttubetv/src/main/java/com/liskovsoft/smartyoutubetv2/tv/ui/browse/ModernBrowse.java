@@ -45,9 +45,6 @@ final class ModernBrowse implements HeroHost {
                 moveContentAside(withHeaders, true);
 
                 if (withHeaders) {
-                    // Frosted glass panel: blur what's on the screen before the panel covers it
-                    ((ExtendedHeadersSupportFragment) mFragment.getHeadersSupportFragment()).captureGlassBackdrop();
-
                     // Panel was left on an action row (e.g. Search): open it on the current section
                     int position = mFragment.getSelectedPosition();
                     if (position >= 0 && mFragment.getHeadersSupportFragment().getSelectedPosition() != position) {

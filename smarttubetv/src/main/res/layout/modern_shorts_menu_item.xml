@@ -22,6 +22,6 @@
         android:layout_marginStart="14dp"
         android:maxLines="1"
         android:textColor="@color/modern_player_text"
-        android:textSize="@dimen/modern_shorts_author_text_size"
+        android:textSize="@dimen/modern_shorts_menu_text_size"
         android:textStyle="bold" />
 </LinearLayout>

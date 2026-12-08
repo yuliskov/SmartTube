@@ -10,4 +10,7 @@
     <string name="modern_channel_search">Search the channel</string>
     <string name="modern_channel_playlists">Playlists</string>
     <string name="modern_channel_all_playlists">All playlists</string>
+    <string name="modern_search_space">Space</string>
+    <string name="modern_search_clear">Clear</string>
+    <string name="modern_search_listening">Listening…</string>
 </resources>

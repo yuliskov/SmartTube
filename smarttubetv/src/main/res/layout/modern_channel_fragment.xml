@@ -113,6 +113,15 @@
                 android:textSize="@dimen/modern_channel_tab_text_size"
                 android:fontFamily="sans-serif-medium"
                 android:visibility="invisible" />
+
+            <!-- Search and sorting buttons, added in code (ModernChannelFragment.setupHeaderActions) -->
+            <LinearLayout
+                android:id="@+id/channel_header_actions"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/modern_channel_tab_spacing"
+                android:orientation="horizontal"
+                android:visibility="invisible" />
         </LinearLayout>
 
         <androidx.leanback.widget.HorizontalGridView

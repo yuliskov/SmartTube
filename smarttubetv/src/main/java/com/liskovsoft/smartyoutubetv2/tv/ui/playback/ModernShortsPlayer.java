@@ -29,9 +29,9 @@ import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
 
 /**
  * Modern player: Reels-like Shorts player.<br/>
- * Info over the bottom of the video (channel, Subscribe, title), actions column next to it (like, dislike, comments, more).<br/>
- * Up/Down slide to the previous/next short, OK pauses, Right/Left move to the actions/Subscribe.<br/>
- * More opens a small menu (volume, quality). MENU shows the full player controls.<br/>
+ * Info left of the video (channel, Subscribe under it, title), actions column right of it (like, dislike, comments, more).<br/>
+ * Up/Down slide to the previous/next short, OK pauses, Right/Left move to the actions/Subscribe (Up from Subscribe: channel).<br/>
+ * More opens a small menu (quality). MENU shows the full player controls.<br/>
  * Active while the video is a short (stays active for the vertical videos that follow it).
  */
 final class ModernShortsPlayer {
@@ -45,14 +45,14 @@ final class ModernShortsPlayer {
     private static final int FOCUS_DISLIKE = 3;
     private static final int FOCUS_COMMENTS = 4;
     private static final int FOCUS_MORE = 5;
-    private static final int FOCUS_MENU_VOLUME = 6;
-    private static final int FOCUS_MENU_QUALITY = 7;
+    private static final int FOCUS_MENU_QUALITY = 6;
     private final PlaybackFragment mFragment;
     private final Context mContext;
     private final View mSurfaceRoot;
     private final View mOverlay;
     private final View mFrame;
     private final View mActions;
+    private final View mInfo;
     private final ImageView mPlaceholder;
     private final View mCenter;
     private final ImageView mCenterIcon;
@@ -96,6 +96,7 @@ final class ModernShortsPlayer {
 
         mFrame = mOverlay.findViewById(R.id.shorts_frame);
         mActions = mOverlay.findViewById(R.id.shorts_actions);
+        mInfo = mOverlay.findViewById(R.id.shorts_info);
         mPlaceholder = mOverlay.findViewById(R.id.shorts_placeholder);
         mCenter = mOverlay.findViewById(R.id.shorts_center);
         mCenterIcon = mOverlay.findViewById(R.id.shorts_center_icon);
@@ -116,9 +117,8 @@ final class ModernShortsPlayer {
         mActionViews[0].setLayoutParams(withoutTopMargin(mActionViews[0]));
 
         mMenu = mOverlay.findViewById(R.id.shorts_menu);
-        mMenuItems = new View[] {mOverlay.findViewById(R.id.shorts_menu_volume), mOverlay.findViewById(R.id.shorts_menu_quality)};
-        setMenuItem(mMenuItems[0], R.drawable.action_sound_on, R.string.player_volume);
-        setMenuItem(mMenuItems[1], R.drawable.lb_ic_hq, R.string.action_high_quality);
+        mMenuItems = new View[] {mOverlay.findViewById(R.id.shorts_menu_quality)};
+        setMenuItem(mMenuItems[0], R.drawable.lb_ic_hq, R.string.action_high_quality);
         GradientDrawable menu = new GradientDrawable();
         menu.setCornerRadius(mContext.getResources().getDimension(R.dimen.modern_shorts_menu_corner_radius));
         menu.setColor(ContextCompat.getColor(mContext, R.color.modern_nav_panel_bg));
@@ -307,11 +307,11 @@ final class ModernShortsPlayer {
                 slide(down);
             }
         } else if (isMenuOpen()) {
-            setFocus(down ? FOCUS_MENU_QUALITY : FOCUS_MENU_VOLUME);
+            return; // one item
         } else if (mFocus >= FOCUS_LIKE) {
             setFocus(Math.max(FOCUS_LIKE, Math.min(FOCUS_MORE, mFocus + (down ? 1 : -1))));
-        } else if (!down) {
-            setFocus(FOCUS_VIDEO); // bottom row -> video
+        } else {
+            setFocus(down ? FOCUS_SUBSCRIBE : FOCUS_CHANNEL); // Subscribe is under the channel
         }
     }
 
@@ -321,14 +321,11 @@ final class ModernShortsPlayer {
                 setFocus(right ? FOCUS_LIKE : FOCUS_SUBSCRIBE);
                 break;
             case FOCUS_SUBSCRIBE:
-                setFocus(right ? FOCUS_VIDEO : FOCUS_CHANNEL);
-                break;
             case FOCUS_CHANNEL:
                 if (right) {
-                    setFocus(FOCUS_SUBSCRIBE);
+                    setFocus(FOCUS_VIDEO); // the video is right of the info
                 }
                 break;
-            case FOCUS_MENU_VOLUME:
             case FOCUS_MENU_QUALITY:
                 if (!right) {
                     setFocus(FOCUS_MORE);
@@ -365,12 +362,7 @@ final class ModernShortsPlayer {
                 clickButton(R.id.action_chat, PlayerUI.BUTTON_OFF);
                 break;
             case FOCUS_MORE:
-                setFocus(FOCUS_MENU_VOLUME);
-                break;
-            case FOCUS_MENU_VOLUME:
-                // Same dialog as the long press on the player's sound button
-                setFocus(FOCUS_MORE);
-                PlaybackPresenter.instance(mContext).onButtonLongClicked(R.id.action_sound_off, PlayerUI.BUTTON_OFF);
+                setFocus(FOCUS_MENU_QUALITY);
                 break;
             case FOCUS_MENU_QUALITY:
                 setFocus(FOCUS_MORE);
@@ -380,7 +372,7 @@ final class ModernShortsPlayer {
     }
 
     private boolean isMenuOpen() {
-        return mFocus == FOCUS_MENU_VOLUME || mFocus == FOCUS_MENU_QUALITY;
+        return mFocus == FOCUS_MENU_QUALITY;
     }
 
     private void clickButton(int buttonId, int buttonState) {
@@ -423,12 +415,17 @@ final class ModernShortsPlayer {
 
             mSurfaceRoot.setTranslationY(next ? distance : -distance);
             mFrame.setTranslationY(next ? distance : -distance);
+            mInfo.setTranslationY(next ? distance : -distance);
             animateSlide(0, inDuration, () -> mIsSliding = false);
         });
     }
 
+    /**
+     * The info belongs to the short: it slides with the video
+     */
     private void animateSlide(float translationY, long duration, Runnable endAction) {
         mSurfaceRoot.animate().translationY(translationY).setDuration(duration).start();
+        mInfo.animate().translationY(translationY).setDuration(duration).start();
         mFrame.animate().translationY(translationY).setDuration(duration).withEndAction(endAction).start();
     }
 
@@ -443,8 +440,10 @@ final class ModernShortsPlayer {
         mIsSliding = false;
         mSurfaceRoot.animate().cancel();
         mFrame.animate().cancel();
+        mInfo.animate().cancel();
         mSurfaceRoot.setTranslationY(0);
         mFrame.setTranslationY(0);
+        mInfo.setTranslationY(0);
         mOverlay.animate().cancel();
         mOverlay.setAlpha(1f);
         mOverlay.setVisibility(active ? View.VISIBLE : View.GONE);
@@ -521,7 +520,7 @@ final class ModernShortsPlayer {
     }
 
     /**
-     * Frame follows the video. Actions column sits next to its right edge, aligned to its bottom.
+     * Frame follows the video. Actions column sits next to its right edge, the info next to its left edge, both aligned to its bottom.
      */
     private void syncFrame() {
         int parentWidth = mOverlay.getWidth();
@@ -562,10 +561,26 @@ final class ModernShortsPlayer {
             mActions.setLayoutParams(actionsParams);
         }
 
+        // Info: as wide as the empty space left of the video allows, ending at the video
+        int frameLeft = (parentWidth - width) / 2;
+        int maxInfoWidth = mContext.getResources().getDimensionPixelSize(R.dimen.modern_shorts_info_max_width);
+        int infoWidth = Math.max(0, Math.min(maxInfoWidth, frameLeft - margin * 2));
+        FrameLayout.LayoutParams infoParams = (FrameLayout.LayoutParams) mInfo.getLayoutParams();
+        int infoLeft = Math.max(margin, frameLeft - margin - infoWidth);
+
+        if (infoParams.width != infoWidth || infoParams.leftMargin != infoLeft || infoParams.bottomMargin != bottom) {
+            infoParams.width = infoWidth;
+            infoParams.leftMargin = infoLeft;
+            infoParams.bottomMargin = bottom;
+            mInfo.setLayoutParams(infoParams);
+        }
+
         // More menu: right of the column, level with the More button (the column's last item)
         FrameLayout.LayoutParams menuParams = (FrameLayout.LayoutParams) mMenu.getLayoutParams();
         mMenu.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        int menuLeft = Math.min(left + actionsWidth + margin, parentWidth - mMenu.getMeasuredWidth() - margin);
+        mActions.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED); // counts are next to the icons
+        int columnWidth = Math.max(actionsWidth, mActions.getMeasuredWidth());
+        int menuLeft = Math.min(left + columnWidth + margin, parentWidth - mMenu.getMeasuredWidth() - margin);
 
         if (menuParams.leftMargin != menuLeft || menuParams.bottomMargin != bottom) {
             menuParams.leftMargin = menuLeft;
@@ -593,7 +608,7 @@ final class ModernShortsPlayer {
             boolean on = (focus == FOCUS_LIKE && mLikeState == PlayerUI.BUTTON_ON) || (focus == FOCUS_DISLIKE && mDislikeState == PlayerUI.BUTTON_ON);
             View circle = mActionViews[i].findViewById(R.id.shorts_action_circle);
             ImageView icon = mActionViews[i].findViewById(R.id.shorts_action_icon);
-            circle.setBackground(createCircle(selected ? white : ContextCompat.getColor(mContext, R.color.modern_shorts_action_bg)));
+            circle.setBackground(selected ? createCircle(white) : null);
             ImageViewCompat.setImageTintList(icon, ColorStateList.valueOf(selected ? dark : on ? mAccentColor : white));
         }
 
@@ -615,7 +630,7 @@ final class ModernShortsPlayer {
         }
 
         for (int i = 0; i < mMenuItems.length; i++) {
-            boolean selected = mFocus == FOCUS_MENU_VOLUME + i;
+            boolean selected = mFocus == FOCUS_MENU_QUALITY + i;
             mMenuItems[i].setBackground(selected ? createPill(white, 0) : null);
             ImageViewCompat.setImageTintList(mMenuItems[i].findViewById(R.id.shorts_menu_icon), ColorStateList.valueOf(selected ? dark : white));
             ((TextView) mMenuItems[i].findViewById(R.id.shorts_menu_text)).setTextColor(selected ? dark : white);
