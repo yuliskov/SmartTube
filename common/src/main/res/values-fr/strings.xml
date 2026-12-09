@@ -259,6 +259,8 @@
     <string name="disable_ok_long_press_desc">Destiné aux télécommandes défectueuses sur lesquelles le bouton OK ne fonctionne pas correctement.</string>
     <string name="player_time_correction">Affichage de l\'heure en fonction de la vitesse</string>
     <string name="sponsor_color_markers">Marqueurs de couleur sur la barre de progression</string>
+    <string name="home_refresh_videos">Actualiser les vidéos</string>
+    <string name="home_refresh_failed">Impossible d’actualiser les vidéos. Réessaie.</string>
     <string name="refresh_section">Actualiser la section</string>
     <string name="option_disabled">Désactivée</string>
     <string name="live_now_row_name">Actuellement en direct</string>
