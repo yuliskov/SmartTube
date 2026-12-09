@@ -13,6 +13,7 @@ import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerController;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
+import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.misc.BufferingDetector;
 import com.liskovsoft.smartyoutubetv2.common.misc.BufferingDetector.OnLongBuffering;
@@ -28,10 +29,13 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     private static final long STREAM_END_THRESHOLD_MS = 180_000;
     private static final long VIDEO_END_THRESHOLD_MS = 3_000;
     private static final int MAX_SABR_ERROR_FIX_ATTEMPTS = 1;
+    private static final int MAX_FORMAT_ERROR_RETRY_ATTEMPTS = 3;
     private final BufferingDetector mBufferingDetector = new BufferingDetector(this);
     private VideoLoaderController mVideoLoaderController;
     private String mSabrErrorFixVideoId;
     private int mSabrErrorFixAttempts;
+    private Video mFormatErrorVideo;
+    private int mFormatErrorAttempts;
 
     @Override
     public void onInit() {
@@ -130,7 +134,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     @Override
     public void onPlay() {
         mBufferingDetector.onStopBuffering();
-        mSabrErrorFixAttempts = 0;
+        resetRetryCounters();
     }
 
     @Override
@@ -140,17 +144,30 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
     @Override
     public void onNewVideo(Video item) {
+        if (item != mFormatErrorVideo) {
+            mFormatErrorVideo = item;
+            mFormatErrorAttempts = 0;
+        }
         mBufferingDetector.start();
     }
 
     @Override
     public void onFinish() {
         mBufferingDetector.reset();
+        resetRetryCounters();
     }
 
     @Override
     public void onEngineReleased() {
         mBufferingDetector.reset();
+        resetRetryCounters();
+    }
+
+    private void resetRetryCounters() {
+        mSabrErrorFixVideoId = null;
+        mSabrErrorFixAttempts = 0;
+        mFormatErrorVideo = null;
+        mFormatErrorAttempts = 0;
     }
 
     private void runEngineErrorAction(int type, int rendererIndex, Throwable error) {
@@ -373,42 +390,100 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     }
 
     public void runFormatErrorAction(Throwable error) {
-        if (getPlayer() == null) {
+        PlaybackView player = getPlayer();
+        if (player == null) {
             return;
         }
 
         if (isEmbedPlayer()) {
-            getPlayer().finish();
+            player.finish();
             return;
         }
 
-        String message = error.getMessage();
-        String className = error.getClass().getSimpleName();
-        String fullMsg = String.format("loadFormatInfo error: %s: %s", className, Utils.getStackTraceAsString(error));
+        String message = error != null ? error.getMessage() : null;
+        String className = error != null ? error.getClass().getSimpleName() : "UnknownError";
+        String fullMsg = error != null
+                ? String.format("loadFormatInfo error: %s: %s", className, Utils.getStackTraceAsString(error))
+                : "loadFormatInfo error: unknown";
         Log.e(TAG, fullMsg);
 
-        if (!Helpers.containsAny(message, "fromNullable result is null")) {
-            MessageHelpers.showLongMessage(getContext(), fullMsg);
-            if (getPlayer() != null) {
-                getPlayer().setTitle(fullMsg);
-            }
+        if (getContext() != null && Utils.fixRetrofitErrors(getContext(), error)) {
+            return;
         }
 
-        if (Utils.fixRetrofitErrors(getContext(), error)) {
+        Video currentVideo = getVideo();
+        if (currentVideo != mFormatErrorVideo) {
+            mFormatErrorVideo = currentVideo;
+            mFormatErrorAttempts = 0;
+        }
+
+        if (++mFormatErrorAttempts > MAX_FORMAT_ERROR_RETRY_ATTEMPTS) {
+            stopFormatRetryWithError(player, error, className);
             return;
+        }
+
+        if (!Helpers.containsAny(message, "fromNullable result is null")) {
+            if (getContext() != null) {
+                MessageHelpers.showLongMessage(getContext(), fullMsg);
+            }
+            player.setTitle(fullMsg);
         }
 
         if (Helpers.containsAny(message, "Unexpected token", "Syntax error", "invalid argument") || // temporal fix
                 Helpers.equalsAny(className, "PoTokenException", "BadWebViewException")) {
             YouTubeServiceManager.instance().switchNextClient();
-            mVideoLoaderController.reloadVideo();
+            reloadVideoIfAvailable();
         } else if (Helpers.containsAny(message, "is not defined")) {
             YouTubeServiceManager.instance().invalidateCache();
-            mVideoLoaderController.reloadVideo();
+            reloadVideoIfAvailable();
         } else {
             Log.e(TAG, "Probably no internet connection");
+            reloadVideoIfAvailable();
+        }
+    }
+
+    private void reloadVideoIfAvailable() {
+        if (mVideoLoaderController != null) {
             mVideoLoaderController.reloadVideo();
         }
+    }
+
+    private void stopFormatRetryWithError(PlaybackView player, Throwable error, String fallbackClassName) {
+        player.showProgressBar(false);
+        String summary = extractErrorSummary(error, fallbackClassName);
+        String title = getContext() != null
+                ? getContext().getString(R.string.player_load_failed, summary)
+                : summary;
+        player.setTitle(title);
+        player.showOverlay(true);
+        if (getContext() != null) {
+            MessageHelpers.showLongMessage(
+                    getContext(), "%s\n%s", title, getContext().getString(R.string.msg_cant_load_content));
+        }
+        Log.e(TAG, "Stopping format info retries after %s attempts: %s", MAX_FORMAT_ERROR_RETRY_ATTEMPTS, summary);
+    }
+
+    private static String extractErrorSummary(Throwable error, String fallbackClassName) {
+        Throwable root = error;
+        for (int i = 0; root != null && root.getCause() != null && root.getCause() != root && i < 8; i++) {
+            root = root.getCause();
+        }
+
+        if (root == null) {
+            return fallbackClassName;
+        }
+
+        String rootClass = root.getClass().getSimpleName();
+        String rootMsg = root.getMessage();
+        if (rootMsg == null || rootMsg.trim().isEmpty()) {
+            return rootClass;
+        }
+
+        String firstLine = rootMsg.trim().split("\\r?\\n")[0].trim();
+        if (firstLine.length() > 100) {
+            firstLine = firstLine.substring(0, 97) + "...";
+        }
+        return rootClass + ": " + firstLine;
     }
 
     /**

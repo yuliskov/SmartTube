@@ -21,6 +21,8 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.BootDialogPr
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SplashView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
+import com.liskovsoft.smartyoutubetv2.common.gentv.GentvHomeContentSecurity;
+import com.liskovsoft.smartyoutubetv2.common.gentv.GentvHomeContentSnapshot;
 import com.liskovsoft.smartyoutubetv2.common.misc.GDriveBackupWorker;
 import com.liskovsoft.smartyoutubetv2.common.misc.LocalDriveBackupWorker;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
@@ -206,6 +208,20 @@ public class SplashPresenter extends BasePresenter<SplashView> {
             }
 
             return false;
+        });
+
+        mIntentChain.add(intent -> {
+            String actionId = intent != null
+                    ? intent.getStringExtra(GentvHomeContentSnapshot.ACTION_ID_EXTRA) : null;
+            String videoId = GentvHomeContentSnapshot.videoIdFromAction(
+                    actionId, GentvHomeContentSecurity.getActionSecret(getContext()));
+            if (videoId == null) {
+                return false;
+            }
+
+            PlaybackPresenter.instance(getContext()).openVideo(videoId, false, -1, false);
+            enablePlayerOnlyModeIfNeeded(intent);
+            return true;
         });
 
         mIntentChain.add(intent -> {

@@ -6,6 +6,7 @@
     <!-- Shield on Android 11 speech recognizer not working fix? -->
     <!-- https://stackoverflow.com/questions/64319117/speechrecognizer-not-available-when-targeting-android-11 -->
     <queries>
+        <package android:name="com.gentv.tv" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -73,6 +74,12 @@
                 tools:node="remove" />
         </provider>
 
+        <provider
+            android:name="com.liskovsoft.smartyoutubetv2.tv.gentv.GentvCoverProvider"
+            android:authorities="${applicationId}.gentv.images"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
         <!-- Screen Mirror (e.g. DIAL) for Amazon TV -->
         <!-- Not implemented yet( -->
         <!--<meta-data android:name="whisperplay" android:resource="@xml/whisperplay"/>-->
@@ -127,7 +134,21 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/plain"/>
             </intent-filter>
+            <meta-data
+                android:name="com.gentv.tv.home.PROTOCOL_MAJOR"
+                android:value="1" />
+            <meta-data
+                android:name="com.gentv.tv.home.CONTENT_SERVICE"
+                android:value="com.liskovsoft.smartyoutubetv2.tv.gentv.GentvHomeContentService" />
         </activity>
+
+        <service
+            android:name="com.liskovsoft.smartyoutubetv2.tv.gentv.GentvHomeContentService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.gentv.tv.home.BIND_CONTENT" />
+            </intent-filter>
+        </service>
 
         <!-- Alt app launcher icon -->
         <activity-alias android:label="@string/app_name"

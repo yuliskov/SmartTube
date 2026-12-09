@@ -19,6 +19,8 @@ No extra actions are required since the app uses **one-time connection codes**. 
 Please keep built-in security features enabled to stay protected.
 
 # SmartTube
+
+> GenTV integration build: this branch implements the GHCP 1 desktop-content protocol with a recently watched media grid and a media-row fallback. GenTV owns display permission; SmartTube adds no second switch. See the [Chinese integration guide](docs/gentv-ghcp1.zh-CN.md).
   
 <!-- <img width="100" src="https://github.com/yuliskov/SmartTube/blob/master/smarttubetv/src/ststable/res/mipmap-nodpi/app_icon.png" alt="logo"/> -->
 

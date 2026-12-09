@@ -756,10 +756,16 @@
     <string name="remote_control_dial">在 YouTube 投射列表中显示 (DIAL)</string>
     <string name="live_edge">不落后于直播</string>
     <string name="player_quick_skip_chapters">按向上键播放下一集</string>
+    <string name="player_load_failed">无法加载视频：%s</string>
     <plurals name="hours">
         <item quantity="other">%s 小时</item>
     </plurals>
     <plurals name="seconds">
         <item quantity="other">%s 秒</item>
     </plurals>
+    <string name="gentv_continue_watching">最近观看</string>
+    <string name="gentv_nothing_to_continue">暂无最近观看</string>
+    <string name="gentv_no_recent_videos">在 SmartTube 中播放视频后，内容会显示在这里。</string>
+    <string name="gentv_more_videos">更多视频</string>
+    <string name="gentv_earlier_watched">更早观看</string>
 </resources>
