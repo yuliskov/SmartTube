@@ -3,9 +3,10 @@ package com.google.android.exoplayer2.source.sabr.parser;
 import android.util.Base64;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.google.android.exoplayer2.extractor.ExtractorInput;
-import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.PoTokenError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrStreamError;
 import com.google.android.exoplayer2.source.sabr.parser.misc.Utils;
 import com.google.android.exoplayer2.source.sabr.parser.models.ConsumedRange;
@@ -54,14 +55,16 @@ import java.util.Set;
 public class SabrProcessor {
     private static final String TAG = SabrProcessor.class.getSimpleName();
     private static final int NO_VALUE = -1;
-    private static final long LIVE_START_OFFSET_MS = 10_000;
     private final String videoPlaybackUstreamerConfig;
     private final ClientInfo clientInfo;
     private FormatSelector formatSelector;
     private final int liveSegmentTargetDurationToleranceMs;
     private final int liveSegmentTargetDurationSec;
     private long playerTimeMs;
-    private final String poToken;
+    /**
+     * Replaced when the streams are fetched again (see SabrManifest#refreshSession, #requestSessionRefresh). Read on the loader's thread.
+     */
+    private volatile String poToken;
     private final boolean postLive;
     private final String videoId;
     private final long durationMs;
@@ -69,12 +72,17 @@ public class SabrProcessor {
     private final Map<String, SelectedFormat> selectedFormats;
     private Status streamProtectionStatus;
     private boolean isLive;
-    private LiveMetadata liveMetadata;
+    private volatile LiveMetadata liveMetadata; // read on the playback thread too (see getLiveHeadSequenceNumber)
     private long totalDurationMs;
     private NextRequestPolicy nextRequestPolicy;
     private final Map<Integer, SabrContextUpdate> sabrContextUpdates;
     private final Set<Integer> sabrContextsToSend;
     private final Map<Integer, MediaHeader> initializedFormats;
+    /**
+     * Of a live stream, the newest media segment's header of each format as soon as it's read, its media still to come, with its
+     * start and duration (estimated when the header has none). Cleared by a reset (a seek). See getNewestLiveHeader.
+     */
+    private final Map<Integer, MediaHeader> newestLiveHeaders = new java.util.concurrent.ConcurrentHashMap<>();
     private final FormatSelector emptySelector;
     private SabrStreamError unthrownError;
 
@@ -223,6 +231,16 @@ public class SabrProcessor {
                     String.format("Cannot determine duration of segment %s (media_header=%s)", sequenceNumber, mediaHeader));
         }
 
+        // Known before its media: a live seek's prefetch goes on from it at once (initializedFormats has it only at its MEDIA_END)
+        boolean hasStart = mediaHeader.hasStartMs() || timeRange != null && timeRange.hasStartTicks() && timeRange.hasTimescale();
+
+        if (isLive() && !isInitSegment && hasStart) {
+            newestLiveHeaders.put(mediaHeader.getItag(), mediaHeader.toBuilder()
+                    .setStartMs(startMs)
+                    .setDurationMs(durationMs)
+                    .build());
+        }
+
         long estimatedContentLength = NO_VALUE;
         if (isLive() && !mediaHeader.hasContentLength() && mediaHeader.hasBitrateBps()) {
             estimatedContentLength = (long) Math.ceil(mediaHeader.getBitrateBps() * ((double) durationMs / 1_000));
@@ -268,9 +286,6 @@ public class SabrProcessor {
 
         Log.d(TAG, "Initialized Media Header %s for sequence %s. Segment: %s",
                 Utils.toLong(mediaHeader.getHeaderId()), sequenceNumber, segment);
-//        Log.d(TAG, "Header times: seq=%s, hasStartMs=%s, startMs=%s, hasTimeRange=%s, actualDurationMs=%s, grid=%s",
-//                sequenceNumber, mediaHeader.hasStartMs(), startMs, timeRange != null, actualDurationMs,
-//                (long) sequenceNumber * getLiveSegmentTargetDurationSec() * 1_000L);
 
         return result;
     }
@@ -318,18 +333,10 @@ public class SabrProcessor {
         if (!segment.mediaHeader.getIsInitSeg()) {
             MediaHeader mediaHeader = segment.mediaHeader;
 
-            // Live headers have neither start_ms nor duration_ms (the start is in time_range). Without them the next
-            // request is made from 0 and the chunk times stay unset. The real start is NOT on the target duration grid
-            // (start = number * target + offset), so use it as is. Aim the next request
-            // just inside the next segment: the exact boundary still belongs to the previous one and the server would resend it forever.
-            if (isLive()) {
-                long targetMs = getLiveSegmentTargetDurationSec() * 1_000L;
-                long toNextSegmentMs = targetMs + getLiveSegmentTargetDurationToleranceMs();
-
-                mediaHeader = mediaHeader.toBuilder()
-                        .setStartMs(segment.startMs)
-                        .setDurationMs(toNextSegmentMs)
-                        .build();
+            // A live segment's header has no duration: the estimate is kept (see processMediaHeader), or the next request asks for the
+            // time this segment starts at (see getSegmentStartTimeMs)
+            if (isLive() && !mediaHeader.hasDurationMs() && segment.durationMs > 0) {
+                mediaHeader = mediaHeader.toBuilder().setDurationMs(segment.durationMs).build();
             }
 
             initializedFormats.put(mediaHeader.getItag(), mediaHeader);
@@ -452,7 +459,7 @@ public class SabrProcessor {
         }
 
         // NOTE: PoToken attestation may fail a few times before passing, so a failure isn't proof it won't succeed.
-        this.unthrownError = status != Status.OK ? new SabrPoTokenError("PoToken error: " + resultStatus) : null;
+        this.unthrownError = status != Status.OK ? new PoTokenError(resultStatus) : null;
 
         return result;
     }
@@ -570,7 +577,8 @@ public class SabrProcessor {
         // If the current player time is less than the min dvr time, simulate a server seek to the min dvr time.
         // The server SHOULD send us a SABR_SEEK part in this case, but it does not always happen (e.g. ANDROID_VR)
         // The server SHOULD NOT send us segments before the min dvr time, so we should assume that the player time is correct.
-        long minSeekableTimeMs = getMinSeekableTimeMs();
+        long minSeekableTimeMs = Utils.ticksToMs(liveMetadata.hasMinSeekableTimeTicks() ? liveMetadata.getMinSeekableTimeTicks() : -1,
+                liveMetadata.hasMinSeekableTimescale() ? liveMetadata.getMinSeekableTimescale() : -1);
         if (minSeekableTimeMs != -1 && playerTimeMs > 0 && playerTimeMs < minSeekableTimeMs) {
             Log.d(TAG, "Player time %s is less than min seekable time %s, simulating server seek",
                     playerTimeMs, minSeekableTimeMs);
@@ -661,42 +669,24 @@ public class SabrProcessor {
         }
     }
 
-    /**
-     * @return position to start a live stream from (near the live edge) or -1 if unknown.
-     * Without it the first request is made at 0 and the server answers with the head segment out of order.
-     */
-    public long getLiveStartPositionMs() {
-        long maxSeekableTimeMs = getMaxSeekableTimeMs();
-
-        // The seekable window may start later than max - offset
-        return maxSeekableTimeMs > 0 ? Math.max(Math.max(getMinSeekableTimeMs(), 0), maxSeekableTimeMs - LIVE_START_OFFSET_MS) : -1;
-    }
-
-    /**
-     * @return latest max seekable position or -1 if unknown
-     */
-    public long getLiveEdgeMs() {
-        return getMaxSeekableTimeMs();
-    }
-
-    public long getMinSeekableTimeMs() {
-        return liveMetadata == null ? -1 : Utils.ticksToMs(
-                liveMetadata.hasMinSeekableTimeTicks() ? liveMetadata.getMinSeekableTimeTicks() : -1,
-                liveMetadata.hasMinSeekableTimescale() ? liveMetadata.getMinSeekableTimescale() : -1);
-    }
-
-    public long getMaxSeekableTimeMs() {
-        return liveMetadata == null ? -1 : Utils.ticksToMs(
-                liveMetadata.hasMaxSeekableTimeTicks() ? liveMetadata.getMaxSeekableTimeTicks() : -1,
-                liveMetadata.hasMaxSeekableTimescale() ? liveMetadata.getMaxSeekableTimescale() : -1);
-    }
-
     public boolean isLive() {
         return liveMetadata != null || isLive;
     }
 
+    public long getLiveHeadSequenceNumber() {
+        LiveMetadata metadata = liveMetadata;
+        return metadata != null && metadata.hasHeadSequenceNumber() ? metadata.getHeadSequenceNumber() : -1;
+    }
+
     public void setLive(boolean isLive) {
         this.isLive = isLive;
+    }
+
+    /**
+     * Of the streams fetched again (see SabrManifest#refreshSession, #requestSessionRefresh): the requests from now on send it
+     */
+    public void setPoToken(@Nullable String poToken) {
+        this.poToken = poToken;
     }
 
     public int getLiveSegmentTargetDurationToleranceMs() {
@@ -829,7 +819,17 @@ public class SabrProcessor {
         return initializedFormats;
     }
 
+    /**
+     * Of a live stream, the newest media segment's header read for the format since the last reset, its media maybe still to come;
+     * null for none
+     */
+    @Nullable
+    public MediaHeader getNewestLiveHeader(int iTag) {
+        return newestLiveHeaders.get(iTag);
+    }
+
     public void reset(int iTag) {
+        newestLiveHeaders.remove(iTag);
         MediaHeader mediaHeader = initializedFormats.get(iTag);
 
         if (mediaHeader != null) {

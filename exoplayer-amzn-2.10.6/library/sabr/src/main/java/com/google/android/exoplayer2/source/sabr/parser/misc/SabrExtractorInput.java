@@ -3,9 +3,13 @@ package com.google.android.exoplayer2.source.sabr.parser.misc;
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.extractor.ExtractorInput;
 import com.google.android.exoplayer2.source.sabr.parser.SabrStream;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.PoTokenError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPlayerError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
 import com.google.android.exoplayer2.source.sabr.parser.parts.MediaSegmentDataSabrPart;
+import com.google.android.exoplayer2.source.sabr.parser.parts.MediaSegmentEndSabrPart;
+import com.google.android.exoplayer2.source.sabr.parser.parts.PoTokenStatusSabrPart;
+import com.google.android.exoplayer2.source.sabr.parser.parts.PoTokenStatusSabrPart.PoTokenStatus;
 import com.google.android.exoplayer2.source.sabr.parser.parts.RefreshPlayerResponseSabrPart;
 import com.google.android.exoplayer2.source.sabr.parser.parts.SabrPart;
 import com.liskovsoft.sharedutils.mylogger.Log;
@@ -17,17 +21,47 @@ public final class SabrExtractorInput implements ExtractorInput {
     private static final String TAG = SabrExtractorInput.class.getSimpleName();
     private static final boolean ALLOW_END_OF_INPUT = true;
     private static final int MIN_SWALLOW_BACKOFF_MS = 15_000; // 15 sec
-    private static final int LIVE_EMPTY_RESPONSE_WAIT_MS = 1_000;
     private final SabrStream sabrStream;
     private ExtractorInput input;
     private long position;
     private long startPosition;
     private int remaining;
-    private boolean receivedData;
     private MediaSegmentDataSabrPart data;
+    /**
+     * The init chunk's response was read up to the end of its init segment: the rest isn't
+     */
+    private boolean isInitEnded;
+    /**
+     * Each live segment is read from the response's start position (see startsNextFile)
+     */
+    private final boolean isLiveSegmentAFile;
+    /**
+     * Where the response's reading started: the position each live segment is read from
+     */
+    private long basePosition;
+    /**
+     * Of the response's last segment read, -1 for none yet
+     */
+    private long lastSequenceNumber = -1;
+    /**
+     * A media segment (not an init segment) came in the response
+     */
+    private boolean hasMedia;
+    /**
+     * The response was read to its end: told the stream once (see SabrStream#onResponseEnd), not at each read past it
+     */
+    private boolean isResponseEnded;
 
     public SabrExtractorInput(SabrStream sabrStream) {
+        this(sabrStream, false);
+    }
+
+    /**
+     * @param isLiveSegmentAFile a live segment of the format is a whole file (its own header), as a live WebM segment is
+     */
+    public SabrExtractorInput(SabrStream sabrStream, boolean isLiveSegmentAFile) {
         this.sabrStream = sabrStream;
+        this.isLiveSegmentAFile = isLiveSegmentAFile;
     }
 
     /** Should be called before passing the extractor to a handler */
@@ -37,15 +71,24 @@ public final class SabrExtractorInput implements ExtractorInput {
         }
 
         if (this.input != null) {
-            //throw new IllegalStateException("The input should be disposed before initializing");
-            Log.e(TAG, "User doing seek? The input should be disposed before initializing");
+            // A seek cancelled the chunk before: its load ended without the input disposed (see ContainerMediaChunk#load). Its segment
+            // reads the response it came from, through the chunk source's one data source, which now reads this one: read on, it
+            // swallowed this response's first bytes, and its next part was read out of step ("Unknown part encountered" 95-786 ms after
+            // a seek, V9H5DRS0, AYTTSQJK, FVNAAYZD). This response is read from its own start.
+            Log.w(TAG, "A new response before the last was disposed (a seek?): the last one's segment is dropped");
+            data = null;
+            sabrStream.onNewResponse();
         }
 
         this.input = input;
         position = input.getPosition();
         startPosition = position;
+        basePosition = position;
+        lastSequenceNumber = -1;
         remaining = C.LENGTH_UNSET;
-        receivedData = false;
+        isInitEnded = false;
+        hasMedia = false;
+        isResponseEnded = false;
     }
 
     public void dispose() {
@@ -59,8 +102,12 @@ public final class SabrExtractorInput implements ExtractorInput {
         startPosition = 0;
         input = null;
         data = null;
+        isInitEnded = false;
         position = C.POSITION_UNSET;
+        lastSequenceNumber = -1;
         remaining = C.LENGTH_UNSET;
+        hasMedia = false;
+        isResponseEnded = false;
     }
 
     @Override
@@ -159,7 +206,7 @@ public final class SabrExtractorInput implements ExtractorInput {
         return -1;
     }
 
-    private void fetchData() throws IOException, InterruptedException {
+    private void fetchData() {
         while (true) {
             if (data != null) {
                 long advance = getAdvance();
@@ -173,35 +220,26 @@ public final class SabrExtractorInput implements ExtractorInput {
                 }
             }
 
-            SabrPart sabrPart;
+            if (isInitEnded) {
+                break;
+            }
 
-            try {
-                sabrPart = sabrStream.parse(input);
-            } catch (IllegalStateException e) {
-                // Network failures (e.g. read timeout) are retryable.
-                if (e.getCause() instanceof IOException) {
-                    throw (IOException) e.getCause();
-                }
+            SabrPart sabrPart = sabrStream.parse(input);
 
-                throw e;
+            // FIX: the init chunk's request is answered with the init segment, then a whole media segment (several MB in 4K).
+            // Read to the end, it was thrown away and only then asked for again by the first media chunk: the video started
+            // seconds later. Everything the next request needs (the cookie, the formats) comes before the init segment.
+            if (sabrPart instanceof MediaSegmentEndSabrPart && ((MediaSegmentEndSabrPart) sabrPart).isInitSegment
+                    && sabrStream.isInitRequest()) {
+                Log.d(TAG, "Init segment read: the rest of the init chunk's response is skipped");
+                isInitEnded = true;
+                maybeThrowBackoffRequested(); // its policy came before the init segment
+                break;
             }
 
             if (sabrPart == null) {
-                // The stream ended. If the server told us to back off, honor it instead of
-                // re-requesting immediately - otherwise we burn exactly the waiting period the server asked for.
-                int backoffMs = sabrStream.getBackoffTimeMs();
-
-                if (backoffMs > MIN_SWALLOW_BACKOFF_MS) {
-                    // Server backoff is too long: reload the format rather than wait.
-                    throwBackoffRequested(backoffMs);
-                } else if (backoffMs > 0) {
-                    Thread.sleep(backoffMs);
-                } else if (!receivedData && sabrStream.isLive()) {
-                    // Live head: the server has nothing new yet. It's not the end of the stream.
-                    // Wait a bit, otherwise the empty responses are requested in a tight loop.
-                    Thread.sleep(LIVE_EMPTY_RESPONSE_WAIT_MS);
-                }
-
+                maybeThrowBackoffRequested();
+                maybeThrowAttestationPending();
                 break;
             }
 
@@ -215,8 +253,14 @@ public final class SabrExtractorInput implements ExtractorInput {
 
             if (sabrPart instanceof MediaSegmentDataSabrPart) {
                 data = (MediaSegmentDataSabrPart) sabrPart;
-                receivedData = true;
+
+                if (startsNextFile(data)) {
+                    position = basePosition;
+                }
+
+                lastSequenceNumber = data.sequenceNumber;
                 startPosition = position;
+                hasMedia |= !data.isInitSegment;
                 break;
             }
 
@@ -225,7 +269,24 @@ public final class SabrExtractorInput implements ExtractorInput {
             if (sabrPart instanceof RefreshPlayerResponseSabrPart) {
                 throwPlayerResponseReloadRequested((RefreshPlayerResponseSabrPart) sabrPart);
             }
+
+            // The server won't send media past its grace period (about a minute) with this poToken.
+            // Ignoring this part stalls the playback there, at the same position after every reload.
+            if (sabrPart instanceof PoTokenStatusSabrPart) {
+                throwIfAttestationRequired((PoTokenStatusSabrPart) sabrPart);
+            }
         }
+    }
+
+    /**
+     * A live segment after the response's first: read from the response's start position, as DASH reads each from its own file's.
+     * A live WebM segment has its own EBML header and Segment: read on from the first's end, the extractor refused the second Segment
+     * (Multiple Segment elements not supported), the chunk ended with its first segment and the rest of the response was thrown away,
+     * then asked for again. On 2026-11-15, 5 of a 4K stream's responses after each start or seek: ~3 MB thrown away each.
+     */
+    private boolean startsNextFile(MediaSegmentDataSabrPart part) {
+        return isLiveSegmentAFile && sabrStream.isLive() && !part.isInitSegment
+                && lastSequenceNumber != -1 && part.sequenceNumber != lastSequenceNumber;
     }
 
     private interface ForwardCallback {
@@ -363,7 +424,43 @@ public final class SabrExtractorInput implements ExtractorInput {
         throw new SabrReloadPlayerError(sabrPart.reloadPlaybackToken);
     }
 
+    /**
+     * The stream ended. If the server told us to back off, honor it instead of re-requesting immediately - otherwise we burn exactly
+     * the waiting period the server asked for.
+     */
+    private void maybeThrowBackoffRequested() {
+        int backoffMs = sabrStream.getBackoffTimeMs();
+
+        if (backoffMs > MIN_SWALLOW_BACKOFF_MS) {
+            throwBackoffRequested(backoffMs);
+        }
+    }
+
     private static void throwBackoffRequested(int backoffMs) {
         throw new SabrBackoffError(backoffMs);
+    }
+
+    /**
+     * The response ended. Past its grace period with the poToken's attestation pending, the server answers each request with no
+     * media, and the player stalled there for good (see SabrStream#onResponseEnd). The init chunk's response, cut at its init
+     * segment, isn't one: it's ended before it ends.
+     */
+    private void maybeThrowAttestationPending() {
+        if (isResponseEnded || sabrStream.isInitRequest()) {
+            return;
+        }
+
+        isResponseEnded = true;
+        PoTokenStatus status = sabrStream.onResponseEnd(hasMedia);
+
+        if (status != null) {
+            throw new PoTokenError(status);
+        }
+    }
+
+    private static void throwIfAttestationRequired(PoTokenStatusSabrPart sabrPart) {
+        if (sabrPart.status == PoTokenStatus.INVALID || sabrPart.status == PoTokenStatus.MISSING) {
+            throw new PoTokenError(sabrPart.status);
+        }
     }
 }

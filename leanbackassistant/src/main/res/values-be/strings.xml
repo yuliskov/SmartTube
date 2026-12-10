@@ -1,0 +1,7 @@
+<resources>
+    <string name="search_hint">Шукаць відэа</string>
+    <string name="cant_play_video">Не ўдалося прайграць гэта відэа</string>
+    <string name="header_subscriptions">Падпіскі</string>
+    <string name="header_history">Гісторыя</string>
+    <string name="recommended">Рэкамендуецца</string>
+</resources>

@@ -4,6 +4,7 @@ import android.text.TextUtils;
 import android.util.Pair;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.Format;
@@ -29,8 +30,8 @@ import com.liskovsoft.youtubeapi.formatbuilders.utils.MediaFormatUtils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -41,12 +42,88 @@ public class SabrManifestParser {
     private static final String NULL_INDEX_RANGE = "0-0";
     private static final String NULL_CONTENT_LENGTH = "0";
     private static final int MAX_DURATION_SEC = 48 * 60 * 60;
+    private static final int DEFAULT_LIVE_SEGMENT_DURATION_SEC = 5;
     private MediaItemFormatInfo mFormatInfo;
     private Set<MediaFormat> mMP4Videos;
     private Set<MediaFormat> mWEBMVideos;
     private Map<String, Set<MediaFormat>> mMP4Audios;
     private Map<String, Set<MediaFormat>> mWEBMAudios;
     private List<MediaSubtitle> mSubs;
+
+    /**
+     * The streams of the video the manifest plays, fetched again before they expire (see SabrManifest#refreshSession): put in use when
+     * they're of the same client and have each of its formats as it was. Its tracks and what they buffered stay.
+     *
+     * @return whether they were put in use
+     */
+    public static boolean refresh(SabrManifest manifest, MediaItemFormatInfo formatInfo) {
+        String url = formatInfo.getServerAbrStreamingUrl();
+        String config = formatInfo.getVideoPlaybackUstreamerConfig();
+
+        if (url == null || config == null || formatInfo.isLive() || manifest.isLive() || formatInfo.getClientInfo() == null
+                || !Helpers.equals(manifest.getVideoId(), formatInfo.getVideoId())
+                || !createClientInfo(formatInfo).equals(manifest.getClientInfo())
+                || !hasFormats(manifest, formatInfo.getAdaptiveFormats())) {
+            return false;
+        }
+
+        manifest.refreshSession(url, config, formatInfo.getPoToken());
+
+        return true;
+    }
+
+    /**
+     * Each audio and video format of the manifest is one of them: the same itag, last modified time and tags. The requests name the
+     * formats they're for by these.
+     */
+    private static boolean hasFormats(SabrManifest manifest, @Nullable List<MediaFormat> formats) {
+        if (formats == null) {
+            return false;
+        }
+
+        Set<String> keys = new HashSet<>();
+
+        for (MediaFormat format : formats) {
+            keys.add(getFormatKey(format.getITag(), Helpers.parseLong(format.getLmt()), format.getXtags()));
+        }
+
+        for (int i = 0; i < manifest.getPeriodCount(); i++) {
+            for (AdaptationSet adaptationSet : manifest.getPeriod(i).adaptationSets) {
+                if (adaptationSet.type != C.TRACK_TYPE_AUDIO && adaptationSet.type != C.TRACK_TYPE_VIDEO) {
+                    continue;
+                }
+
+                for (Representation representation : adaptationSet.representations) {
+                    Format format = representation.format;
+
+                    if (!keys.contains(getFormatKey(format.id, format.lastModified, getXtags(format)))) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static String getFormatKey(@Nullable String itag, long lastModified, @Nullable String xtags) {
+        return itag + "/" + lastModified + "/" + (xtags != null ? xtags : "");
+    }
+
+    @Nullable
+    private static String getXtags(Format format) {
+        if (format.metadata == null) {
+            return null;
+        }
+
+        for (int i = 0; i < format.metadata.length(); i++) {
+            if (format.metadata.get(i) instanceof SabrFormatMetadata) {
+                return ((SabrFormatMetadata) format.metadata.get(i)).xTags;
+            }
+        }
+
+        return null;
+    }
 
     public SabrManifest parse(@NonNull MediaItemFormatInfo formatInfo) {
         mFormatInfo = formatInfo;
@@ -92,12 +169,49 @@ public class SabrManifestParser {
                 formatInfo.getPoToken(),
                 formatInfo.getVideoId(),
                 createClientInfo(formatInfo),
-                formatInfo.getVisitorCookie());
+                formatInfo.getVisitorCookie(),
+                formatInfo.isLive() ? getLiveSegmentTargetDurationSec(formatInfo) : SabrManifest.NOT_LIVE);
     }
 
+    /**
+     * A live segment's length the server's media headers don't give (see SabrProcessor#processMediaHeader): the formats' target (1 s,
+     * 2 s or 5 s by the stream's latency), else the average the dash info took from the head (see MediaItemFormatInfo#getSegmentDurationUs),
+     * else a normal latency stream's
+     */
+    private static int getLiveSegmentTargetDurationSec(MediaItemFormatInfo formatInfo) {
+        if (formatInfo.getAdaptiveFormats() != null) {
+            for (MediaFormat format : formatInfo.getAdaptiveFormats()) {
+                if (format.getTargetDurationSec() > 0) {
+                    return format.getTargetDurationSec();
+                }
+            }
+        }
+
+        int segmentDurationUs = formatInfo.getSegmentDurationUs();
+
+        return segmentDurationUs > 0 ? Math.max(1, Math.round(segmentDurationUs / 1_000_000f)) : DEFAULT_LIVE_SEGMENT_DURATION_SEC;
+    }
+
+    /**
+     * A video's: its media's, to the ms (see MediaItemFormatInfo#getMediaDurationMs()). Its whole seconds (lengthSeconds) are
+     * rounded: past the end, or short of it. A live stream's: the 48 hours its timeline spans from the start segment, as the DASH
+     * live manifest's segments do (see parseSegmentTemplate). Unset, the player had no duration: SABR representations have no index
+     * to take it from (see SabrMediaSource.PeriodSeekInfo), and the app's live position is the player's duration less a buffer.
+     */
     private static long getDurationMs(MediaItemFormatInfo formatInfo) {
+        if (formatInfo.isLive()) {
+            return MAX_DURATION_SEC * 1_000L;
+        }
+
         long lenSeconds = Helpers.parseLong(formatInfo.getLengthSeconds());
-        return lenSeconds > 0 ? lenSeconds * 1_000 : C.TIME_UNSET;
+
+        if (lenSeconds <= 0) {
+            return C.TIME_UNSET;
+        }
+
+        long durationMs = formatInfo.getMediaDurationMs();
+
+        return durationMs > 0 ? durationMs : lenSeconds * 1_000;
     }
 
     private Pair<Period, Long> parsePeriod(MediaItemFormatInfo formatInfo) {
@@ -222,18 +336,17 @@ public class SabrManifestParser {
         //long segmentCount = (long) lengthSeconds / targetDurationSec * 10000 / 9999;
         //int segmentCount = (int)(lengthSeconds * (long) unitsPerSecond / segmentDurationUnits);
         int segmentCount = (int) Math.ceil(lengthSeconds * (double) unitsPerSecond / segmentDurationUnits);
-        // Increase offset a bit to compensate previous tweaks
-        // Streams to check:
-        // https://www.youtube.com/watch?v=drdemkJpgao
-        // Live segments: the chunk time from the server is absolute (since the stream start), but YouTube limits the viewing range.
-        // So don't shift the time and don't build the segment list: count the segments from the fixed segment duration.
-        long startSegmentNum = mFormatInfo.isLive() ? 0 : mFormatInfo.getStartSegmentNum();
-        long offsetUnits = (long) segmentDurationUnits * startSegmentNum;
+        // The start segment's media time, as the DASH live manifest's (see DashManifestParser2): the server's times (requests, media
+        // headers, samples) less it are the timeline's, so a live stream plays at the same positions over SABR as over DASH. Not the
+        // number × the average duration, which is seconds off on a stream with millions of segments (see
+        // MediaItemFormatInfo#getStartSegmentTimeUs). The units are microseconds: not scaled, the product overflows on a long stream.
+        long startSegmentTimeUs = mFormatInfo.getStartSegmentTimeUs();
+        long offsetUnits = startSegmentTimeUs >= 0 ? startSegmentTimeUs : (long) segmentDurationUnits * mFormatInfo.getStartSegmentNum();
 
         long timescale = unitsPerSecond;
         long presentationTimeOffset = offsetUnits;
         long duration = segmentDurationUnits;
-        long startNumber = startSegmentNum;
+        long startNumber = mFormatInfo.getStartSegmentNum();
         long endNumber = C.INDEX_UNSET;
         String url = mFormatInfo.getServerAbrStreamingUrl();
         UrlTemplate mediaTemplate = UrlTemplate.compile(url + "&sq=$Number$");
@@ -242,7 +355,7 @@ public class SabrManifestParser {
 
         RangedUri initialization = parseRangedUrl(format.getSourceUrl(), format.getInit());
 
-        List<SegmentTimelineElement> timeline = mFormatInfo.isLive() ? null : parseSegmentTimeline(offsetUnits, segmentDurationUnits, segmentCount);
+        List<SegmentTimelineElement> timeline = parseSegmentTimeline(offsetUnits, segmentDurationUnits, segmentCount);
 
         return new SegmentTemplate(
                 initialization,
@@ -404,7 +517,8 @@ public class SabrManifestParser {
 
         SegmentBase segmentBase = null;
 
-        if (MediaFormatUtils.isLiveMedia(baseUrl)) {
+        // Of the stream, not its URL: the SABR URL of a live stream doesn't say it (no live=1), and a finished one's may
+        if (mFormatInfo.isLive()) {
             segmentBase = parseSegmentTemplate(mediaFormat);
         } else if (mediaFormat.getSegmentUrlList() != null) {
             segmentBase = parseSegmentList(mediaFormat);
@@ -717,11 +831,48 @@ public class SabrManifestParser {
         return C.TRACK_TYPE_UNKNOWN;
     }
 
-    private ClientInfo createClientInfo(MediaItemFormatInfo formatInfo) {
-        MediaItemFormatInfo.ClientInfo clientInfo = formatInfo.getClientInfo();
+    private static ClientInfo createClientInfo(MediaItemFormatInfo formatInfo) {
+        return createClientInfo(formatInfo.getClientInfo());
+    }
 
+    /**
+     * Of the formats fetched again for a new session (see SabrManifest#requestSessionRefresh): null when they have no SABR stream
+     */
+    @Nullable
+    public static SabrSession parseSession(@Nullable MediaItemFormatInfo formatInfo) {
+        if (formatInfo == null || formatInfo.getServerAbrStreamingUrl() == null || formatInfo.getVideoPlaybackUstreamerConfig() == null
+                || formatInfo.getClientInfo() == null || formatInfo.getAdaptiveFormats() == null) {
+            return null;
+        }
+
+        ClientInfo clientInfo;
+
+        try {
+            clientInfo = createClientInfo(formatInfo.getClientInfo());
+        } catch (RuntimeException e) {
+            return null; // not a client the requests know (see ClientName)
+        }
+
+        Set<Integer> itags = new HashSet<>();
+
+        for (MediaFormat format : formatInfo.getAdaptiveFormats()) {
+            int itag = Helpers.parseInt(format.getITag());
+
+            if (itag > 0) {
+                itags.add(itag);
+            }
+        }
+
+        return new SabrSession(formatInfo.getServerAbrStreamingUrl(), formatInfo.getVideoPlaybackUstreamerConfig(),
+                formatInfo.getPoToken(), clientInfo, itags);
+    }
+
+    /**
+     * Of the SABR requests (see StreamerContext)
+     */
+    public static ClientInfo createClientInfo(MediaItemFormatInfo.ClientInfo clientInfo) {
         return ClientInfo.newBuilder()
-                .setClientName(ClientName.valueOf(clientInfo.getClientName().toUpperCase(Locale.ROOT)))
+                .setClientName(ClientName.valueOf(clientInfo.getClientName().toUpperCase()))
                 .setClientVersion(clientInfo.getClientVersion())
                 .setOsName(clientInfo.getOsName())
                 .setOsVersion(clientInfo.getOsVersion())
