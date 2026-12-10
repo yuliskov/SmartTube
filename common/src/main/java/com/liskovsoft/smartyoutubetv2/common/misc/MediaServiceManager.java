@@ -54,22 +54,7 @@ public class MediaServiceManager implements OnAccountChange {
     private Disposable mFormatInfoAction;
     private Disposable mPlaylistGroupAction;
     private Disposable mPlaylistInfosAction;
-    private final Object mHistoryLock = new Object();
-    private final java.util.Map<Object, HistoryUpdate> mPendingHistory =
-            new java.util.LinkedHashMap<>();
-    private boolean mHistoryUpdateRunning;
-
-    private static class HistoryUpdate {
-        final Video video;
-        final long positionMs;
-        final java.util.concurrent.atomic.AtomicBoolean finished =
-                new java.util.concurrent.atomic.AtomicBoolean();
-
-        HistoryUpdate(Video video, long positionMs) {
-            this.video = video;
-            this.positionMs = positionMs;
-        }
-    }
+    private Disposable mHistoryAction;
     private static final int MIN_GRID_GROUP_SIZE = 13;
     private static final int MIN_ROW_GROUP_SIZE = 5;
     private static final int MIN_SCALED_GRID_GROUP_SIZE = 35;
@@ -389,84 +374,21 @@ public class MediaServiceManager implements OnAccountChange {
     }
 
     public void updateHistory(Video video, long positionMs) {
-        if (video == null) {
+        if (video == null || RxHelper.isAnyActionRunning(mHistoryAction)) {
             return;
         }
 
-        Object key = video.videoId != null ? video.videoId : video.mediaItem;
+        RxHelper.disposeActions(mHistoryAction);
 
-        if (key == null) {
-            return;
+        Observable<Void> historyObservable;
+
+        if (video.mediaItem != null) {
+            historyObservable = mItemService.updateHistoryPositionObserve(video.mediaItem, positionMs / 1_000f);
+        } else { // video launched form ATV channels
+            historyObservable = mItemService.updateHistoryPositionObserve(video.videoId, positionMs / 1_000f);
         }
 
-        synchronized (mHistoryLock) {
-            mPendingHistory.remove(key);
-            mPendingHistory.put(key, new HistoryUpdate(video, positionMs));
-        }
-
-        processNextHistoryUpdate();
-    }
-
-    private void processNextHistoryUpdate() {
-        HistoryUpdate update;
-
-        synchronized (mHistoryLock) {
-            if (mHistoryUpdateRunning || mPendingHistory.isEmpty()) {
-                return;
-            }
-
-            Object key = mPendingHistory.keySet().iterator().next();
-            update = mPendingHistory.remove(key);
-            mHistoryUpdateRunning = true;
-        }
-
-        try {
-            Observable<Void> historyObservable;
-
-            if (update.video.mediaItem != null) {
-                historyObservable = mItemService.updateHistoryPositionObserve(
-                        update.video.mediaItem, update.positionMs / 1_000f);
-            } else {
-                historyObservable = mItemService.updateHistoryPositionObserve(
-                        update.video.videoId, update.positionMs / 1_000f);
-            }
-
-            RxHelper.execute(
-                    historyObservable,
-                    error -> {
-                        try {
-                            setHistoryBroken(true);
-                        } finally {
-                            onHistoryUpdateFinished(update);
-                        }
-                    },
-                    () -> {
-                        try {
-                            setHistoryBroken(false);
-                        } finally {
-                            onHistoryUpdateFinished(update);
-                        }
-                    }
-            );
-        } catch (Exception error) {
-            try {
-                setHistoryBroken(true);
-            } finally {
-                onHistoryUpdateFinished(update);
-            }
-        }
-    }
-
-    private void onHistoryUpdateFinished(HistoryUpdate update) {
-        if (!update.finished.compareAndSet(false, true)) {
-            return;
-        }
-
-        synchronized (mHistoryLock) {
-            mHistoryUpdateRunning = false;
-        }
-
-        processNextHistoryUpdate();
+        mHistoryAction = RxHelper.execute(historyObservable, error -> setHistoryBroken(true), () -> setHistoryBroken(false));
     }
 
     public void hideNotification(Video item) {
