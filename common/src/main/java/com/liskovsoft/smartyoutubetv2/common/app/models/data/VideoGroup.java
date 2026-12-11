@@ -190,6 +190,33 @@ public class VideoGroup {
         return Collections.unmodifiableList(mVideos);
     }
 
+    public List<String> getHomeVideoIds() {
+        List<String> ids = new ArrayList<>();
+        for (Video video : mVideos) {
+            if (video.videoId != null && !video.isContinuation()) {
+                ids.add(video.videoId);
+            }
+        }
+        return ids;
+    }
+
+    public void rotateHomeVideos(List<String> previous) {
+        List<Integer> positions = new ArrayList<>();
+        List<Video> videos = new ArrayList<>();
+        for (int i = 0; i < mVideos.size(); i++) {
+            Video video = mVideos.get(i);
+            if (video.videoId != null && !video.isContinuation()) {
+                positions.add(i);
+                videos.add(video);
+            }
+        }
+
+        List<Integer> order = HomeVideoRotation.order(getHomeVideoIds(), previous);
+        for (int i = 0; i < positions.size(); i++) {
+            mVideos.set(positions.get(i), videos.get(order.get(i)));
+        }
+    }
+
     public String getTitle() {
         return mTitle;
     }
