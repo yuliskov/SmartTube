@@ -718,6 +718,15 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 },
                 mPlayerTweaksData.getPreferredDnsType() == PlayerTweaksData.DNS_TYPE_IPV4));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.prefer_ipv6),
+                getContext().getString(R.string.prefer_ipv6_desc),
+                option -> {
+                    mPlayerTweaksData.setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP);
+                    mPlayerTweaksData.setPreferredDnsType(PlayerTweaksData.DNS_TYPE_IPV6);
+                    mRestartApp = true;
+                },
+                mPlayerTweaksData.getPreferredDnsType() == PlayerTweaksData.DNS_TYPE_IPV6));
+
         options.add(UiOptionItem.from("Google DNS",
                 getContext().getString(R.string.prefer_ipv4_desc),
                 option -> {
