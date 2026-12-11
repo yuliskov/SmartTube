@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MOD: floating headers panel (overlay mode) slides out without delay. Fade/dim are animated in code. -->
+<transitionSet xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="220">
+    <changeBounds android:interpolator="@android:interpolator/accelerate_quad" />
+</transitionSet>

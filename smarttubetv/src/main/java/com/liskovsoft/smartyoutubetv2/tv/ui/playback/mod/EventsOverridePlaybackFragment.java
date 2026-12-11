@@ -38,6 +38,10 @@ public class EventsOverridePlaybackFragment extends SurfacePlaybackFragment {
         int keyCode = KeyEvent.KEYCODE_UNKNOWN;
         int keyAction = 0;
 
+        if (event instanceof KeyEvent && onInterceptKey((KeyEvent) event)) {
+            return true;
+        }
+
         if (event instanceof KeyEvent) {
             keyCode = ((KeyEvent) event).getKeyCode();
             keyAction = ((KeyEvent) event).getAction();
@@ -99,6 +103,13 @@ public class EventsOverridePlaybackFragment extends SurfacePlaybackFragment {
                 }
         }
         return consumeEvent;
+    }
+
+    /**
+     * Handles the key before the player (no ui shown when handled).
+     */
+    protected boolean onInterceptKey(KeyEvent event) {
+        return false;
     }
 
     private View.OnKeyListener getInputEventHandler() {

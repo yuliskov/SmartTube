@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Channel of the modern avatar rail: avatar (+ new content dot) and the name, shown when the rail is expanded.
+     Focus/selection pill is drawn by the rail (ChannelRailView). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/modern_channel_item_width"
+    android:layout_height="@dimen/modern_channel_item_height"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <FrameLayout
+        android:layout_width="@dimen/modern_channel_item_height"
+        android:layout_height="@dimen/modern_channel_item_height">
+
+        <ImageView
+            android:id="@+id/channel_image"
+            android:layout_width="@dimen/modern_channel_avatar_size"
+            android:layout_height="@dimen/modern_channel_avatar_size"
+            android:layout_gravity="center"
+            android:background="@drawable/modern_channel_avatar_bg"
+            android:scaleType="centerCrop"
+            android:contentDescription="@null" />
+
+        <View
+            android:id="@+id/channel_new_dot"
+            android:layout_width="@dimen/modern_channel_new_dot_size"
+            android:layout_height="@dimen/modern_channel_new_dot_size"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="3dp"
+            android:layout_marginEnd="3dp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/channel_title"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/modern_channel_name_margin"
+        android:layout_marginEnd="@dimen/modern_channel_name_margin"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:textSize="@dimen/modern_channel_name_text_size"
+        android:textColor="@color/modern_nav_item_text_normal"
+        android:fontFamily="sans-serif-medium" />
+</LinearLayout>

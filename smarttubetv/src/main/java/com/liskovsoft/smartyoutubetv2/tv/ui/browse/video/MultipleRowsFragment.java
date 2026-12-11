@@ -29,6 +29,8 @@ import com.liskovsoft.smartyoutubetv2.tv.presenter.ShortsCardPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.VideoCardPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.CustomListRowPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.base.OnItemLongPressedListener;
+import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.HeroHost;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.VideoSection;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.LeanbackActivity;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.UriBackgroundManager;
@@ -58,13 +60,48 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         super.onCreate(savedInstanceState);
         
         mMainPresenter = getMainPresenter();
-        mCardPresenter = new VideoCardPresenter();
-        mShortsPresenter = new ShortsCardPresenter();
+        // Modern cards only where the hero is shown (home sections)
+        boolean modernCards = HeroGridHelper.getHeroHost(this) != null;
+        mCardPresenter = new VideoCardPresenter(modernCards);
+        mShortsPresenter = new ShortsCardPresenter(modernCards);
         mBackgroundManager = ((LeanbackActivity) getActivity()).getBackgroundManager();
 
         setupAdapter();
         setupEventListeners();
         applyPendingUpdates();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+
+        HeroHost heroHost = HeroGridHelper.getHeroHost(this);
+        if (heroHost != null) {
+            heroHost.showHero(this);
+        }
+    }
+
+    @Override
+    public void onStop() {
+        HeroHost heroHost = HeroGridHelper.getHeroHost(this);
+        if (heroHost != null) {
+            heroHost.hideHero(this);
+        }
+
+        super.onStop();
+    }
+
+    @Override
+    public void setAlignment(int windowAlignOffsetFromTop) {
+        if (!HeroGridHelper.isHeroRowsAlignment(this, windowAlignOffsetFromTop)) {
+            super.setAlignment(windowAlignOffsetFromTop);
+            return;
+        }
+
+        // Modern home: focused row sits right below the hero, rows above it are hidden under the hero
+        int rowsTop = getResources().getDimensionPixelSize(R.dimen.modern_hero_rows_top);
+        super.setAlignment(rowsTop);
+        HeroGridHelper.clipHeroRows(getVerticalGridView(), rowsTop);
     }
 
     protected void addHeader(ChannelHeaderCallback callback) {
@@ -92,6 +129,9 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         if (mRowsAdapter == null) {
             mRowPresenter = new CustomListRowPresenter();
             mRowPresenter.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
+            if (HeroGridHelper.getHeroHost(this) != null) {
+                HeroGridHelper.applyHeroRows((CustomListRowPresenter) mRowPresenter, getContext());
+            }
 
             ClassPresenterSelector presenterSelector = new ClassPresenterSelector();
             presenterSelector.addClassPresenter(ListRow.class, mRowPresenter);
@@ -355,6 +395,11 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             if (item instanceof Video) {
                 mBackgroundManager.setBackgroundFrom((Video) item);
+
+                HeroHost heroHost = HeroGridHelper.getHeroHost(MultipleRowsFragment.this);
+                if (heroHost != null) {
+                    heroHost.setHeroVideo((Video) item);
+                }
 
                 mMainPresenter.onVideoItemSelected((Video) item);
 

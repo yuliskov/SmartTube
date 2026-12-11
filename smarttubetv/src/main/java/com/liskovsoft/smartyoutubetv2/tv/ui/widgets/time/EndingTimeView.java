@@ -24,6 +24,15 @@ public class EndingTimeView extends TextView implements TickleListener, OnDataCh
     private TickleManager mTickleManager;
     private PlayerData mPlayerData;
     private boolean mIconIsSet;
+    private boolean mIsTextFormat;
+
+    /**
+     * "Ends at 12:56" instead of "⌛ 12:56" (modern player)
+     */
+    public void setTextFormat(boolean textFormat) {
+        mIsTextFormat = textFormat;
+        update();
+    }
 
     public EndingTimeView(Context context) {
         super(context);
@@ -86,7 +95,11 @@ public class EndingTimeView extends TextView implements TickleListener, OnDataCh
         if (getVisibility() == View.VISIBLE) {
             String endingTime = getEndingTime();
 
-            setText(!TextUtils.isEmpty(endingTime) ? String.format("%s %s", Helpers.HOURGLASS, endingTime) : null);
+            if (mIsTextFormat) {
+                setText(!TextUtils.isEmpty(endingTime) ? getContext().getString(R.string.player_ending_time, endingTime) : null);
+            } else {
+                setText(!TextUtils.isEmpty(endingTime) ? String.format("%s %s", Helpers.HOURGLASS, endingTime) : null);
+            }
 
             //if (endingTime != null) {
             //    // https://stackoverflow.com/questions/5437674/what-unicode-characters-represent-time/9454080

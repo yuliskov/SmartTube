@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tab of the modern channel page: row title, or an icon (search, sorting). Background set in ChannelTabPresenter. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/modern_channel_tab_height"
+    android:minWidth="@dimen/modern_channel_tab_height"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:clickable="true">
+
+    <TextView
+        android:id="@+id/channel_tab_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:paddingStart="@dimen/modern_channel_tab_padding"
+        android:paddingEnd="@dimen/modern_channel_tab_padding"
+        android:singleLine="true"
+        android:textSize="@dimen/modern_channel_tab_text_size"
+        android:fontFamily="sans-serif-medium"
+        android:drawablePadding="4dp"
+        android:duplicateParentState="true" />
+
+    <ImageView
+        android:id="@+id/channel_tab_icon"
+        android:layout_width="@dimen/modern_channel_tab_icon_size"
+        android:layout_height="@dimen/modern_channel_tab_icon_size"
+        android:layout_gravity="center"
+        android:duplicateParentState="true"
+        android:contentDescription="@null"
+        android:visibility="gone" />
+</FrameLayout>

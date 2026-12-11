@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shorts player (modern): one row of the More menu (icon + label) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/modern_shorts_menu_item_height"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+
+    <ImageView
+        android:id="@+id/shorts_menu_icon"
+        android:layout_width="@dimen/modern_shorts_action_icon_size"
+        android:layout_height="@dimen/modern_shorts_action_icon_size"
+        android:scaleType="fitCenter"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/shorts_menu_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:maxLines="1"
+        android:textColor="@color/modern_player_text"
+        android:textSize="@dimen/modern_shorts_menu_text_size"
+        android:textStyle="bold" />
+</LinearLayout>

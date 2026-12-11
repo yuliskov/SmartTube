@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shorts player (modern): one button of the actions column (icon, white circle when focused, count next to it) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/modern_shorts_action_spacing"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <FrameLayout
+        android:id="@+id/shorts_action_circle"
+        android:layout_width="@dimen/modern_shorts_action_size"
+        android:layout_height="@dimen/modern_shorts_action_size">
+
+        <ImageView
+            android:id="@+id/shorts_action_icon"
+            android:layout_width="@dimen/modern_shorts_action_icon_size"
+            android:layout_height="@dimen/modern_shorts_action_icon_size"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/shorts_action_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:maxLines="1"
+        android:textColor="@color/modern_player_text"
+        android:textSize="@dimen/modern_shorts_action_text_size"
+        android:visibility="gone"
+        android:shadowColor="#99000000"
+        android:shadowRadius="4" />
+</LinearLayout>

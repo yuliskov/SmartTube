@@ -1,14 +1,19 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.headers;
 
+import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.View.OnLayoutChangeListener;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.leanback.app.HeadersSupportFragment;
 import androidx.leanback.widget.ItemBridgeAdapter;
 import androidx.leanback.widget.Row;
 import androidx.leanback.widget.RowHeaderPresenter;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.KeyHelpers;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.GlassSourceLayout;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 
 public class ExtendedHeadersSupportFragment extends HeadersSupportFragment {
     public interface OnHeaderLongPressedListener {
@@ -22,6 +27,7 @@ public class ExtendedHeadersSupportFragment extends HeadersSupportFragment {
     }
 
     private OnHeaderLongPressedListener mOnHeaderLongPressedListener;
+    private final FloatingNavPanel mFloatingPanel = new FloatingNavPanel(); // modern layout
 
     public ExtendedHeadersSupportFragment() {
         Helpers.setField(this, "mAdapterListener", mCustomAdapterListener);
@@ -29,6 +35,46 @@ public class ExtendedHeadersSupportFragment extends HeadersSupportFragment {
 
     public void setOnHeaderLongPressedListener(OnHeaderLongPressedListener listener) {
         mOnHeaderLongPressedListener = listener;
+    }
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        if (ModernUi.isEnabled()) {
+            setItemScaleEnabled(false); // floating panel highlights the focused item with a pill, no zoom
+        }
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+
+        if (ModernUi.isEnabled()) {
+            mFloatingPanel.attach(view, getVerticalGridView());
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        mFloatingPanel.detach();
+        super.onDestroyView();
+    }
+
+    @Override
+    public void setAlignment(int windowAlignOffsetTop) {
+        super.setAlignment(windowAlignOffsetTop);
+
+        if (mFloatingPanel.isAttached()) {
+            mFloatingPanel.applyAlignment(getVerticalGridView());
+        }
+    }
+
+    /**
+     * Modern layout: content blurred live behind the panel
+     */
+    public void setGlassSource(GlassSourceLayout source) {
+        mFloatingPanel.setGlassSource(source);
     }
 
     private final ItemBridgeAdapter.AdapterListener mCustomAdapterListener =

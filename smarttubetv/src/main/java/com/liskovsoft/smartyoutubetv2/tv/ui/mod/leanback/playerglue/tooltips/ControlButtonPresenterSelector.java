@@ -33,14 +33,25 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.playback.actions.PaddingAction;
  * Binds to items of type {@link Action}.
  */
 public class ControlButtonPresenterSelector extends PresenterSelector {
-    private final ControlButtonPresenter mPrimaryPresenter =
-            new ControlButtonPresenter(R.layout.lb_control_button_primary);
-    private final ControlButtonPresenter mSecondaryPresenter =
-            new ControlButtonPresenter(R.layout.lb_control_button_secondary);
-    private final Presenter[] mPresenters = new Presenter[]{mPrimaryPresenter};
+    private final ControlButtonPresenter mPrimaryPresenter;
+    private final ControlButtonPresenter mSecondaryPresenter;
+    private final Presenter[] mPresenters;
 
     public ControlButtonPresenterSelector(boolean tooltipsEnabled) {
+        this(tooltipsEnabled, false);
+    }
+
+    /**
+     * @param modern bare icons, white circle on focus, bigger play/pause (see {@link com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi})
+     */
+    public ControlButtonPresenterSelector(boolean tooltipsEnabled, boolean modern) {
+        mPrimaryPresenter = new ControlButtonPresenter(modern ?
+                com.liskovsoft.smartyoutubetv2.tv.R.layout.modern_control_button : R.layout.lb_control_button_primary);
+        mSecondaryPresenter = new ControlButtonPresenter(modern ?
+                com.liskovsoft.smartyoutubetv2.tv.R.layout.modern_control_button : R.layout.lb_control_button_secondary);
+        mPrimaryPresenter.isModern = mSecondaryPresenter.isModern = modern;
         mPrimaryPresenter.tooltipsEnabled = mSecondaryPresenter.tooltipsEnabled = tooltipsEnabled;
+        mPresenters = new Presenter[]{mPrimaryPresenter};
     }
 
     /**
@@ -74,6 +85,7 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
         ImageView mIcon;
         TextView mLabel;
         View mFocusableView;
+        boolean mTintIconOnFocus; // modern: dark icon on the white focused circle
 
         public ActionViewHolder(View view) {
             super(view);
@@ -86,6 +98,7 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
     public static class ControlButtonPresenter extends Presenter {
         private int mLayoutResourceId;
         private boolean tooltipsEnabled;
+        private boolean isModern;
 
         ControlButtonPresenter(int layoutResourceId) {
             mLayoutResourceId = layoutResourceId;
@@ -95,7 +108,13 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
         public ViewHolder onCreateViewHolder(ViewGroup parent) {
             View v = LayoutInflater.from(parent.getContext())
                     .inflate(mLayoutResourceId, parent, false);
-            return new ActionViewHolder(v);
+            ActionViewHolder vh = new ActionViewHolder(v);
+
+            if (isModern) {
+                ModernControlButton.onCreate(vh);
+            }
+
+            return vh;
         }
 
         // Used inside: com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.ControlBarPresenter.ViewHolder.bindControlToAction()
@@ -106,6 +125,9 @@ public class ControlButtonPresenterSelector extends PresenterSelector {
             ActionViewHolder vh = (ActionViewHolder) viewHolder;
 
             vh.mIcon.setImageDrawable(action.getIcon());
+            if (isModern) {
+                ModernControlButton.onBind(vh, action);
+            }
             if (action instanceof PaddingAction) {
                 int padding = ((PaddingAction) action).getPadding();
                 if (padding > 0) {

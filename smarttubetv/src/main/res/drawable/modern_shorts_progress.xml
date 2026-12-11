@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shorts player (modern): thin progress line at the bottom of the video -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <color android:color="@color/modern_shorts_progress_track" />
+    </item>
+    <item android:id="@android:id/progress">
+        <clip>
+            <color android:color="#FFFFFFFF" />
+        </clip>
+    </item>
+</layer-list>

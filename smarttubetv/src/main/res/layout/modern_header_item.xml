@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Navigation item of the floating side panel (modern home layout) -->
+<androidx.leanback.widget.NonOverlappingLinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:minWidth="@dimen/modern_nav_item_width"
+    android:minHeight="@dimen/modern_nav_item_height"
+    android:paddingStart="@dimen/modern_nav_item_padding_horizontal"
+    android:paddingEnd="@dimen/modern_nav_item_padding_horizontal"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageView
+        android:id="@+id/header_icon"
+        android:layout_width="@dimen/modern_nav_item_icon_size"
+        android:layout_height="@dimen/modern_nav_item_icon_size"
+        android:duplicateParentState="true"
+        android:contentDescription="@string/header_icon" />
+
+    <com.liskovsoft.smartyoutubetv2.tv.ui.widgets.marqueetextviewcompat.HeaderMarqueeTextViewCompat
+        android:id="@+id/header_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/modern_nav_item_label_margin"
+        android:duplicateParentState="true"
+
+        android:singleLine="true"
+        android:maxWidth="160sp"
+        android:marqueeRepeatLimit="marquee_forever"
+        android:ellipsize="marquee"
+        android:scrollHorizontally="true"
+
+        style="@style/TextAppearance.Leanback.Header"
+        android:textSize="@dimen/modern_nav_item_text_size"
+        android:textColor="@color/modern_nav_item_text"
+        android:fontFamily="sans-serif-medium" />
+</androidx.leanback.widget.NonOverlappingLinearLayout>

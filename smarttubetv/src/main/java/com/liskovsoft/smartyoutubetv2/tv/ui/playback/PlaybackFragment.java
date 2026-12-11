@@ -74,6 +74,7 @@ import com.liskovsoft.smartyoutubetv2.tv.presenter.VideoCardPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.base.OnItemLongPressedListener;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.GridFragmentHelper;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.LeanbackActivity;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.UriBackgroundManager;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.ProgressBarManager;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.PlaybackTransportRowPresenter;
@@ -123,6 +124,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     private DoubleTapPlayerAdapter mDoubleTapPlayerAdapter;
     private YouTubeOverlay mYouTubeOverlay;
     private Boolean mIsControlsShownPreviously;
+    private ModernShortsPlayer mShortsPlayer;
     private Video mPendingFocus;
     private String mSelectedVideoId;
 
@@ -132,6 +134,12 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
         if (getContext() == null) {
             throw new IllegalStateException("Can't create PlaybackFragment: the context is null");
+        }
+
+        if (ModernUi.isEnabled()) {
+            // Controls fade in rising a little instead of sliding up from the bottom of the screen
+            int shift = getResources().getDimensionPixelSize(R.dimen.modern_player_fade_translate_y);
+            setFadeTranslateY(shift, shift);
         }
 
         mSelectedVideoId = savedInstanceState != null ? savedInstanceState.getString(SELECTED_VIDEO_ID, null) : null;
@@ -501,7 +509,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         StoryboardSeekDataProvider.setSeekProvider(mPlayerGlue);
         hideControlsOverlay(true); // fix player ui not synced correctly
 
-        mIsUIAnimationsEnabled = getPlayerTweaksData().isUIAnimationsEnabled();
+        // Modern layout: short fade of the controls is part of the design (the tweak is off by default)
+        mIsUIAnimationsEnabled = getPlayerTweaksData().isUIAnimationsEnabled() || ModernUi.isEnabled();
 
         mExoPlayerController.setPlayerView(mPlayerGlue);
     }
@@ -539,6 +548,14 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         DateTimeView clock = getView().findViewById(R.id.global_time);
         clock.showDate(false);
         clock.setVisibility(getPlayerData().isGlobalClockEnabled() ? View.VISIBLE : View.GONE);
+        ModernPlayerClock.initialize(getView());
+
+        if (getView().findViewById(R.id.shorts_overlay) == null) { // view may be recreated
+            mShortsPlayer = ModernShortsPlayer.create(this, getView());
+            if (mShortsPlayer != null) {
+                mExoPlayerController.setOnVideoLoaded(mShortsPlayer::onVideoLoaded);
+            }
+        }
     }
 
     private void initializeGlobalEndingTime() {
@@ -843,6 +860,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mPlayerGlue.setTitle(video.getTitleFull() != null ? video.getTitleFull() : "...");
             mPlayerGlue.setSubtitle(video.getSecondTitleFull() != null ? createSubtitle(video) : "...");
             mPlayerGlue.setVideo(video);
+        }
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.setVideo(video);
         }
     }
 
@@ -1224,6 +1245,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
     @Override
     public void showControlsOverlay(boolean runAnimation) {
+        if (mShortsPlayer != null && mShortsPlayer.blocksControls()) {
+            return;
+        }
+
         super.showControlsOverlay(mIsUIAnimationsEnabled);
 
         // Do throttle. Called so many times. Rely on boxing because initial state is unknown.
@@ -1237,6 +1262,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mPlayerGlue.setControlsVisibility(true);
         }
 
+        ModernPlayerClock.update(getView(), true, getPlayerData(), mIsUIAnimationsEnabled);
+
         if (mPlaybackPresenter != null) {
             mPlaybackPresenter.onControlsShown(true);
         }
@@ -1248,6 +1275,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     public void hideControlsOverlay(boolean runAnimation) {
         super.hideControlsOverlay(mIsUIAnimationsEnabled);
 
+        if (mShortsPlayer != null) {
+            mShortsPlayer.onControlsHidden();
+        }
+
         // Do throttle. Called so many times. Rely on boxing because initial state is unknown.
         if (mIsControlsShownPreviously != null && !mIsControlsShownPreviously) {
             return;
@@ -1256,6 +1287,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setControlsVisibility(false);
         }
+
+        ModernPlayerClock.update(getView(), false, getPlayerData(), mIsUIAnimationsEnabled);
 
         if (mPlaybackPresenter != null) {
             mPlaybackPresenter.onControlsShown(false);
@@ -1321,6 +1354,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setButtonState(buttonId, buttonState);
         }
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.setButtonState(buttonId, buttonState);
+        }
     }
 
     @Override
@@ -1328,6 +1365,24 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setChannelIcon(iconUrl);
         }
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.setChannelIcon(iconUrl);
+        }
+    }
+
+    @Override
+    protected void onVideoSizeChanged(int width, int height) {
+        super.onVideoSizeChanged(width, height);
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.onVideoSizeChanged(width, height);
+        }
+    }
+
+    @Override
+    protected boolean onInterceptKey(KeyEvent event) {
+        return mShortsPlayer != null && mShortsPlayer.onKey(event);
     }
 
     @Override
