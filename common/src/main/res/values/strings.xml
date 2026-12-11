@@ -292,6 +292,10 @@
     <string name="content_block_highlight">Interesting point (bookmark)</string>
     <string name="removed_from_history">Video has been removed from history</string>
     <string name="remove_from_history">Remove from history</string>
+    <string name="remove_several_from_history">Remove several from history</string>
+    <string name="choose_videos">Choose videos</string>
+    <string name="remove_chosen_videos">Remove chosen videos</string>
+    <string name="removed_several_from_history">Videos removed from history: %d</string>
     <string name="upload_date">Upload date</string>
     <string name="upload_date_any">All time</string>
     <string name="upload_date_today">Today</string>
