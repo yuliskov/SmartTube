@@ -21,6 +21,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.AppUpdatePre
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMenuPresenter.VideoMenuCallback;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.HistoryExclusionData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
 import com.liskovsoft.smartyoutubetv2.common.utils.SimpleEditDialog;
@@ -41,6 +42,7 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
     private boolean mIsUpdateCheckEnabled;
     private boolean mIsExcludeFromContentBlockEnabled;
     private boolean mIsRenamePlaylistEnabled;
+    private boolean mIsKeepOutOfHistoryEnabled;
 
     protected BaseMenuPresenter(Context context) {
         super(context);
@@ -529,6 +531,32 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
         getDialogPresenter().appendSingleButton(AppDialogUtil.createExcludeFromContentBlockButton(getContext(), original, mServiceManager, this::closeDialog));
     }
 
+    /**
+     * Playlist or channel: keep the videos played from it out of history
+     */
+    protected void appendToggleKeepOutOfHistoryButton() {
+        if (!mIsKeepOutOfHistoryEnabled) {
+            return;
+        }
+
+        Video original = getVideo();
+
+        if (!HistoryExclusionData.canExclude(original)) {
+            return;
+        }
+
+        HistoryExclusionData exclusionData = HistoryExclusionData.instance(getContext());
+        boolean isExcluded = exclusionData.contains(original);
+
+        getDialogPresenter().appendSingleButton(
+                UiOptionItem.from(getContext().getString(isExcluded ? R.string.add_to_history_again : R.string.keep_out_of_history),
+                        optionItem -> {
+                            exclusionData.setExcluded(original, !isExcluded);
+                            MessageHelpers.showMessage(getContext(), isExcluded ? R.string.msg_added_to_history_again : R.string.msg_kept_out_of_history);
+                            getDialogPresenter().closeDialog();
+                        }));
+    }
+
     protected void updateEnabledMenuItems() {
         MainUIData mainUIData = MainUIData.instance(getContext());
         
@@ -542,5 +570,6 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
         mIsClearHistoryEnabled = mainUIData.isMenuItemEnabled(MainUIData.MENU_ITEM_CLEAR_HISTORY);
         mIsUpdateCheckEnabled = mainUIData.isMenuItemEnabled(MainUIData.MENU_ITEM_UPDATE_CHECK);
         mIsExcludeFromContentBlockEnabled = mainUIData.isMenuItemEnabled(MainUIData.MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK);
+        mIsKeepOutOfHistoryEnabled = mainUIData.isMenuItemEnabled(MainUIData.MENU_ITEM_KEEP_OUT_OF_HISTORY);
     }
 }
