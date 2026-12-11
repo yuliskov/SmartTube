@@ -146,15 +146,24 @@ public class SuggestionsController extends BasePlayerController {
     }
 
     public void onNextChapter() {
+        onNextChapter(true);
+    }
+
+    public boolean onNextChapter(boolean skipToEndIfNoNextChapter) {
         if (getPlayer() == null) {
-            return;
+            return false;
         }
 
         ChapterItem nextChapter = getNextChapter();
+        if (nextChapter == null && !skipToEndIfNoNextChapter) {
+            return false;
+        }
+
         getPlayer().setPositionMs(nextChapter != null ? nextChapter.getStartTimeMs() : getPlayer().getDurationMs());
         if (nextChapter != null) {
             MessageHelpers.showMessage(getContext(), nextChapter.getTitle());
         }
+        return true;
     }
 
     @Override
