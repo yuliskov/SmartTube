@@ -103,6 +103,10 @@ public class ViewUtil {
     }
 
     public static void applyMarqueeRtlParams(TextView textView, boolean scroll) {
+        if (textView instanceof MarqueeTextViewCompat
+                && ((MarqueeTextViewCompat) textView).applyMultilineTextDirection()) {
+            return;
+        }
         if (!Helpers.isTextRTL(textView.getText())) {
             // TextView may be reused from rtl context. Do reset.
             // NOTE: don't enable commented options because Setting item's text won't be centered.

@@ -152,6 +152,10 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
                 mMainUIData.isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
         
         options.add(multilineTitle);
+        if (Build.VERSION.SDK_INT > 19) {
+            options.add(UiOptionItem.from(getContext().getString(R.string.card_scroll_multiline),
+                    option -> mMainUIData.setCardMultilineScrollEnabled(option.isSelected()), mMainUIData.isCardMultilineScrollEnabled()));
+        }
         options.add(multilineSubtitle);
         if (Build.VERSION.SDK_INT > 19) {
             options.add(autoScrolledTitle);
