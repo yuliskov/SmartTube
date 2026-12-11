@@ -844,6 +844,11 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mPlayerGlue.setSubtitle(video.getSecondTitleFull() != null ? createSubtitle(video) : "...");
             mPlayerGlue.setVideo(video);
         }
+
+        // Refresh media session metadata (title, author etc.) so external apps (e.g. Home Assistant) see the current video
+        if (mMediaSessionConnector != null) {
+            mMediaSessionConnector.invalidateMediaSessionMetadata();
+        }
     }
 
     @Override
