@@ -4,15 +4,19 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import androidx.leanback.app.RowsSupportFragment;
 import androidx.leanback.widget.ArrayObjectAdapter;
+import androidx.leanback.widget.ClassPresenterSelector;
 import androidx.leanback.widget.HeaderItem;
 import androidx.leanback.widget.ListRow;
 import androidx.leanback.widget.ListRowPresenter;
 import androidx.leanback.widget.ObjectAdapter;
+import androidx.leanback.widget.Presenter;
+import androidx.leanback.widget.RowPresenter;
 import androidx.leanback.widget.RowPresenter.ViewHolder;
 import androidx.leanback.widget.SpeechRecognitionCallback;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
@@ -47,6 +51,9 @@ public abstract class SearchTagsFragmentBase extends SearchSupportFragment
     private static final int REQUEST_SPEECH = 0x00000010;
 
     private TagAdapter mSearchTagsAdapter;
+    private int mTagRequest;
+    private List<Tag> mEmptyTags;
+    private boolean mRepeatOnSubmit;
     //private ObjectAdapter mItemResultsAdapter;
     private ArrayObjectAdapter mResultsAdapter; // contains tags adapter and results adapter (see attachAdapter method)
     private ListRowPresenter mResultsPresenter;
@@ -63,7 +70,9 @@ public abstract class SearchTagsFragmentBase extends SearchSupportFragment
         mProgressBarManager = new ProgressBarManager();
         mResultsPresenter = new CustomListRowPresenter();
         mResultsPresenter.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
-        mResultsAdapter = new ArrayObjectAdapter(mResultsPresenter);
+        mResultsAdapter = new ArrayObjectAdapter(new ClassPresenterSelector()
+                .addClassPresenter(ListRow.class, mResultsPresenter)
+                .addClassPresenter(HistoryRow.class, new HistoryPresenter()));
         mTagsPresenter = new TagPresenter();
         mSearchTagsAdapter = new TagAdapter(getContext(), mTagsPresenter, "");
         setSearchResultProvider(this);
@@ -189,28 +198,122 @@ public abstract class SearchTagsFragmentBase extends SearchSupportFragment
     }
 
     protected void loadSearchTags(String searchQuery) {
-        searchTaggedPosts(searchQuery);
-    }
-
-    private void searchTaggedPosts(String query) {
-        mSearchTagsAdapter.setTag(query);
         mResultsAdapter.clear();
-        mSearchTagsAdapter.clear();
-        performTagSearch(mSearchTagsAdapter);
+        requestTags(searchQuery, false);
     }
 
-    private void performTagSearch(TagAdapter adapter) {
+    protected void ensureSuggestions(String query, boolean clicked) {
+        if (TextUtils.isEmpty(query) || !getSearchData().isMultilineSearchHistoryEnabled()) {
+            return;
+        }
+        String previous = mSearchTagsAdapter.getAdapterOptions().get(PaginationAdapter.KEY_TAG);
+        if (clicked || !TextUtils.equals(previous, query) || mRepeatOnSubmit) {
+            // Keep any video rows. A submit can arrive without a text change.
+            clearTags();
+            requestTags(query, clicked && !getSearchData().isFocusOnResultsEnabled());
+        }
+    }
+
+    private void requestTags(String query, boolean focusFirstTag) {
+        TagAdapter adapter = mSearchTagsAdapter;
+        adapter.setTag(query);
+        adapter.clear();
+        mRepeatOnSubmit = false;
+        int request = ++mTagRequest;
         if (mSearchTagsProvider == null) {
             return;
         }
 
-        String query = adapter.getAdapterOptions().get(PaginationAdapter.KEY_TAG);
+        View root = getView();
+        View previousFocus = focusFirstTag && root != null ? root.findFocus() : null;
         mSearchTagsProvider.search(query, results -> {
+            if (!isAdded() || request != mTagRequest) {
+                return;
+            }
+            boolean multiline = getSearchData().isMultilineSearchHistoryEnabled();
+            if (multiline) {
+                // Retry on submit if typing returned no suggestions or just the history.
+                if (TextUtils.isEmpty(query)) {
+                    mEmptyTags = results == null ? null : new ArrayList<>(results);
+                } else {
+                    mRepeatOnSubmit = results == null || results.isEmpty() || results.equals(mEmptyTags);
+                }
+            }
             adapter.addAllItems(results);
-            attachAdapter(0, adapter);
+            if (multiline && adapter.size() > 0) {
+                mResultsAdapter.add(0, new HistoryRow(adapter));
+                if (focusFirstTag && root != null) {
+                    root.post(() -> focusFirstSuggestion(request, root, previousFocus));
+                }
+            } else {
+                attachAdapter(0, adapter);
+            }
             // Same suggestions in the keyboard
             //displayCompletions(toCompletions(results));
         });
+    }
+
+    private boolean canFocusSuggestion(int request, View root, View previousFocus) {
+        return request == mTagRequest && isResumed() && getView() == root && root.hasWindowFocus()
+                && root.findFocus() == previousFocus && hasHistoryFlow()
+                && !getSearchData().isFocusOnResultsEnabled();
+    }
+
+    private void focusFirstSuggestion(int request, View root, View previousFocus) {
+        // A later edit or user navigation takes priority over an outstanding click.
+        if (!canFocusSuggestion(request, root, previousFocus) || getRowsSupportFragment() == null) {
+            return;
+        }
+        getRowsSupportFragment().setSelectedPosition(0, false, new Presenter.ViewHolderTask() {
+            @Override
+            public void run(Presenter.ViewHolder holder) {
+                if (holder == null || !(holder.view instanceof SearchHistoryFlow)
+                        || !canFocusSuggestion(request, root, previousFocus)) {
+                    return;
+                }
+                View first = ((SearchHistoryFlow) holder.view).getChildAt(0);
+                if (first != null) {
+                    first.requestFocus();
+                }
+            }
+        });
+    }
+
+    protected abstract void restoreTagAlignment();
+
+    protected boolean hasHistoryFlow() {
+        return mResultsAdapter.size() > 0 && mResultsAdapter.get(0) instanceof HistoryRow;
+    }
+
+    private static final class HistoryRow extends ListRow {
+        HistoryRow(ObjectAdapter adapter) {
+            super(adapter);
+        }
+    }
+
+    private final class HistoryPresenter extends RowPresenter {
+        HistoryPresenter() {
+            setHeaderPresenter(null);
+            setSelectEffectEnabled(false);
+        }
+
+        @Override
+        protected RowPresenter.ViewHolder createRowViewHolder(ViewGroup parent) {
+            return new RowPresenter.ViewHolder(new SearchHistoryFlow(parent.getContext()));
+        }
+
+        @Override
+        protected void onBindRowViewHolder(RowPresenter.ViewHolder holder, Object item) {
+            super.onBindRowViewHolder(holder, item);
+            ((SearchHistoryFlow) holder.view).bind(((HistoryRow) item).getAdapter(),
+                    mTagsPresenter, SearchTagsFragmentBase.this);
+        }
+
+        @Override
+        protected void onUnbindRowViewHolder(RowPresenter.ViewHolder holder) {
+            ((SearchHistoryFlow) holder.view).clear();
+            super.onUnbindRowViewHolder(holder);
+        }
     }
 
     private List<String> toCompletions(List<Tag> results) {
@@ -235,7 +338,7 @@ public abstract class SearchTagsFragmentBase extends SearchSupportFragment
         RowsSupportFragment rowsSupportFragment = getRowsSupportFragment();
         if (mResultsPresenter != null && rowsSupportFragment != null) {
             ViewHolder vh = rowsSupportFragment.getRowViewHolder(rowsSupportFragment.getSelectedPosition());
-            if (vh != null) {
+            if (vh instanceof ListRowPresenter.ViewHolder) {
                 mResultsPresenter.freeze(vh, freeze);
             }
         }
@@ -266,6 +369,7 @@ public abstract class SearchTagsFragmentBase extends SearchSupportFragment
     }
 
     protected void clearTags() {
+        ++mTagRequest;
         if (containsAdapter(mSearchTagsAdapter)) {
             detachAdapter(0);
         }
