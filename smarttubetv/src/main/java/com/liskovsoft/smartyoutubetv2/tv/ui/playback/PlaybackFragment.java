@@ -187,8 +187,16 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
      * Update background depending what's shown: controls or suggestions
      */
     private void updatePlayerBackground() {
-        if (isOverlayShown()) {
-            setBackgroundResource(isSuggestionsShown() ? R.drawable.player_background_suggestions : R.drawable.player_background_controls);
+        if (!isOverlayShown()) {
+            return;
+        }
+
+        if (isSuggestionsShown()) {
+            setBackgroundResource(R.drawable.player_background_suggestions);
+        } else if (getPlayerTweaksData().isPlayerControlsDimmingDisabled()) {
+            setBackgroundResource(android.R.color.transparent);
+        } else {
+            setBackgroundResource(R.drawable.player_background_controls);
         }
     }
 
