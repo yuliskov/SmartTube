@@ -63,7 +63,7 @@ public class IntentExtractor {
                 // temp solution: use one video from the list
                 videoId = idList.split(",")[0];
             } else if (VND_SCHEME.equals(uri.getScheme())) {
-                videoId = uri.getHost();
+                videoId = extractVndVideoId(uri);
             } else {
                 // Suppose that link type is https://youtu.be/lBeMDqcWTG8
                 videoId = uri.getLastPathSegment();
@@ -168,6 +168,38 @@ public class IntentExtractor {
         UrlQueryString parser = UrlQueryStringFactory.parse(extractUri(intent));
 
         return parser.get(PLAYLIST_KEY);
+    }
+
+    /**
+     * Handles both forms:<br/>
+     * vnd.youtube://8kKDjRmHp0g (hierarchical, id is the host)<br/>
+     * vnd.youtube:8kKDjRmHp0g (opaque, host is null)<br/>
+     * vnd.youtube:8kKDjRmHp0g?t=30 (opaque, host is null)
+     */
+    private static String extractVndVideoId(Uri uri) {
+        String host = uri.getHost();
+
+        if (host != null) {
+            return host;
+        }
+
+        String ssp = uri.getSchemeSpecificPart();
+
+        if (ssp == null) {
+            return null;
+        }
+
+        if (ssp.startsWith("//")) {
+            ssp = ssp.substring(2);
+        }
+
+        int queryStart = ssp.indexOf('?');
+
+        if (queryStart != -1) {
+            ssp = ssp.substring(0, queryStart);
+        }
+
+        return ssp;
     }
 
     private static boolean isValid(String videoId) {
