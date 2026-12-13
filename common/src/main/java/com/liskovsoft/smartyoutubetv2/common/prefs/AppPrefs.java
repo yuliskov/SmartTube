@@ -35,9 +35,11 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
     private AppPrefs(Context context) {
         //super(context, R.xml.app_prefs); // IndexOutOfBoundsException on Google Streamer
         super(context);
+
+        initProfiles();
     }
 
-    public void initProfiles() {
+    private void initProfiles() {
         MediaServiceManager.instance().addAccountListener(this);
     }
 
