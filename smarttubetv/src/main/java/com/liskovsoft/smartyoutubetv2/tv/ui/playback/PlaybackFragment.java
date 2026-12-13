@@ -1224,6 +1224,11 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     }
 
     @Override
+    protected boolean keepSeekHidden() {
+        return !isControlsOverlayVisible() && mPlayerGlue != null && mPlayerGlue.canKeepSeekHidden();
+    }
+
+    @Override
     public void showControlsOverlay(boolean runAnimation) {
         super.showControlsOverlay(mIsUIAnimationsEnabled);
 
