@@ -196,7 +196,8 @@ To enable global voice search, an additional app must be installed alongside Sma
 ## Contributors
 
 Major contributors to this project:
-
+                      
+- [@edgan](https://github.com/edgan): SABR/PoToken, developer of [Electric Eel](https://github.com/cygnusx-1-org/electriceel)
 - [@pixkk](https://github.com/pixkk): SABR streaming, TV PoToken/Challenge generation 
 - [@Jupiops](https://github.com/Jupiops): SABR CDN support
 
