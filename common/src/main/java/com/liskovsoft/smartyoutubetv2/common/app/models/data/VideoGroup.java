@@ -347,16 +347,17 @@ public class VideoGroup {
     }
 
     /**
-     * Remove playlist id from all videos
+     * Keep the cast list only while remote playback is active (see Video.getPlaylistId).
      */
-    public void stripPlaylistInfo() {
+    public void stripPlaylistInfo(String remotePlaylistId) {
         if (mVideos == null) {
             return;
         }
 
         for (Video video : mVideos) {
             video.playlistId = null;
-            video.remotePlaylistId = null;
+            video.remotePlaylistId = remotePlaylistId;
+            video.playlistParams = null;
         }
     }
 
