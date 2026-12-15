@@ -470,7 +470,7 @@ public class VideoGroup {
         VideoStateService stateService = VideoStateService.instance(null);
 
         if (stateService != null && video.videoId != null) {
-            State state = findLatestSessionState(stateService, video.videoId);
+            State state = stateService.findLatestSessionState(video.videoId);
 
             if (state == null && video.percentWatched == -1) {
                 state = stateService.getByVideoId(video.videoId);
@@ -482,22 +482,6 @@ public class VideoGroup {
         }
 
         mVideos.add(idx, video);
-    }
-
-    private static State findLatestSessionState(VideoStateService stateService, String videoId) {
-        long sessionStart = stateService.getSessionStartTimeMs();
-        State latest = null;
-
-        for (State state : stateService.getStates()) {
-            if (state.video != null
-                    && state.timestamp >= sessionStart
-                    && Helpers.equals(videoId, state.video.videoId)
-                    && (latest == null || state.timestamp > latest.timestamp)) {
-                latest = state;
-            }
-        }
-
-        return latest;
     }
 
     private boolean isChannelBlocked(Video video) {
