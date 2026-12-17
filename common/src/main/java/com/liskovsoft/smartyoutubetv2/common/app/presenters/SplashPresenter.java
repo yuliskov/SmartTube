@@ -40,7 +40,6 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     private static final String TAG = SplashPresenter.class.getSimpleName();
     private static final long APP_INIT_DELAY_MS = 10_000;
     private static final long UPDATES_CHECK_DELAY_MS = 20_000;
-    private static final long WARM_UP_DELAY_MS = 1_000;
     @SuppressLint("StaticFieldLeak")
     private static SplashPresenter sInstance;
     private static boolean sRunOnce;
@@ -103,9 +102,9 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     private void runPerInstanceTasks() {
         if (!mRunPerInstance) {
             mRunPerInstance = true;
-            Utils.postDelayed(mRunAppInitTasks, APP_INIT_DELAY_MS);
-            Utils.postDelayed(mWarmUpCacheTask, WARM_UP_DELAY_MS);
             initIntentChain();
+            Utils.post(mWarmUpCacheTask);
+            Utils.postDelayed(mRunAppInitTasks, APP_INIT_DELAY_MS);
         }
     }
 
