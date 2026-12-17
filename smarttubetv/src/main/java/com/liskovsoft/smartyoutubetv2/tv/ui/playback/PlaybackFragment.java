@@ -403,6 +403,13 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mRowsAdapter.clear();
             mRowsAdapter = null;
         }
+        // Suggestion adapters stay strongly held by this map after the engine is torn
+        // down. Releasing them here stops their video lists from surviving every
+        // player restart and being reused by later continuations.
+        if (mVideoGroupAdapters != null) {
+            VideoGroupObjectAdapter.releaseAll(mVideoGroupAdapters.values());
+            mVideoGroupAdapters.clear();
+        }
         // pollution exo SegmentBase.SegmentTimelineElement 3 million allocation and grown after the player reinstantiation
         setPlaybackRow(null);
         setOnPlaybackItemViewClickedListener(null);
@@ -1440,6 +1447,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
                 if (position != -1) {
                     mVideoGroupAdapters.remove(group.getId());
                     mRowsAdapter.removeItems(position + SUGGESTIONS_START_INDEX, 1);
+                    adapter.release();
                 }
             }
         }
@@ -1560,6 +1568,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mRowsAdapter.removeItems(SUGGESTIONS_START_INDEX, mRowsAdapter.size() - 1);
         }
 
+        VideoGroupObjectAdapter.releaseAll(mVideoGroupAdapters.values());
         mVideoGroupAdapters.clear();
         mPendingFocus = null;
     }

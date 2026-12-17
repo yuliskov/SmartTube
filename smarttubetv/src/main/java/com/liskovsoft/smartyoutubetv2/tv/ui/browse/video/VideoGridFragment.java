@@ -147,6 +147,8 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
 
         // Attempt to fix: IllegalStateException: Cannot call this method while RecyclerView is computing a layout or scrolling
         if ((action == VideoGroup.ACTION_SYNC || action == VideoGroup.ACTION_REPLACE) && getBrowseGrid() != null && getBrowseGrid().isComputingLayout()) {
+            // Defer instead of dropping: REPLACE is the only full clear here as well.
+            getBrowseGrid().post(() -> update(group));
             return;
         }
 

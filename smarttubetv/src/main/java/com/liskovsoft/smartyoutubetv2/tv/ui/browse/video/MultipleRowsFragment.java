@@ -119,6 +119,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         }
 
         if (mVideoGroupAdapters != null) {
+            VideoGroupObjectAdapter.releaseAll(mVideoGroupAdapters.values());
             mVideoGroupAdapters.clear();
         }
 
@@ -132,6 +133,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
             mRowsAdapter.remove(row);
             VideoGroupObjectAdapter group = (VideoGroupObjectAdapter) row.getAdapter();
             mVideoGroupAdapters.values().remove(group);
+            group.release();
         }
     }
 
@@ -146,6 +148,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
                     if (adapter == needed) {
                         mRowsAdapter.remove(row);
                         mVideoGroupAdapters.remove(id);
+                        adapter.release();
                     }
                 }
             }
@@ -206,6 +209,12 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
     @Override
     public void update(VideoGroup group) {
         if (isComputingLayout(group)) {
+            // Never drop the update: ACTION_REPLACE carries the only full clear. Dropping
+            // it made a fresh feed append into the old, already oversized adapters.
+            RecyclerView view = getVerticalGridView();
+            if (view != null) {
+                view.post(() -> update(group));
+            }
             return;
         }
 
