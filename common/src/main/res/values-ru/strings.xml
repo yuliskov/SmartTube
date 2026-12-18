@@ -675,6 +675,8 @@
     <string name="preferred_dns">Предпочитаемый DNS</string>
     <string name="prefer_google_dns">Предпочитать Google DNS</string>
     <string name="prefer_ipv4">Предпочитать IPv4 DNS</string>
+    <string name="prefer_ipv6">Предпочитать IPv6</string>
+    <string name="prefer_ipv6_desc">Сначала использовать IPv6 для видео и изображений, а при необходимости — IPv4.</string>
     <string name="prefer_ipv4_desc">Можеть исправить случаи, когда приложение вообще не работает.\nВнимание. На некоторых устройствах могут быть вылеты приложения (особенно на Android 8 и приставке Dune HD)</string>
     <string name="long_press_for_settings">ДЛИТЕЛЬНОЕ НАЖАТИЕ ДЛЯ НАСТРОЕК</string>
     <string name="long_press_for_options">ДЛИТЕЛЬНОЕ НАЖАТИЕ ДЛЯ ОПЦИЙ</string>

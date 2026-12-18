@@ -683,6 +683,8 @@
     <string name="preferred_dns">Preferred DNS</string>
     <string name="prefer_google_dns">Prefer Google DNS</string>
     <string name="prefer_ipv4">Prefer IPv4 DNS</string>
+    <string name="prefer_ipv6">Prefer IPv6</string>
+    <string name="prefer_ipv6_desc">Try IPv6 first for video and images, with IPv4 as a fallback.</string>
     <string name="prefer_ipv4_desc">Could fix situations when the app isn\'t working at all.\nNote. May cause hangs and crashes (especially on Android 8 devices or Dune HD)</string>
     <string name="long_press_for_settings">LONG PRESS FOR SETTINGS</string>
     <string name="long_press_for_options">LONG PRESS FOR OPTIONS</string>
