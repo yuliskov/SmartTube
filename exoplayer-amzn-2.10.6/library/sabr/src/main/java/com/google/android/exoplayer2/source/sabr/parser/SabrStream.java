@@ -414,7 +414,6 @@ public class SabrStream {
     public int getNextRequestPolicyCount() {
         return nextRequestPolicyCount;
     }
-
     public MediaHeader getInitializedFormat(int iTag) {
         return processor.getInitializedFormats().get(iTag);
     }
