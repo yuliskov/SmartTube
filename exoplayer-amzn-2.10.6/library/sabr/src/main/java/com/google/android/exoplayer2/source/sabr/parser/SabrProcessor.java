@@ -83,6 +83,12 @@ public class SabrProcessor {
      * start and duration (estimated when the header has none). Cleared by a reset (a seek). See getNewestLiveHeader.
      */
     private final Map<Integer, MediaHeader> newestLiveHeaders = new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * Of the response being read, the first media segment's header of each format that ended in it: a response can bring several
+     * segments (0FGP15AC: a resume at 0:38 had its video chunk "from 0:42.5", its last segment's start). Cleared as a response begins
+     * (see SabrStream#onResponseStart) and by a reset. See getResponseFirstHeader.
+     */
+    private final Map<Integer, MediaHeader> responseFirstHeaders = new java.util.concurrent.ConcurrentHashMap<>();
     private final FormatSelector emptySelector;
     private SabrStreamError unthrownError;
 
@@ -340,6 +346,10 @@ public class SabrProcessor {
             }
 
             initializedFormats.put(mediaHeader.getItag(), mediaHeader);
+
+            if (!responseFirstHeaders.containsKey(mediaHeader.getItag())) {
+                responseFirstHeaders.put(mediaHeader.getItag(), mediaHeader);
+            }
         }
 
         Log.d(TAG, "MediaEnd for %s (sequence %s, data length = %s)",
@@ -828,8 +838,21 @@ public class SabrProcessor {
         return newestLiveHeaders.get(iTag);
     }
 
+    /**
+     * Of the response being read (or the last one read), the first media segment's header of the format that ended in it; null for none
+     */
+    @Nullable
+    public MediaHeader getResponseFirstHeader(int iTag) {
+        return responseFirstHeaders.get(iTag);
+    }
+
+    public void onResponseStart() {
+        responseFirstHeaders.clear();
+    }
+
     public void reset(int iTag) {
         newestLiveHeaders.remove(iTag);
+        responseFirstHeaders.remove(iTag);
         MediaHeader mediaHeader = initializedFormats.get(iTag);
 
         if (mediaHeader != null) {

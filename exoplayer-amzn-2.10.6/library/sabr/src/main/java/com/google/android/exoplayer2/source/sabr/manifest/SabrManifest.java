@@ -99,6 +99,10 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      * A live stream's segment length (see SabrManifestParser), {@link #NOT_LIVE} for a video or a finished stream
      */
     public final int liveSegmentTargetDurationSec;
+    /**
+     * Of a live stream: its DVR is turned off (see isPinnedToLiveEdge)
+     */
+    private final boolean isLiveDvrDisabled;
 
     /**
      * A new session asked for (see requestSessionRefresh) and not given in this long: it failed
@@ -246,7 +250,33 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
             ClientInfo clientInfo,
             @Nullable String visitorCookie,
             int liveSegmentTargetDurationSec) {
+        this(
+                availabilityStartTimeMs, durationMs, minBufferTimeMs, dynamic, minUpdatePeriodMs,
+                timeShiftBufferDepthMs, suggestedPresentationDelayMs, publishTimeMs, periods,
+                serverAbrStreamingUrl, videoPlaybackUstreamerConfig, poToken, videoId, clientInfo,
+                visitorCookie, liveSegmentTargetDurationSec, false);
+    }
+
+    public SabrManifest(
+            long availabilityStartTimeMs,
+            long durationMs,
+            long minBufferTimeMs,
+            boolean dynamic,
+            long minUpdatePeriodMs,
+            long timeShiftBufferDepthMs,
+            long suggestedPresentationDelayMs,
+            long publishTimeMs,
+            List<Period> periods,
+            String serverAbrStreamingUrl,
+            String videoPlaybackUstreamerConfig,
+            String poToken,
+            String videoId,
+            ClientInfo clientInfo,
+            @Nullable String visitorCookie,
+            int liveSegmentTargetDurationSec,
+            boolean isLiveDvrDisabled) {
         this.liveSegmentTargetDurationSec = liveSegmentTargetDurationSec;
+        this.isLiveDvrDisabled = isLiveDvrDisabled;
         this.availabilityStartTimeMs = availabilityStartTimeMs;
         this.durationMs = durationMs;
         this.minBufferTimeMs = minBufferTimeMs;
@@ -294,6 +324,17 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      */
     public final boolean isLive() {
         return liveSegmentTargetDurationSec != NOT_LIVE;
+    }
+
+    /**
+     * The server plays the live stream at one position only, 10 s behind its head, and answers a request for any other time with
+     * that one: it can't be rewound. A stream with its DVR turned off (YouTube's "Station" is one), as its answer says (see
+     * MediaItemFormatInfo#isLiveDvrDisabled). Not as the server's live metadata says: of such a stream, its seekable span was 0 s
+     * most of the time, 5 or 10 s while the playback was behind, and from 0 to its head in the answer to a seek, where a rule on it
+     * let the next rewinds through (iioKLQTmkIk, 2026-12-09).
+     */
+    public final boolean isPinnedToLiveEdge() {
+        return isLive() && isLiveDvrDisabled;
     }
 
     public final String getVideoId() {

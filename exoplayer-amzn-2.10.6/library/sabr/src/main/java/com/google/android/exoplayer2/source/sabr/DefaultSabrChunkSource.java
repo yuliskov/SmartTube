@@ -35,6 +35,7 @@ import com.google.android.exoplayer2.source.sabr.parser.exceptions.PoTokenError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPlayerError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrProtocolError;
+import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrStreamError;
 import com.google.android.exoplayer2.source.sabr.parser.models.AudioSelector;
 import com.google.android.exoplayer2.source.sabr.parser.models.CaptionSelector;
 import com.google.android.exoplayer2.source.sabr.parser.models.FormatSelector;
@@ -148,6 +149,10 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
     private long liveEdgeTimeUs;
 
     @Nullable private final SabrStream sabrStream;
+    /**
+     * By format, the media header whose segment start was last recorded (see recordSegmentStart)
+     */
+    private final Map<Integer, MediaHeader> recordedSegmentHeaders = new HashMap<>();
     @Nullable private final SabrSampleDeduplicator sampleDeduplicator;
     private final Map<String, String> sabrHeaders;
     private int nexChunkIdx = -1;
@@ -157,7 +162,7 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
      */
     private long nextLiveLoadTimeMs = C.TIME_UNSET;
     /**
-     * Of a stream that isn't live: the next init chunk's request isn't sent before (elapsed realtime), see maybeWaitForInit
+     * The next init chunk's request isn't sent before (elapsed realtime), see maybeWaitForInit
      */
     private long nextInitLoadTimeMs = C.TIME_UNSET;
     /**
@@ -260,6 +265,11 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         }
         this.sabrStream = stream;
         this.sampleDeduplicator = stream != null ? new SabrSampleDeduplicator(stream) : null;
+
+        // A request of the stream that had no answer is sent again on the stream's next host (see moveToNextHost)
+        if (stream != null && dataSource instanceof SabrNextHost.Receiver) {
+            ((SabrNextHost.Receiver) dataSource).setNextHost(this::moveToNextHost);
+        }
     }
 
     /**
@@ -562,10 +572,17 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
             //    }
             //}
             maybeWaitForInit(representationHolder);
+            // What its response held, for the app's start record (see SabrInitParts): an init asked for again says why
+            SabrStream sabrStream = this.sabrStream;
+
+            if (sabrStream != null) {
+                SabrInitParts.put(chunk.dataSpec.uri.toString(), sabrStream.getInitResponseParts());
+            }
         }
         if (playerTrackEmsgHandler != null) {
             playerTrackEmsgHandler.onChunkLoadCompleted(chunk);
         }
+        recordSegmentStart(chunk);
         maybeWaitForLiveSegment(chunk);
         // FIX: the connection broke in the middle of the response, which ended the chunk early (see
         // SabrFragmentedMp4Adapter, SabrMatroskaAdapter). A media network that stalls is left as after a failed load.
@@ -574,6 +591,46 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
                 && manifest.maybeUseNextCdn(chunk.dataSpec.uri.toString())) {
             Log.w(TAG, "Requesting the rest of the segment on an alternate media network");
         }
+    }
+
+    /**
+     * Where the media chunk's first segment began, as its media header said, for the app (see SabrSegmentTimes): its own start was guessed
+     * when it was asked for. A response can bring several segments, so it's the first one's of the response, not the format's last
+     * (0FGP15AC, PR28S9PF: a start from 0:00 had its video "from 0:03.8"). One that brought none (a live stream's head wait, an answer with
+     * no media) has no first header: it's no segment of its own.
+     */
+    private void recordSegmentStart(Chunk chunk) {
+        SabrStream sabrStream = this.sabrStream;
+
+        if (!(chunk instanceof MediaChunk) || chunk instanceof SingleSampleMediaChunk || sabrStream == null || chunk.trackFormat.id == null) {
+            return;
+        }
+
+        int trackIndex = trackSelection.indexOf(chunk.trackFormat);
+        int iTag;
+
+        try {
+            iTag = Integer.parseInt(chunk.trackFormat.id);
+        } catch (NumberFormatException e) {
+            return;
+        }
+
+        MediaHeader header = sabrStream.getResponseFirstHeader(iTag);
+
+        if (trackIndex < 0 || header == null || header == recordedSegmentHeaders.get(iTag)) {
+            return;
+        }
+
+        recordedSegmentHeaders.put(iTag, header);
+        long startMs = sabrStream.getFirstSegmentStartMs(iTag);
+
+        if (startMs < 0) {
+            return;
+        }
+
+        // In the player's time: a live stream's timeline starts at its start segment's (see SabrManifestParser)
+        long offsetMs = representationHolders[trackIndex].representation.presentationTimeOffsetUs / 1_000;
+        SabrSegmentTimes.put(chunk.dataSpec.uri.toString(), startMs - offsetMs);
     }
 
     @Override
@@ -588,6 +645,11 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         }
 
         Log.e(TAG, "Chunk load failed: " + e.getMessage());
+
+        // Which media server said it: what the user is told names it (see SabrStreamError#getHost)
+        if (cause instanceof SabrStreamError && chunk.dataSpec.uri != null) {
+            ((SabrStreamError) cause).setHost(chunk.dataSpec.uri.getHost());
+        }
 
         // FIX: the server asks for the player response again, e.g. as the session expires about 6 h into a video. The chunk is
         // loaded again with a new session, swapped in while the player plays what it buffered (see SabrManifest#requestSessionRefresh).
@@ -670,10 +732,12 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
      * names (each start of a WEB stream on a DuneHD, KKSJMSQX: 0 KB, 3.6 to 4.6 s with no row, then the last 8 waits kept, asked about
      * 60 ms apart, counting down to the moment the media came). The chunk source asks for the init segment again as soon as the answer
      * ends (see getNextChunk), and each time gets the same: the next request waits what was asked for. A wait over MAX_INIT_WAIT_MS
-     * fails the load instead (see SabrExtractorInput). A live stream's has its own wait (see maybeWaitForLiveSegment).
+     * fails the load instead (see SabrExtractorInput). A live stream's init too: its own wait is for its media chunks only (see
+     * maybeWaitForLiveSegment), and a live stream opened at its head whose inits were answered with no init segment and a 5 s wait
+     * asked again at once, 332 requests in 7.4 s, till the user left (electriceel FD9EZWET, RP4vFAkGZTU).
      */
     private void maybeWaitForInit(RepresentationHolder representationHolder) {
-        if (sabrStream == null || manifest.isLive() || representationHolder.extractorWrapper == null
+        if (sabrStream == null || representationHolder.extractorWrapper == null
                 || representationHolder.extractorWrapper.getSampleFormats() != null) {
             return; // the init segment came
         }
@@ -877,6 +941,31 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         }
     }
 
+    /**
+     * A request with no answer in a while, not even its headers, sent again before the engine's timeouts (an init request, or the first
+     * media request after a seek, see the app's SabrInitRetryDataSource): on the stream's next host, as a load that failed to connect
+     * moves there (see onChunkLoadError), and the next requests go there as well, the other track's too. Sent again on the same host, it
+     * hung as the first did: both init requests of GCGHXXNM lU4CBJN8QJc and F9roB6vIFBw hung on server 1 (connect 5005 ms, TLS 4044 ms)
+     * where server 2 answered in 92-137 ms, and AX3FKJJ1 12-06 14:21's second try was held with the first on server 1 for 3.9 s.
+     * Offline, the failure says nothing about the host: it's sent again where it was. On the load's thread.
+     *
+     * @return its URL on the host the stream moved to, null for none
+     */
+    @Nullable
+    private String moveToNextHost(String unansweredUrl) {
+        SabrManifest manifest = this.manifest;
+
+        if (sabrStream == null || !ValidatedNetwork.isAvailable() || !manifest.maybeUseNextCdn(unansweredUrl)) {
+            return null;
+        }
+
+        // A new request number, as each request has
+        String url = manifest.getRequestUrl(trackType);
+        String host = GoogleVideoHosts.getHost(url);
+
+        return host != null && !host.equalsIgnoreCase(GoogleVideoHosts.getHost(unansweredUrl)) ? url : null;
+    }
+
     private static boolean isEndpointConnectionFailure(Chunk chunk, Exception error) {
         if (!(error instanceof IOException) || error instanceof InvalidResponseCodeException) {
             return false;
@@ -1012,7 +1101,8 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
                 //requestUri.start,
                 //requestUri.length,
                 representationHolder.representation.getCacheKey(),
-                0,
+                // An init request (e.g. for the app's data source that sends one again when its first try doesn't answer)
+                DataSpec.FLAG_INITIALIZATION,
                 sabrHeaders);
         Log.e(TAG, "Load init chunk: track=" + trackType + ", rn=" + manifest.getSabrRequestNumber());
 
@@ -1087,7 +1177,10 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         // the first media chunk is given a segment's length. Unset times overflow the buffered duration the player computes from
         // them, and it never loads the video again.
         if (durationMs <= 0) {
-            durationMs = DEFAULT_SEGMENT_DURATION_MS;
+            // A live stream's is its segment length: its init chunk stops at its first sample (see SabrExtractorInput), before the
+            // media segment that told it. 5 s for 1-2 s segments read 3 s buffered that weren't, and the player started on them.
+            durationMs = manifest.isLive() && manifest.liveSegmentTargetDurationSec > 0
+                    ? manifest.liveSegmentTargetDurationSec * 1_000L : DEFAULT_SEGMENT_DURATION_MS;
         }
 
         boolean isSabrTimeSet = startTimeMs >= 0 && durationMs > 0;
@@ -1101,7 +1194,12 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
         // not the media's 0, which is far before the timeline's start (a negative buffered duration)
         if (presentationTimeOffsetUs != 0 && !sabrStream.hasSegmentStartTime(iTag)) {
             long requestedTimeUs = seekTimeUs != C.TIME_UNSET ? seekTimeUs : pendingSeekTimeUs;
-            startTimeUs = requestedTimeUs != C.TIME_UNSET ? requestedTimeUs : 0;
+            // FIX: just before it, not at it. A seek's first chunk that starts at the reset position is taken by ChunkSampleStream for a
+            // reset to a chunk boundary, and the samples before the position aren't marked decode-only (see
+            // ChunkSampleStream#continueLoading). The segment that comes holds the position, it starts before it: its video from the
+            // keyframe was rendered late and dropped, the picture behind the audio till it caught up (SGR8A33E #4: a 4K60 live start's
+            // first 10.5 s showed 481 frames and dropped 275, 2 s more video than it played).
+            startTimeUs = requestedTimeUs != C.TIME_UNSET && requestedTimeUs > 0 ? requestedTimeUs - 1 : 0;
         }
 
         long endTimeUs = isSabrTimeSet ? startTimeUs + (durationMs * 1_000L) : C.TIME_UNSET;
@@ -1142,7 +1240,11 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
                 //segmentUri.start,
                 //segmentUri.length,
                 representation.getCacheKey(),
-                0,
+                // The first after a seek, which the playback waits for: sent again when it isn't answered soon, as an init request is
+                // (see the app's SabrInitRetryDataSource). Q3MW53RV #1: both loads after a seek stayed unopened for 6.8 s and 9.6 s,
+                // and the stall was called 21 s in. Not a live stream's: its server may hold a request at its head till the segment
+                // exists (see maybeWaitForLiveSegment), which isn't a host that doesn't answer.
+                isSeek && !manifest.isLive() ? DataSpec.FLAG_AFTER_SEEK : 0,
                 sabrHeaders);
         if (manifest.isLive()) {
             liveRequestItag = iTag;

@@ -8,6 +8,12 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 public class GoogleVideoHostsTest {
     /**
      * As in the player response fixtures: the host's prefix (rr1, the mvi) differs from the fvip
@@ -18,6 +24,44 @@ public class GoogleVideoHostsTest {
     @Before
     public void setUp() {
         GoogleVideoHosts.clearFailedNetworks();
+    }
+
+    /**
+     * A new process: the networks marked failed by the run before are skipped for what's left of their 30 min, and a new mark is told
+     * to the store
+     */
+    @Test
+    public void failedNetworksOfARunBeforeAreSkippedForWhatsLeft() {
+        Map<String, Long> failedAgo = new HashMap<>();
+        failedAgo.put("sn-4gxb5u-qo3l", 6 * 60 * 1_000L);
+        failedAgo.put("sn-3c27sn7y", 31 * 60 * 1_000L);
+        List<String> told = new ArrayList<>();
+        GoogleVideoHosts.setStore(new GoogleVideoHosts.Store() {
+            @Override
+            public void onNetworkFailed(String network) {
+                told.add(network);
+            }
+
+            @Override
+            public Map<String, Long> getFailedAgoMs() {
+                return failedAgo;
+            }
+        });
+
+        assertTrue(GoogleVideoHosts.isNetworkFailed(URL));
+        assertFalse(GoogleVideoHosts.isNetworkFailed("https://r8---sn-3c27sn7y.googlevideo.com/videoplayback?itag=18"));
+
+        GoogleVideoHosts.markNetworkFailed("https://r8---sn-3c27sn7y.googlevideo.com/videoplayback?itag=18");
+
+        assertEquals(Collections.singletonList("sn-3c27sn7y"), told);
+        assertTrue(GoogleVideoHosts.isNetworkFailed("https://r8---sn-3c27sn7y.googlevideo.com/videoplayback?itag=18"));
+    }
+
+    @Test
+    public void networkOfAHost() {
+        assertEquals("sn-4gxb5u-qo3l", GoogleVideoHosts.getNetwork("rr1---sn-4gxb5u-qo3l.googlevideo.com"));
+        assertNull(GoogleVideoHosts.getNetwork("www.youtube.com"));
+        assertNull(GoogleVideoHosts.getNetwork(null));
     }
 
     @Test

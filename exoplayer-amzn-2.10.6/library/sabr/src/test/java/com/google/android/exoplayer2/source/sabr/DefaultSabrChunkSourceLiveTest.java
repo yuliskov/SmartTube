@@ -66,8 +66,26 @@ public class DefaultSabrChunkSourceLiveTest {
         assertTrue(out.chunk instanceof ContainerMediaChunk);
         VideoPlaybackAbrRequest request = VideoPlaybackAbrRequest.parseFrom(out.chunk.dataSpec.httpBody);
         assertEquals((LIVE_POSITION_US + START_SEGMENT_TIME_US) / 1_000, request.getClientAbrState().getPlayerTimeMs());
-        // On the timeline, not the media's: the player's buffered duration is computed from it
-        assertEquals(LIVE_POSITION_US, ((MediaChunk) out.chunk).startTimeUs);
+        // On the timeline, not the media's: the player's buffered duration is computed from it. Just before the position: one at it is
+        // taken by ChunkSampleStream for a reset to a chunk boundary, and the samples before the position aren't decode-only
+        // (SGR8A33E #4: a live start's video from its keyframe rendered late, 275 frames dropped)
+        assertEquals(LIVE_POSITION_US - 1, ((MediaChunk) out.chunk).startTimeUs);
+    }
+
+    /**
+     * No segment of the format received yet (a live init chunk stops at its first sample, see SabrExtractorInput, before the media segment
+     * that tells it): the first media chunk is a segment long. 5 s for 1-2 s segments read 3 s buffered that weren't, and the player
+     * started on them.
+     */
+    @Test
+    public void aLiveStreamsFirstChunkIsASegmentLong() throws Exception {
+        ChunkHolder out = new ChunkHolder();
+
+        source(liveManifest(2, audio()), 0, new FailingDataSource())
+                .getNextChunk(LIVE_POSITION_US, LIVE_POSITION_US, Collections.emptyList(), out);
+
+        assertTrue(out.chunk instanceof ContainerMediaChunk);
+        assertEquals(2_000_000, ((MediaChunk) out.chunk).getDurationUs());
     }
 
     @Test

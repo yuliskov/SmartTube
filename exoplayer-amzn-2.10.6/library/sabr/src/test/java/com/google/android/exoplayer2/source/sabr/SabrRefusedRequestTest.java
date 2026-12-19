@@ -40,7 +40,24 @@ public class SabrRefusedRequestTest {
     }
 
     /**
-     * Another error, or another refusal than the last one kept: none
+     * SGGRGQBK #3: the video and the audio init were refused within 3 ms, the player failed with the video's, and the audio's was the
+     * one kept: the failure told nothing of its request. Each of the last ones is found.
+     */
+    @Test
+    public void aRefusalBeforeTheLastIsFoundToo() {
+        InvalidResponseCodeException video = refusal(403);
+        InvalidResponseCodeException audio = refusal(403);
+
+        SabrRefusedRequest.onLoadError(video, "init, video 313, audio 251, selected 313, session 0 (first)", -1);
+        SabrRefusedRequest.onLoadError(audio, "init, video 313, audio 251, selected 251, session 0 (first)", -1);
+
+        assertEquals("init, video 313, audio 251, selected 313, session 0 (first)",
+                SabrRefusedRequest.of(new UnexpectedLoaderException(video)).request);
+        assertEquals("init, video 313, audio 251, selected 251, session 0 (first)", SabrRefusedRequest.of(audio).request);
+    }
+
+    /**
+     * Another error, or another refusal than the ones kept: none
      */
     @Test
     public void anotherErrorHasNone() {

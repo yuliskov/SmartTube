@@ -51,6 +51,10 @@ public final class SabrExtractorInput implements ExtractorInput {
      * The response was read to its end: told the stream once (see SabrStream#onResponseEnd), not at each read past it
      */
     private boolean isResponseEnded;
+    /**
+     * An init request's response was told, once it was read as far as it is (see #tellInitResponse)
+     */
+    private boolean isInitResponseTold;
 
     public SabrExtractorInput(SabrStream sabrStream) {
         this(sabrStream, false);
@@ -80,6 +84,7 @@ public final class SabrExtractorInput implements ExtractorInput {
             sabrStream.onNewResponse();
         }
 
+        sabrStream.onResponseStart();
         this.input = input;
         position = input.getPosition();
         startPosition = position;
@@ -89,6 +94,7 @@ public final class SabrExtractorInput implements ExtractorInput {
         isInitEnded = false;
         hasMedia = false;
         isResponseEnded = false;
+        isInitResponseTold = false;
     }
 
     public void dispose() {
@@ -108,6 +114,31 @@ public final class SabrExtractorInput implements ExtractorInput {
         remaining = C.LENGTH_UNSET;
         hasMedia = false;
         isResponseEnded = false;
+        isInitResponseTold = false;
+    }
+
+    /**
+     * Of a live stream's init request whose response wasn't cut at an init segment (see fetchData): the extractor read a sample, so the
+     * formats came, which is all the init chunk is for, and the rest of the response isn't read. A live init response carried 256 KB to
+     * 15 MB of media, read to its end and thrown away (an init chunk keeps no samples): 4A6ZHHRE iWrLeJy02tk's 256 KB were the same
+     * bytes as its first media chunk, itg2FAfLG1s's were 660 KB (VOD inits 1-15 KB), and 6BX0H5B1 vmODopn6HyE's 4K ones 6.5-15.3 MB in
+     * 0.4-1.6 s of the start. Only once the response's NextRequestPolicy came: the next request sends its cookie, and its wait is
+     * honoured as at the init segment's cut. Why the cut missed them is in the debug line of its parts (see tellInitResponse).
+     * Called by the extractor's adapter after a read that gave a sample.
+     *
+     * @return whether the response ends here: the extractor's read is its end
+     */
+    public boolean endInitResponseAtSample() {
+        if (isInitEnded || !sabrStream.isInitRequest() || !sabrStream.isLive() || !sabrStream.hasResponsePolicy()) {
+            return false;
+        }
+
+        tellInitResponse("read to its first sample, the rest skipped");
+        isInitEnded = true;
+        data = null; // the rest of its segment isn't read
+        maybeThrowBackoffRequested(); // its policy came already
+
+        return true;
     }
 
     @Override
@@ -231,13 +262,17 @@ public final class SabrExtractorInput implements ExtractorInput {
             // seconds later. Everything the next request needs (the cookie, the formats) comes before the init segment.
             if (sabrPart instanceof MediaSegmentEndSabrPart && ((MediaSegmentEndSabrPart) sabrPart).isInitSegment
                     && sabrStream.isInitRequest()) {
-                Log.d(TAG, "Init segment read: the rest of the init chunk's response is skipped");
+                tellInitResponse("read to its init segment, the rest skipped");
                 isInitEnded = true;
                 maybeThrowBackoffRequested(); // its policy came before the init segment
                 break;
             }
 
             if (sabrPart == null) {
+                if (sabrStream.isInitRequest()) {
+                    tellInitResponse("read to its end"); // not cut (see endInitResponseAtSample)
+                }
+
                 maybeThrowBackoffRequested();
                 maybeThrowAttestationPending();
                 break;
@@ -287,6 +322,21 @@ public final class SabrExtractorInput implements ExtractorInput {
     private boolean startsNextFile(MediaSegmentDataSabrPart part) {
         return isLiveSegmentAFile && sabrStream.isLive() && !part.isInitSegment
                 && lastSequenceNumber != -1 && part.sequenceNumber != lastSequenceNumber;
+    }
+
+    /**
+     * A debug line of an init request's response, once read as far as it is: how it ended, its bytes read and its parts (see
+     * SabrStream#getInitResponseParts). Live init responses carried media past where the cut should be (see endInitResponseAtSample),
+     * and nothing told whether they had an init segment, or what came before it.
+     */
+    private void tellInitResponse(String howEnded) {
+        if (isInitResponseTold) {
+            return;
+        }
+
+        isInitResponseTold = true;
+        Log.d(TAG, "Init response %s: %s bytes, parts: %s", howEnded, input != null ? input.getPosition() - basePosition : -1,
+                sabrStream.getInitResponseParts());
     }
 
     private interface ForwardCallback {

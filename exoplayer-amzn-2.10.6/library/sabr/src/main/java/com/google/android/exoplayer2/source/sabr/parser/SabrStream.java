@@ -22,6 +22,7 @@ import com.google.android.exoplayer2.source.sabr.parser.parts.RefreshPlayerRespo
 import com.google.android.exoplayer2.source.sabr.parser.parts.SabrPart;
 import com.google.android.exoplayer2.source.sabr.parser.results.ProcessFormatInitializationMetadataResult;
 import com.google.android.exoplayer2.source.sabr.parser.results.ProcessMediaEndResult;
+import com.google.android.exoplayer2.source.sabr.parser.misc.Utils;
 import com.google.android.exoplayer2.source.sabr.parser.results.ProcessMediaHeaderResult;
 import com.google.android.exoplayer2.source.sabr.parser.results.ProcessMediaResult;
 import com.google.android.exoplayer2.source.sabr.parser.results.ProcessStreamProtectionStatusResult;
@@ -31,6 +32,7 @@ import com.google.android.exoplayer2.source.sabr.parser.ump.UMPPartId;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.FormatInitializationMetadata;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.LiveMetadata;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.MediaHeader;
+import com.google.android.exoplayer2.source.sabr.protos.videostreaming.TimeRange;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.NextRequestPolicy;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.ReloadPlayerResponse;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.SabrContextSendingPolicy;
@@ -70,6 +72,10 @@ public class SabrStream {
      * How many of the parts read last a broken response tells (see #getPartTrail)
      */
     private static final int PART_TRAIL_LENGTH = 8;
+    /**
+     * How long the parts of an init request's response are told (see #getInitResponseParts): past it, " ..."
+     */
+    private static final int MAX_INIT_RESPONSE_PARTS_LENGTH = 600;
     private final int[] KNOWN_PARTS = {
             UMPPartId.MEDIA_HEADER,
             UMPPartId.MEDIA,
@@ -142,6 +148,19 @@ public class SabrStream {
      * Where the last part's header ended in its response, -1 before the first
      */
     private long partTrailPosition = -1;
+    /**
+     * The NextRequestPolicy count when the response being read began (see #hasResponsePolicy)
+     */
+    private int responseStartPolicyCount;
+    /**
+     * Of an init request's response, the parts read so far (see #getInitResponseParts), null for another's. On the loader's thread.
+     */
+    @Nullable private StringBuilder initResponseParts;
+    /**
+     * Of an init request's response, the media parts read since the last other part: told as one (see #getInitResponseParts)
+     */
+    private int initResponseMediaParts;
+    private long initResponseMediaBytes;
 
     /**
      * Told each wait the server asks for (see NextRequestPolicy#getBackoffTimeMs), e.g. for the app's timing of video starts: one
@@ -333,6 +352,98 @@ public class SabrStream {
     }
 
     /**
+     * A response is read from its start (see SabrExtractorInput#init): the first segments of each format are its own from now on
+     * (see getFirstSegmentStartMs)
+     */
+    public void onResponseStart() {
+        processor.onResponseStart();
+        responseStartPolicyCount = nextRequestPolicyCount;
+        initResponseParts = isInitRequest ? new StringBuilder() : null;
+        initResponseMediaParts = 0;
+        initResponseMediaBytes = 0;
+    }
+
+    /**
+     * A NextRequestPolicy came in the response being read: the cookie the next request sends, and the wait it asks for
+     */
+    public boolean hasResponsePolicy() {
+        return nextRequestPolicyCount != responseStartPolicyCount;
+    }
+
+    /**
+     * Of an init request's response, the parts read so far, e.g. "35:120 42:60 20:28(248/init) 21x1:1520 22:1 20:31(248/1201) 21x40:655360
+     * 22:1": each part's id and size, a media header with its segment's itag and number ("init" for an init segment), and the media parts
+     * in a row as their count and bytes. Null for another request's response.
+     */
+    @Nullable
+    public String getInitResponseParts() {
+        StringBuilder parts = initResponseParts;
+
+        if (parts == null) {
+            return null;
+        }
+
+        flushInitResponseMedia(parts);
+        String text = parts.toString().trim();
+
+        return parts.length() >= MAX_INIT_RESPONSE_PARTS_LENGTH ? text + " ..." : text;
+    }
+
+    private void appendInitResponsePart(int partId, int size) {
+        StringBuilder parts = initResponseParts;
+
+        if (parts == null) {
+            return;
+        }
+
+        // A segment's media comes in many parts: told as one
+        if (partId == UMPPartId.MEDIA) {
+            initResponseMediaParts++;
+            initResponseMediaBytes += size;
+            return;
+        }
+
+        flushInitResponseMedia(parts);
+
+        if (parts.length() < MAX_INIT_RESPONSE_PARTS_LENGTH) {
+            parts.append(' ').append(partId).append(':').append(size);
+        }
+    }
+
+    private void appendInitResponseSegment(MediaHeader mediaHeader) {
+        StringBuilder parts = initResponseParts;
+
+        if (parts == null || parts.length() >= MAX_INIT_RESPONSE_PARTS_LENGTH) {
+            return;
+        }
+
+        parts.append('(').append(mediaHeader.getItag()).append('/');
+
+        if (mediaHeader.getIsInitSeg()) {
+            parts.append("init");
+        } else if (mediaHeader.hasSequenceNumber()) {
+            parts.append(mediaHeader.getSequenceNumber());
+        } else {
+            parts.append('?');
+        }
+
+        parts.append(')');
+    }
+
+    private void flushInitResponseMedia(StringBuilder parts) {
+        if (initResponseMediaParts == 0) {
+            return;
+        }
+
+        if (parts.length() < MAX_INIT_RESPONSE_PARTS_LENGTH) {
+            parts.append(' ').append(UMPPartId.MEDIA).append('x').append(initResponseMediaParts).append(':').append(initResponseMediaBytes);
+        }
+
+        initResponseMediaParts = 0;
+        initResponseMediaBytes = 0;
+    }
+
+    /**
      * A live stream's media headers have no duration: it's estimated from the target duration (see SabrProcessor#processMediaHeader).
      * Known from the format info before the first response, whose live metadata says it too.
      */
@@ -351,6 +462,9 @@ public class SabrStream {
         return processor.isLive();
     }
 
+    /**
+     * Of a live stream, the newest segment the server has (see LiveMetadata), -1 before it says
+     */
     public long getLiveHeadSequenceNumber() {
         return processor.getLiveHeadSequenceNumber();
     }
@@ -417,6 +531,39 @@ public class SabrStream {
 
     public MediaHeader getInitializedFormat(int iTag) {
         return processor.getInitializedFormats().get(iTag);
+    }
+
+    /**
+     * See SabrProcessor#getResponseFirstHeader
+     */
+    @Nullable
+    public MediaHeader getResponseFirstHeader(int iTag) {
+        return processor.getResponseFirstHeader(iTag);
+    }
+
+    /**
+     * Where the first media segment of the format in the response read last began, in the media's time (as
+     * SabrProcessor#processMediaHeader reads it), -1 for a response that brought
+     * none (a live stream's head wait, an answer with no media) or one whose header said no start. A response can bring several segments:
+     * the last one's start isn't where the chunk began (see SabrProcessor#getResponseFirstHeader).
+     */
+    public long getFirstSegmentStartMs(int iTag) {
+        return getStartMs(processor.getResponseFirstHeader(iTag));
+    }
+
+    private static long getStartMs(@Nullable MediaHeader header) {
+        if (header == null) {
+            return -1;
+        }
+
+        if (header.hasStartMs()) {
+            return header.getStartMs();
+        }
+
+        TimeRange timeRange = header.hasTimeRange() ? header.getTimeRange() : null;
+
+        return timeRange != null && timeRange.hasStartTicks() && timeRange.hasTimescale()
+                ? Utils.ticksToMs(timeRange.getStartTicks(), timeRange.getTimescale()) : -1;
     }
 
     /**
@@ -493,6 +640,8 @@ public class SabrStream {
         } catch (IOException e) {
             throw partError(e);
         }
+
+        appendInitResponseSegment(mediaHeader);
 
         try {
             ProcessMediaHeaderResult result = processor.processMediaHeader(mediaHeader);
@@ -821,6 +970,7 @@ public class SabrStream {
         partTrailIds[partTrailCount % PART_TRAIL_LENGTH] = part.partId;
         partTrailSizes[partTrailCount % PART_TRAIL_LENGTH] = part.size;
         partTrailCount++;
+        appendInitResponsePart(part.partId, part.size);
     }
 
     /**

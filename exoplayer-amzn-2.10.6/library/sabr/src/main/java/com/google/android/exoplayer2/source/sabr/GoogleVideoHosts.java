@@ -26,6 +26,33 @@ public final class GoogleVideoHosts {
      */
     private static final long FAILED_NETWORK_TTL_MS = 30 * 60 * 1_000;
     private static final Map<String, Long> sFailedNetworks = new HashMap<>();
+    /**
+     * Keeps the networks marked failed across runs (see #setStore), null for none. Under sFailedNetworks' lock.
+     */
+    @Nullable
+    private static Store sStore;
+    /**
+     * The store's networks were given back to sFailedNetworks. Under its lock.
+     */
+    private static boolean sIsRestored;
+
+    /**
+     * Keeps the networks marked failed across runs. A new process skipped none of them: its first requests went to the network that had
+     * just hung (7FK3424J, 3MQRCX39: three of five 4 s hangs of an init chunk on a video's first server were a new process's first
+     * video).
+     */
+    public interface Store {
+        /**
+         * The network was marked failed now
+         */
+        void onNetworkFailed(String network);
+
+        /**
+         * The networks marked failed by the runs before (and this one), with how long ago each was. Asked once, at the first mark or
+         * check, on its thread.
+         */
+        Map<String, Long> getFailedAgoMs();
+    }
 
     private GoogleVideoHosts() {
     }
@@ -125,9 +152,58 @@ public final class GoogleVideoHosts {
             return;
         }
 
+        Store store;
+
         synchronized (sFailedNetworks) {
+            restoreIfNeeded();
             sFailedNetworks.put(network, nowMs() + FAILED_NETWORK_TTL_MS);
+            store = sStore;
         }
+
+        if (store != null) {
+            store.onNetworkFailed(network);
+        }
+    }
+
+    /**
+     * Keeps the networks marked failed across runs, and gives back the ones still within FAILED_NETWORK_TTL_MS at the first mark or
+     * check. Null for none.
+     */
+    public static void setStore(@Nullable Store store) {
+        synchronized (sFailedNetworks) {
+            sStore = store;
+            sIsRestored = false;
+        }
+    }
+
+    /**
+     * Under sFailedNetworks' lock
+     */
+    private static void restoreIfNeeded() {
+        Store store = sStore;
+
+        if (sIsRestored || store == null) {
+            return;
+        }
+
+        sIsRestored = true;
+        long now = nowMs();
+
+        for (Map.Entry<String, Long> failed : store.getFailedAgoMs().entrySet()) {
+            Long agoMs = failed.getValue();
+            long leftMs = agoMs != null ? FAILED_NETWORK_TTL_MS - agoMs : -1;
+
+            if (leftMs > 0 && !sFailedNetworks.containsKey(failed.getKey())) {
+                sFailedNetworks.put(failed.getKey(), now + leftMs);
+            }
+        }
+    }
+
+    /**
+     * The media network of the host, e.g. sn-4gxb5u-qo3l of rr1---sn-4gxb5u-qo3l.googlevideo.com; null for another host
+     */
+    public static @Nullable String getNetwork(@Nullable String host) {
+        return extractNetwork(host);
     }
 
     public static boolean isNetworkFailed(@Nullable String url) {
@@ -138,6 +214,7 @@ public final class GoogleVideoHosts {
         }
 
         synchronized (sFailedNetworks) {
+            restoreIfNeeded();
             Long expiresAt = sFailedNetworks.get(network);
 
             if (expiresAt == null) {
@@ -164,6 +241,7 @@ public final class GoogleVideoHosts {
         }
 
         synchronized (sFailedNetworks) {
+            restoreIfNeeded();
             sFailedNetworks.remove(network);
         }
     }
@@ -172,6 +250,8 @@ public final class GoogleVideoHosts {
     public static void clearFailedNetworks() {
         synchronized (sFailedNetworks) {
             sFailedNetworks.clear();
+            sStore = null;
+            sIsRestored = false;
         }
     }
 
