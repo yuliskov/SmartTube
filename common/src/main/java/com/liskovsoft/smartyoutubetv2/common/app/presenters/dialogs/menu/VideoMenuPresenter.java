@@ -17,6 +17,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.Com
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerUI;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.State;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
@@ -38,9 +39,13 @@ import io.reactivex.Observable;
 import io.reactivex.disposables.Disposable;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class VideoMenuPresenter extends BaseMenuPresenter {
     private static final String TAG = VideoMenuPresenter.class.getSimpleName();
@@ -511,6 +516,84 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                     }
                     mDialogPresenter.closeDialog();
                 }));
+
+        appendRemoveSeveralFromHistoryButton();
+    }
+
+    private void appendRemoveSeveralFromHistoryButton() {
+        List<Video> candidates = HistoryRemover.getCandidates(mVideo);
+
+        if (candidates.size() < 2) {
+            return;
+        }
+
+        Video pressed = mVideo;
+        VideoMenuCallback callback = mCallback;
+
+        mDialogPresenter.appendSingleButton(
+                UiOptionItem.from(getContext().getString(R.string.remove_several_from_history),
+                        optionItem -> showRemoveSeveralDialog(candidates, pressed, callback)));
+    }
+
+    private void showRemoveSeveralDialog(List<Video> candidates, Video pressed, VideoMenuCallback callback) {
+        Set<Video> chosen = Collections.newSetFromMap(new IdentityHashMap<>());
+        chosen.add(pressed);
+
+        List<OptionItem> options = new ArrayList<>();
+
+        for (Video item : candidates) {
+            String author = item.getAuthor();
+            String title = author != null ? String.format("%s - %s", item.getTitle(), author) : item.getTitle();
+
+            options.add(UiOptionItem.from(title, optionItem -> {
+                if (optionItem.isSelected()) {
+                    chosen.add(item);
+                } else {
+                    chosen.remove(item);
+                }
+            }, item == pressed));
+        }
+
+        mDialogPresenter.appendCheckedCategory(getContext().getString(R.string.choose_videos), options);
+        mDialogPresenter.appendSingleButton(
+                UiOptionItem.from(getContext().getString(R.string.remove_chosen_videos), optionItem -> {
+                    List<Video> items = new ArrayList<>();
+
+                    for (Video item : candidates) {
+                        if (chosen.contains(item)) {
+                            items.add(item);
+                        }
+                    }
+
+                    mDialogPresenter.closeDialog();
+                    removeSeveralFromHistory(items, callback);
+                }));
+        mDialogPresenter.showDialog(getContext().getString(R.string.remove_several_from_history));
+    }
+
+    private void removeSeveralFromHistory(List<Video> items, VideoMenuCallback callback) {
+        if (items.isEmpty()) {
+            return;
+        }
+
+        VideoStateService stateService = VideoStateService.instance(getContext());
+
+        // Cards and local states go at once, the YouTube calls follow in the background
+        for (Video item : items) {
+            if (callback != null) {
+                callback.onItemAction(item, VideoMenuCallback.ACTION_REMOVE);
+            }
+            stateService.removeByVideoId(item.videoId);
+        }
+
+        MessageHelpers.showMessage(getContext(), getContext().getString(R.string.removed_several_from_history, items.size()));
+
+        List<String> tokens = HistoryRemover.getTokens(items);
+
+        if (!tokens.isEmpty()) {
+            MediaItemService service = mMediaItemService;
+            RxHelper.runAsync(() -> HistoryRemover.removeAll(service, tokens, HistoryRemover.REMOVE_DELAY_MS));
+        }
     }
 
     private void onRemoveFromHistoryDone() {
