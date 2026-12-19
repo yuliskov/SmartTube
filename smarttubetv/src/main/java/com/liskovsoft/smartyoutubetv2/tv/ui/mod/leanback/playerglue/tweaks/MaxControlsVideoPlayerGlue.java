@@ -6,6 +6,8 @@ import android.widget.LinearLayout;
 import android.widget.LinearLayout.LayoutParams;
 import androidx.leanback.media.PlayerAdapter;
 import androidx.leanback.widget.AbstractDetailsDescriptionPresenter;
+import androidx.leanback.widget.Action;
+import androidx.leanback.widget.ArrayObjectAdapter;
 import androidx.leanback.widget.PlaybackControlsRow;
 import androidx.leanback.widget.PlaybackRowPresenter;
 import androidx.leanback.widget.RowPresenter;
@@ -14,6 +16,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.LiveStateProvider;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.SeekBarSegment;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.controller.PlayerView;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.framedrops.PlaybackBaseControlGlue;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.framedrops.PlaybackTransportControlGlue;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.PlaybackTransportRowPresenter.TopEdgeFocusListener;
@@ -21,12 +24,14 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.Playb
 
 import java.lang.ref.WeakReference;
 import java.util.List;
+import java.util.Map;
 
 public abstract class MaxControlsVideoPlayerGlue<T extends PlayerAdapter>
         extends PlaybackTransportControlGlue<T> implements TopEdgeFocusListener, PlayerView {
     private String mQualityInfo;
     private Video mVideo;
     private LiveStateProvider mLiveStateProvider;
+    private Action[] mModernInfoActions;
     private WeakReference<PlaybackTransportRowPresenter.ViewHolder> mTransportViewHolder;
     private WeakReference<AbstractDetailsDescriptionPresenter.ViewHolder> mDescriptionViewHolder;
 
@@ -97,6 +102,9 @@ public abstract class MaxControlsVideoPlayerGlue<T extends PlayerAdapter>
                 viewHolder.setTopEdgeFocusListener(MaxControlsVideoPlayerGlue.this);
                 viewHolder.setQualityInfo(mQualityInfo);
                 viewHolder.setDateVisibility(isControlsVisible());
+                if (viewHolder.mModern != null) {
+                    viewHolder.mModern.setInfo(mModernInfoActions, mVideo, MaxControlsVideoPlayerGlue.this);
+                }
                 // Don't uncomment
                 // Reset to defaults
                 //viewHolder.setSeekPreviewTitle(null);
@@ -119,6 +127,11 @@ public abstract class MaxControlsVideoPlayerGlue<T extends PlayerAdapter>
 
         if (getTransportViewHolder() != null) {
             getTransportViewHolder().setDateVisibility(show);
+
+            if (!show) {
+                // Modern layout: start from the main buttons next time
+                getTransportViewHolder().showModernPage(false, false);
+            }
         }
     }
 
@@ -134,6 +147,30 @@ public abstract class MaxControlsVideoPlayerGlue<T extends PlayerAdapter>
     @Override
     public void setVideo(Video video) {
         mVideo = video;
+
+        if (getTransportViewHolder() != null && getTransportViewHolder().mModern != null) {
+            getTransportViewHolder().mModern.setVideo(video);
+        }
+    }
+
+    /**
+     * Modern layout: main buttons + extended page, channel/like/dislike above the seek bar (see {@link ModernPlayerActions}).
+     * Call once both action adapters are created.
+     */
+    protected void arrangeModernActions(ArrayObjectAdapter secondaryActions, Map<Integer, Action> actions) {
+        if (ModernUi.isEnabled()) {
+            mModernInfoActions = ModernPlayerActions.arrange(
+                    (ArrayObjectAdapter) getControlsRow().getPrimaryActionsAdapter(), secondaryActions, actions);
+        }
+    }
+
+    /**
+     * Modern layout: the buttons above the seek bar aren't in the action adapters, so they're refreshed here.
+     */
+    protected void onActionChanged(Action action) {
+        if (getTransportViewHolder() != null && getTransportViewHolder().mModern != null) {
+            getTransportViewHolder().mModern.onActionChanged(action);
+        }
     }
 
     @Override

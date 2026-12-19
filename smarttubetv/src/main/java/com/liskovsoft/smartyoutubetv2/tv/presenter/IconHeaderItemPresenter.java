@@ -22,6 +22,7 @@ import com.bumptech.glide.request.RequestListener;
 import com.bumptech.glide.request.target.Target;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
 
 public class IconHeaderItemPresenter extends RowHeaderPresenter {
@@ -44,7 +45,11 @@ public class IconHeaderItemPresenter extends RowHeaderPresenter {
                 .getSystemService(Context.LAYOUT_INFLATER_SERVICE);
         mDefaultIcon = new ColorDrawable(ContextCompat.getColor(viewGroup.getContext(), R.color.lb_grey));
 
-        View view = inflater.inflate(R.layout.icon_header_item, null);
+        View view = inflater.inflate(ModernUi.isEnabled() ? R.layout.modern_header_item : R.layout.icon_header_item, null);
+        if (ModernUi.isEnabled()) { // floating navigation: accent pill on focus
+            mUnselectedAlpha = ModernUi.getNavItemUnselectedAlpha(viewGroup.getResources());
+            view.setBackground(ModernUi.createNavItemBackground(viewGroup.getContext()));
+        }
         view.setAlpha(mUnselectedAlpha); // Initialize icons to be at half-opacity.
 
         return new ViewHolder(view);
@@ -68,7 +73,7 @@ public class IconHeaderItemPresenter extends RowHeaderPresenter {
             if (mIconUrl != null) {
                 Glide.with(rootView.getContext())
                         .load(mIconUrl)
-                        .apply(ViewUtil.glideOptions().error(mDefaultIcon))
+                        .apply(ModernUi.isEnabled() ? ViewUtil.glideOptions().error(mDefaultIcon).circleCrop() : ViewUtil.glideOptions().error(mDefaultIcon)) // modern: round avatars
                         .listener(mErrorListener)
                         .into(iconView);
 

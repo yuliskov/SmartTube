@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.mod.fragments;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -402,6 +403,13 @@ public class MultiGridFragment extends Fragment implements BrowseSupportFragment
         }
     }
 
+    /**
+     * Slot of a grid inside the horizontal dock (0 - first grid, 1 - second grid). Subclass may change its size.
+     */
+    protected FrameLayout createDockItem(Context context, int position) {
+        return new FrameLayout(context);
+    }
+
     void setEntranceTransitionState(boolean afterTransition) {
         mGridPresenter1.setEntranceTransitionState(mGridViewHolder1, afterTransition);
         mGridPresenter1.setEntranceTransitionState(mGridViewHolder2, afterTransition);
@@ -411,7 +419,7 @@ public class MultiGridFragment extends Fragment implements BrowseSupportFragment
         @NonNull
         @Override
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new ViewHolder(new FrameLayout(parent.getContext()));
+            return new ViewHolder(createDockItem(parent.getContext(), viewType));
         }
 
         @Override
@@ -421,6 +429,11 @@ public class MultiGridFragment extends Fragment implements BrowseSupportFragment
             } else if (position == 1) {
                 ((FrameLayout) holder.itemView).addView(mGridViewHolder2.view);
             }
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return position; // each grid has its own slot
         }
 
         @Override

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modern card: title drawn over the bottom of the thumbnail. Added to ComplexImageView. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/modern_card_title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_alignParentBottom="true"
+    android:background="@drawable/modern_card_scrim"
+    android:ellipsize="end"
+    android:fontFamily="sans-serif-medium"
+    android:includeFontPadding="false"
+    android:lineSpacingExtra="1sp"
+    android:maxLines="2"
+    android:paddingStart="@dimen/modern_card_title_padding_horizontal"
+    android:paddingTop="@dimen/modern_card_scrim_padding_top"
+    android:paddingEnd="@dimen/modern_card_title_padding_horizontal"
+    android:paddingBottom="@dimen/modern_card_title_padding_bottom"
+    android:shadowColor="#99000000"
+    android:shadowDy="1"
+    android:shadowRadius="2"
+    android:textColor="@color/modern_card_title"
+    android:textSize="@dimen/modern_card_title_text_size" />

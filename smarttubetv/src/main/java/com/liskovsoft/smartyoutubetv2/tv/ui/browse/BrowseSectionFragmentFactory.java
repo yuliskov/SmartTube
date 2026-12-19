@@ -17,7 +17,12 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.SettingsSection;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.interfaces.VideoSection;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.settings.SettingsGridFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.MultiVideoGridFragment;
+import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.ModernShortsGridFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.ShortsGridFragment;
+import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.SubscriptionsGridFragment;
+import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.ChannelsGridFragment;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.VideoGridFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.VideoRowsFragment;
 
@@ -65,16 +70,22 @@ public class BrowseSectionFragmentFactory extends BrowseSupportFragment.Fragment
                 fragment = new VideoRowsFragment();
                 break;
             case BrowseSection.TYPE_GRID:
-                fragment = new VideoGridFragment();
+                // Modern layout: subscriptions, history and playback queue look like the home screen (hero + home cards)
+                fragment = ModernUi.isEnabled()
+                        && (isSection(header, MediaGroup.TYPE_SUBSCRIPTIONS) || isSection(header, MediaGroup.TYPE_HISTORY)
+                            || isSection(header, MediaGroup.TYPE_PLAYBACK_QUEUE)) ?
+                        new SubscriptionsGridFragment() : new VideoGridFragment();
                 break;
             case BrowseSection.TYPE_SHORTS_GRID:
-                fragment = new ShortsGridFragment();
+                fragment = ModernUi.isEnabled() ? new ModernShortsGridFragment() : new ShortsGridFragment();
                 break;
             case BrowseSection.TYPE_SETTINGS_GRID:
                 fragment = new SettingsGridFragment();
                 break;
             case BrowseSection.TYPE_MULTI_GRID:
-                fragment = new MultiVideoGridFragment();
+                // Modern layout: avatar rail + hero + home cards
+                fragment = ModernUi.isEnabled() && isSection(header, MediaGroup.TYPE_CHANNEL_UPLOADS) ?
+                        new ChannelsGridFragment() : new MultiVideoGridFragment();
                 break;
             case BrowseSection.TYPE_ERROR:
                 fragment = new ErrorDialogFragment((ErrorFragmentData) ((SectionHeaderItem) header).getSection().getData());
@@ -93,6 +104,11 @@ public class BrowseSectionFragmentFactory extends BrowseSupportFragment.Fragment
         }
 
         throw new IllegalArgumentException(String.format("Invalid row %s", rowObj));
+    }
+
+    private static boolean isSection(HeaderItem header, int sectionId) {
+        return header instanceof SectionHeaderItem && ((SectionHeaderItem) header).getSection() != null
+                && ((SectionHeaderItem) header).getSection().getId() == sectionId;
     }
 
     public void updateCurrentFragment(SettingsGroup group) {

@@ -97,6 +97,13 @@ public class HeadersSupportFragment extends BaseRowSupportFragment {
         FocusHighlightHelper.setupHeaderItemFocusHighlight(getBridgeAdapter());
     }
 
+    /**
+     * MOD: enable/disable zoom of the focused header item (floating panel uses a pill highlight instead).
+     */
+    public void setItemScaleEnabled(boolean enabled) {
+        FocusHighlightHelper.setupHeaderItemFocusHighlight(getBridgeAdapter(), enabled);
+    }
+
     public void setOnHeaderClickedListener(OnHeaderClickedListener listener) {
         mOnHeaderClickedListener = listener;
     }

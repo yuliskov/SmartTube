@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modern search page: query, suggestions left of the on-screen keyboard, result rows below.
+     The panel slides up while the results are focused (see ModernSearchFragment.setCollapsed). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/search_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/modern_hero_background"
+    android:clipChildren="false">
+
+    <LinearLayout
+        android:id="@+id/search_column"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/search_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="@dimen/modern_hero_content_margin_start"
+            android:paddingEnd="@dimen/modern_hero_content_margin_start"
+            android:paddingTop="@dimen/modern_search_panel_top"
+            android:paddingBottom="@dimen/modern_search_panel_bottom"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/modern_search_query_height"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/search_query_icon"
+                    android:layout_width="@dimen/modern_search_query_icon_size"
+                    android:layout_height="@dimen/modern_search_query_icon_size"
+                    android:src="@drawable/modern_search_ic_search"
+                    android:tint="@color/modern_search_query_hint"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:id="@+id/search_query"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:singleLine="true"
+                    android:ellipsize="start"
+                    android:hint="@string/action_search"
+                    android:textColorHint="@color/modern_search_query_hint"
+                    android:textColor="@color/modern_hero_text_title"
+                    android:textSize="@dimen/modern_search_query_text_size"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/modern_search_body_margin_top"
+                android:clipChildren="false"
+                android:orientation="horizontal">
+
+                <androidx.leanback.widget.VerticalGridView
+                    android:id="@+id/search_suggestions"
+                    android:layout_width="@dimen/modern_search_suggestions_width"
+                    android:layout_height="@dimen/modern_search_keyboard_height"
+                    android:clipToPadding="false" />
+
+                <com.liskovsoft.smartyoutubetv2.tv.ui.search.tags.ModernSearchKeyboard
+                    android:id="@+id/search_keyboard"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/modern_search_keyboard_margin_start"
+                    android:clipChildren="false" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Result rows (RowsSupportFragment). Height set in code: the whole screen, used when the panel slides up. -->
+        <FrameLayout
+            android:id="@+id/search_results"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+    </LinearLayout>
+</FrameLayout>

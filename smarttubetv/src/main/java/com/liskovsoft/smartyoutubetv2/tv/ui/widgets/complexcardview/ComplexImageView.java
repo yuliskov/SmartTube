@@ -36,6 +36,7 @@ public class ComplexImageView extends RelativeLayout {
     private WeakReference<Video> mVideo;
     private boolean mIsPreviewUrlEnabled;
     private boolean mMute;
+    private ModernCardStyle mModernStyle;
 
     public ComplexImageView(Context context) {
         super(context);
@@ -59,6 +60,21 @@ public class ComplexImageView extends RelativeLayout {
         mProgressBar = findViewById(R.id.clip_progress);
         mProgressContainer = findViewById(R.id.clip_info);
         mPreviewContainer = findViewById(R.id.preview_container);
+    }
+
+    /**
+     * Modern layout: title over the thumbnail, rounded badge in the top corner. Call once, right after the view is created.
+     */
+    public void enableModernStyle() {
+        if (mModernStyle == null) {
+            mModernStyle = new ModernCardStyle(this, mBadgeText, mProgressContainer);
+        }
+    }
+
+    public void setModernTitle(CharSequence title) {
+        if (mModernStyle != null) {
+            mModernStyle.setTitle(title);
+        }
     }
 
     /**
@@ -106,6 +122,10 @@ public class ComplexImageView extends RelativeLayout {
 
     public void setBadgeColor(int color) {
         if (mBadgeText == null) {
+            return;
+        }
+
+        if (mModernStyle != null && mModernStyle.setBadgeColor(color)) {
             return;
         }
 
@@ -251,6 +271,10 @@ public class ComplexImageView extends RelativeLayout {
         ViewGroup.LayoutParams lp = mProgressContainer.getLayoutParams();
         lp.width = width;
         mProgressContainer.setLayoutParams(lp);
+
+        if (mModernStyle != null) {
+            mModernStyle.setWidth(width);
+        }
     }
 
     private void setPreviewDimensions(int width, int height) {

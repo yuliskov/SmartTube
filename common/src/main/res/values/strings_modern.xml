@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modern layout strings (kept apart from strings.xml). Missing translations fall back to these. -->
+<resources>
+    <string name="layout_style">Layout style</string>
+    <string name="layout_style_classic">Classic</string>
+    <string name="layout_style_modern">Modern (side menu, large preview)</string>
+    <string name="modern_navigation">Navigation menu (modern layout)</string>
+    <string name="modern_navigation_floating">Floating (over the content)</string>
+    <string name="modern_navigation_static">Static (moves the content to the right)</string>
+    <string name="modern_channel_search">Search the channel</string>
+    <string name="modern_channel_playlists">Playlists</string>
+    <string name="modern_channel_all_playlists">All playlists</string>
+    <string name="modern_search_space">Space</string>
+    <string name="modern_search_clear">Clear</string>
+    <string name="modern_search_listening">Listening…</string>
+</resources>

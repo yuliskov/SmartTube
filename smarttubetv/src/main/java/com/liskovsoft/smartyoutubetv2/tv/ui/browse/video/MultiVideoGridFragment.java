@@ -60,8 +60,8 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
         super.onCreate(savedInstanceState);
 
         mMainPresenter = getMainPresenter();
-        mCardPresenter1 = new ChannelCardPresenter();
-        mCardPresenter2 = new VideoCardPresenter();
+        mCardPresenter1 = createChannelPresenter();
+        mCardPresenter2 = createVideoPresenter();
         mBackgroundManager = ((LeanbackActivity) getActivity()).getBackgroundManager();
         mVideoGridScale = MainUIData.instance(getActivity()).getVideoGridScale();
 
@@ -175,6 +175,45 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
         return BrowsePresenter.instance(getContext());
     }
 
+    protected LongClickPresenter createChannelPresenter() {
+        return new ChannelCardPresenter();
+    }
+
+    protected LongClickPresenter createVideoPresenter() {
+        return new VideoCardPresenter();
+    }
+
+    protected VerticalGridPresenter createChannelGridPresenter() {
+        return new CustomVerticalGridPresenter(R.layout.lb_vertical_grid1, R.id.browse_grid1);
+    }
+
+    /**
+     * Called before the presenters are set. Subclasses may change their settings.
+     */
+    protected void onGridPresentersCreated(VerticalGridPresenter presenter1, VerticalGridPresenter presenter2) {
+    }
+
+    protected Presenter createSearchFieldPresenter() {
+        return new SearchFieldPresenter();
+    }
+
+    protected boolean isSearchHeaderEnabled() {
+        return getMainUIData().isChannelsFilterEnabled();
+    }
+
+    /**
+     * @return true if handled
+     */
+    protected boolean onChannelClicked(Video item) {
+        return false;
+    }
+
+    protected void onVideosAdded() {
+    }
+
+    protected void onVideoSelected(Video item) {
+    }
+
     private void setupEventListeners() {
         // We'll use attribute on Video item to differentiate between grids
         setOnItemViewClickedListener1(new ItemViewClickedListener1());
@@ -214,7 +253,7 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
 
     private void setupAdapter() {
         // Left vertical list of channels
-        VerticalGridPresenter presenter1 = new CustomVerticalGridPresenter(R.layout.lb_vertical_grid1, R.id.browse_grid1);
+        VerticalGridPresenter presenter1 = createChannelGridPresenter();
         presenter1.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
         presenter1.setNumberOfColumns(1);
 
@@ -224,13 +263,14 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
         int maxColsNum = GridFragmentHelper.getMaxColsNum(getContext(), R.dimen.card_width, mVideoGridScale);
         presenter2.setNumberOfColumns(Math.max(maxColsNum, 1) - 1);
 
+        onGridPresentersCreated(presenter1, presenter2);
         setGridPresenter1(presenter1);
         setGridPresenter2(presenter2);
 
         if (mGridAdapter1 == null) {
             ClassPresenterSelector presenterSelector = new ClassPresenterSelector();
             presenterSelector.addClassPresenter(Video.class, mCardPresenter1);
-            presenterSelector.addClassPresenter(SearchFieldCallback.class, new SearchFieldPresenter());
+            presenterSelector.addClassPresenter(SearchFieldCallback.class, createSearchFieldPresenter());
 
             mGridAdapter1 = new HeaderVideoGroupObjectAdapter(presenterSelector);
             setAdapter1(mGridAdapter1);
@@ -295,6 +335,8 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
 
         mGridAdapter2.add(group);
 
+        onVideosAdded();
+
         // TODO: Do we need to restore position on second group?
         //restorePosition2();
     }
@@ -333,7 +375,7 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
     }
 
     private void addSearchHeader() {
-        if (mGridAdapter1 == null || mGridAdapter1.getHeader() != null || !getMainUIData().isChannelsFilterEnabled()) {
+        if (mGridAdapter1 == null || mGridAdapter1.getHeader() != null || !isSearchHeaderEnabled()) {
             return;
         }
 
@@ -421,7 +463,7 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
         @Override
         public void onItemClicked(Presenter.ViewHolder itemViewHolder, Object item,
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
-            if (item instanceof Video) {
+            if (item instanceof Video && !onChannelClicked((Video) item)) {
                 mMainPresenter.onVideoItemClicked((Video) item);
             }
         }
@@ -449,6 +491,8 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             if (item instanceof Video) {
                 mBackgroundManager.setBackgroundFrom((Video) item);
+
+                onVideoSelected((Video) item);
 
                 checkScrollEnd((Video) item);
             }
