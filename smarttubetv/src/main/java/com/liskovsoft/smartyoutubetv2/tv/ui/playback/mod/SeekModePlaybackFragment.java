@@ -85,7 +85,9 @@ public class SeekModePlaybackFragment extends EventsOverridePlaybackFragment {
         if (mInSeek) {
             stopFadeTimer();
             // Show UI while seeking with FastForward/Rewind keys
-            showControlsOverlay(false);
+            if (!keepSeekHidden()) {
+                showControlsOverlay(false);
+            }
         }
     }
 

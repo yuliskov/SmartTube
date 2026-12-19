@@ -406,6 +406,13 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerTweaksData.setSuggestionsDisabled(option.isSelected()),
                 mPlayerTweaksData.isSuggestionsDisabled()));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.keep_controls_hidden_while_seeking),
+                getContext().getString(R.string.keep_controls_hidden_while_seeking_desc,
+                        getContext().getString(R.string.player_seek_type),
+                        getContext().getString(R.string.player_seek_regular)),
+                option -> mPlayerTweaksData.setKeepControlsHiddenWhileSeekingEnabled(option.isSelected()),
+                mPlayerTweaksData.isKeepControlsHiddenWhileSeekingEnabled()));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.player_number_key_seek),
                 option -> mPlayerData.setNumberKeySeekEnabled(option.isSelected()),
                 mPlayerData.isNumberKeySeekEnabled()));
