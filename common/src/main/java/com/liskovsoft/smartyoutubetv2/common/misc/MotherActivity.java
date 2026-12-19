@@ -243,7 +243,32 @@ public class MotherActivity extends FragmentActivity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
 
+        // A Bluetooth HID remote or keyboard connecting/disconnecting changes only the keyboard
+        // configuration. Re-applying locale and dpi there re-layouts the whole UI (a visible
+        // flash) while nothing on screen depends on it. Other changes keep the old behavior.
+        boolean keyboardOnly = mLastConfig != null && isKeyboardOnlyChange(mLastConfig, newConfig);
+        mLastConfig = new Configuration(newConfig);
+
+        if (keyboardOnly) {
+            return;
+        }
+
         applyCustomConfig();
+    }
+
+    private Configuration mLastConfig;
+
+    static boolean isKeyboardOnlyChange(Configuration oldConfig, Configuration newConfig) {
+        Configuration oldIgnoringKeyboard = new Configuration(oldConfig);
+        Configuration newIgnoringKeyboard = new Configuration(newConfig);
+        // The diff field isn't public SDK API, so compare copies with the fields covered by
+        // keyboard|keyboardHidden|navigation equalized (Configuration.equals compares all of them).
+        oldIgnoringKeyboard.keyboard = newIgnoringKeyboard.keyboard;
+        oldIgnoringKeyboard.keyboardHidden = newIgnoringKeyboard.keyboardHidden;
+        oldIgnoringKeyboard.hardKeyboardHidden = newIgnoringKeyboard.hardKeyboardHidden;
+        oldIgnoringKeyboard.navigation = newIgnoringKeyboard.navigation;
+        oldIgnoringKeyboard.navigationHidden = newIgnoringKeyboard.navigationHidden;
+        return oldIgnoringKeyboard.equals(newIgnoringKeyboard);
     }
 
     public ScreensaverManager getScreensaverManager() {
