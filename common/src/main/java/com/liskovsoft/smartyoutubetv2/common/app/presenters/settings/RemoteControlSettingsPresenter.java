@@ -98,29 +98,34 @@ public class RemoteControlSettingsPresenter extends BasePresenter<Void> {
     }
 
     private void appendAddDeviceButton(AppDialogPresenter settingsPresenter) {
-        settingsPresenter.appendSingleButton(UiOptionItem.from(
-                getContext().getString(R.string.dialog_add_device), option -> {
-                    mRemoteControlData.enableDeviceLink(true);
-                    Utils.updateRemoteControlService(getContext());
+        List<OptionItem> options = new ArrayList<>();
+        options.add(UiOptionItem.from("YouTube", option -> startAddDevice(RemoteControlService.THEME_YOUTUBE)));
+        options.add(UiOptionItem.from("YouTube Music", option -> startAddDevice(RemoteControlService.THEME_MUSIC)));
 
-                    // Background playback on Android 10 and above
-                    // Shows overlay dialog if needed (alive activity required)
-                    if (!PermissionHelpers.hasOverlayPermissions(getContext())) {
-                        AppDialogUtil.showConfirmationDialog(
-                                getContext(), getContext().getString(R.string.remote_control_permission), () -> {
-                                    PermissionHelpers.verifyOverlayPermissions(getContext());
-                                    // Service that prevents the app from destroying
-                                    if (getContext() instanceof MotherActivity) {
-                                        ((MotherActivity) getContext()).addOnResult(
-                                                (request, response, data) -> AddDevicePresenter.instance(getContext()).start()
-                                        );
-                                    }
-                                }, () -> AddDevicePresenter.instance(getContext()).start()
-                        );
-                    } else {
-                        AddDevicePresenter.instance(getContext()).start();
-                    }
-                }));
+        settingsPresenter.appendStringsCategory(getContext().getString(R.string.dialog_add_device), options);
+    }
+
+    private void startAddDevice(String theme) {
+        mRemoteControlData.enableDeviceLink(true);
+        Utils.updateRemoteControlService(getContext());
+
+        // Background playback on Android 10 and above
+        // Shows overlay dialog if needed (alive activity required)
+        if (!PermissionHelpers.hasOverlayPermissions(getContext())) {
+            AppDialogUtil.showConfirmationDialog(
+                    getContext(), getContext().getString(R.string.remote_control_permission), () -> {
+                        PermissionHelpers.verifyOverlayPermissions(getContext());
+                        // Service that prevents the app from destroying
+                        if (getContext() instanceof MotherActivity) {
+                            ((MotherActivity) getContext()).addOnResult(
+                                    (request, response, data) -> AddDevicePresenter.instance(getContext()).start(theme)
+                            );
+                        }
+                    }, () -> AddDevicePresenter.instance(getContext()).start(theme)
+            );
+        } else {
+            AddDevicePresenter.instance(getContext()).start(theme);
+        }
     }
 
     private void appendRemoveAllDevicesButton(AppDialogPresenter settingsPresenter) {
