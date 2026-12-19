@@ -19,6 +19,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.SearchData;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
+import com.liskovsoft.smartyoutubetv2.common.voiceonly.VoiceOnlyController;
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
 
 import java.util.ArrayList;
@@ -56,6 +57,7 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
     public void show() {
         AppDialogPresenter settingsPresenter = AppDialogPresenter.instance(getContext());
 
+        appendVoiceOnlyCategory(settingsPresenter);
         appendPlaybackModeCategory(settingsPresenter);
         appendVideoPresetsCategory(settingsPresenter);
         appendPlayerButtonsCategory(settingsPresenter);
@@ -142,6 +144,17 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
     private void appendVideoZoomCategory(AppDialogPresenter settingsPresenter) {
         OptionCategory category = AppDialogUtil.createVideoZoomCategory(getContext());
         settingsPresenter.appendCategory(category);
+    }
+
+    private void appendVoiceOnlyCategory(AppDialogPresenter settingsPresenter) {
+        Context context = getContext();
+        settingsPresenter.appendSingleSwitch(UiOptionItem.from(context.getString(R.string.voice_only), optionItem -> {
+            if (optionItem.isSelected() && !VoiceOnlyController.isSupported(context)) {
+                MessageHelpers.showMessage(context, R.string.voice_only_unsupported);
+                return;
+            }
+            VoiceOnlyController.setEnabled(context, optionItem.isSelected());
+        }, VoiceOnlyController.isEnabled(context)));
     }
 
     private void appendAudioLanguageCategory(AppDialogPresenter settingsPresenter) {

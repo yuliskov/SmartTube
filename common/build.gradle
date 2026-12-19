@@ -25,7 +25,13 @@ android {
         // More info: http://myhexaville.com/2017/03/10/android-multidex/
         // Additionally, you should extend your application from MultiDexApplication
         multiDexEnabled = true
+
+        // Voice-only mode (on-device music removal). x86 has no sherpa-onnx build, so it is ARM only.
+        externalNativeBuild { cmake { abiFilters 'armeabi-v7a', 'arm64-v8a' } }
     }
+
+    ndkVersion "28.2.13676358"
+    externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
 
     buildTypes {
         release {
