@@ -311,9 +311,6 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
         if (getView() != null) {
             getView().showProgressBar(false);
         }
-        if (getSearchData().isSearchHistoryDisabled()) {
-            MediaServiceManager.instance().clearSearchHistory();
-        }
         mBrowseProcessor.dispose();
     }
 
