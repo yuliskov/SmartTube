@@ -763,4 +763,5 @@
         <item quantity="one">%s second</item>
         <item quantity="other">%s seconds</item>
     </plurals>
+    <string name="color_scheme_neon">Neon</string>
 </resources>
