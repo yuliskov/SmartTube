@@ -95,6 +95,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     private final Context mContext;
     private final AppPrefs mPrefs;
     private boolean mIsCardMultilineTitleEnabled;
+    private boolean mIsCardMultilineScrollEnabled;
     private boolean mIsCardMultilineSubtitleEnabled;
     private boolean mIsCardTextAutoScrollEnabled;
     private int mCardTitleLinesNum;
@@ -133,6 +134,15 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         }
 
         return sInstance;
+    }
+
+    public boolean isCardMultilineScrollEnabled() {
+        return mIsCardMultilineScrollEnabled;
+    }
+
+    public void setCardMultilineScrollEnabled(boolean enable) {
+        mIsCardMultilineScrollEnabled = enable;
+        persistState();
     }
 
     public boolean isCardMultilineTitleEnabled() {
@@ -452,6 +462,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         mCardPreviewType = Helpers.parseInt(split, 21, CARD_PREVIEW_DISABLED);
         mIsUnlocalizedTitlesEnabled = Helpers.parseBoolean(split, 22, false);
         mUiTweaks = Helpers.parseLong(split, 23, UI_TWEAK_DEFAULT);
+        mIsCardMultilineScrollEnabled = Helpers.parseBoolean(split, 24, false);
 
         int idx = -1;
         for (Long menuItem : MENU_ITEM_DEFAULT_ORDER) {
@@ -499,7 +510,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
                 mIsUploadsOldLookEnabled, mIsUploadsAutoLoadEnabled, mCardTextScrollSpeed, mMenuItems, mTopButtons,
                 null, mThumbQuality, mIsCardMultilineSubtitleEnabled, Helpers.mergeList(mMenuItemsOrdered),
                 mIsChannelsFilterEnabled, mIsChannelSearchBarEnabled, mIsPinnedChannelRowsEnabled, mCardPreviewType,
-                mIsUnlocalizedTitlesEnabled, mUiTweaks));
+                mIsUnlocalizedTitlesEnabled, mUiTweaks, mIsCardMultilineScrollEnabled));
     }
 
     public static class ColorScheme {
