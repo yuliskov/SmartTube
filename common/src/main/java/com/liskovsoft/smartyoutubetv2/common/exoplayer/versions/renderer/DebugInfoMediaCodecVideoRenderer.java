@@ -9,19 +9,27 @@ import androidx.annotation.Nullable;
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.ExoPlaybackException;
 import com.google.android.exoplayer2.Format;
+import com.google.android.exoplayer2.decoder.DecoderInputBuffer;
 import com.google.android.exoplayer2.drm.DrmSessionManager;
 import com.google.android.exoplayer2.drm.FrameworkMediaCrypto;
 import com.google.android.exoplayer2.mediacodec.MediaCodecInfo;
 import com.google.android.exoplayer2.mediacodec.MediaCodecSelector;
+import com.google.android.exoplayer2.util.MimeTypes;
 import com.google.android.exoplayer2.video.MediaCodecVideoRenderer;
 import com.google.android.exoplayer2.video.VideoRendererEventListener;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.ExoUtils;
 
+import java.nio.ByteBuffer;
+
 public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
     private static final String TAG = DebugInfoMediaCodecVideoRenderer.class.getSimpleName();
     private int mFrameIndex;
     private boolean mIsSetOutputSurfaceWorkaroundEnabled;
+    private static final float MAX_OUTPUT_FPS = 45; // 60 still drops frames on Amlogic S905X4 at 2x
+    private long mLastOutputPtsUs = C.TIME_UNSET;
+    private Format mInputFormat;
+    private float mDecodeBudget;
 
     // Exo 2.9
     //public DebugInfoMediaCodecVideoRenderer(Context context, MediaCodecSelector mediaCodecSelector, long allowedJoiningTimeMs,
@@ -70,6 +78,90 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
     //
     //    Log.d(TAG, "Real fps: %s", 1_000_000f / (presentationTimeUs / mFrameIndex));
     //}
+
+    /**
+     * Cap on-screen fps at {@link #MAX_OUTPUT_FPS} when playing faster than 1x (e.g. 60fps video at 2x = 120fps -> lags on weak boxes).<br/>
+     * Extra frames are skipped without rendering, so the resolution stays the same.
+     */
+    @Override
+    protected boolean processOutputBuffer(long positionUs, long elapsedRealtimeUs, MediaCodec codec, ByteBuffer buffer, int bufferIndex,
+                                          int bufferFlags, long bufferPresentationTimeUs, boolean isDecodeOnlyBuffer, boolean isLastBuffer,
+                                          Format format) throws ExoPlaybackException {
+        float speed = getRendererOperatingRate();
+        long gapUs = bufferPresentationTimeUs - mLastOutputPtsUs;
+        // 0.9: tolerate timestamp jitter near the limit
+        if (speed > 1 && !isDecodeOnlyBuffer && !isLastBuffer && mLastOutputPtsUs != C.TIME_UNSET
+                && gapUs >= 0 && gapUs < 0.9f * 1_000_000 * speed / MAX_OUTPUT_FPS) {
+            skipOutputBuffer(codec, bufferIndex, bufferPresentationTimeUs);
+            return true;
+        }
+
+        boolean processed = super.processOutputBuffer(positionUs, elapsedRealtimeUs, codec, buffer, bufferIndex, bufferFlags,
+                bufferPresentationTimeUs, isDecodeOnlyBuffer, isLastBuffer, format);
+
+        if (processed) {
+            mLastOutputPtsUs = bufferPresentationTimeUs;
+        }
+
+        return processed;
+    }
+
+    @Override
+    protected void onInputFormatChanged(Format newFormat) throws ExoPlaybackException {
+        super.onInputFormatChanged(newFormat);
+        mInputFormat = newFormat;
+    }
+
+    /**
+     * Weak decoders can't do 60fps at 2x (120 decoded fps). For AVC, drop non-reference frames (nal_ref_idc == 0)
+     * before decoding, just enough to keep the decode rate near {@link #MAX_OUTPUT_FPS}. Resolution stays the same.<br/>
+     * VP9/AV1 from YouTube have no such frames, so they aren't affected.
+     */
+    @Override
+    protected boolean shouldSkipInputBuffer(DecoderInputBuffer buffer) {
+        float speed = getRendererOperatingRate();
+        Format format = mInputFormat;
+
+        if (speed <= 1 || format == null || format.frameRate <= 0 || !MimeTypes.VIDEO_H264.equals(format.sampleMimeType)) {
+            mDecodeBudget = 0;
+            return false;
+        }
+
+        // Fraction of frames we can afford to decode, accumulated per frame (decode order)
+        mDecodeBudget = Math.min(mDecodeBudget + MAX_OUTPUT_FPS / (format.frameRate * speed), 1);
+
+        if (mDecodeBudget >= 1 || buffer.isKeyFrame() || !isNonReferenceAvcFrame(buffer)) {
+            mDecodeBudget = Math.max(mDecodeBudget - 1, -1);
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Sample data is Annex-B (start codes). Looks at the first slice NAL (type 1 or 5).
+     */
+    static boolean isNonReferenceAvcFrame(DecoderInputBuffer buffer) {
+        ByteBuffer data = buffer.data;
+        int end = data.position();
+        int zeros = 0;
+        for (int i = 0; i < end; i++) {
+            int b = data.get(i) & 0xFF;
+            if (b == 0) {
+                zeros++;
+                continue;
+            }
+            if (b == 1 && zeros >= 2 && i + 1 < end) {
+                int header = data.get(i + 1) & 0xFF;
+                int type = header & 0x1F;
+                if (type == 1 || type == 5) {
+                    return (header & 0x60) == 0;
+                }
+            }
+            zeros = 0;
+        }
+        return false;
+    }
 
     @Override
     protected boolean codecNeedsSetOutputSurfaceWorkaround(String name) {

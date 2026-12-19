@@ -583,6 +583,19 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     formatQueue.clear();
   }
 
+  /**
+   * Lets a subclass drop a sample before it reaches the decoder (e.g. non-reference frames at high
+   * playback speed). The sample data is in {@code buffer.data} from 0 to its position.
+   */
+  protected boolean shouldSkipInputBuffer(DecoderInputBuffer buffer) {
+    return false;
+  }
+
+  /** Current playback speed (1 = normal). */
+  protected final float getRendererOperatingRate() {
+    return rendererOperatingRate;
+  }
+
   @Override
   public final void setOperatingRate(float operatingRate) throws ExoPlaybackException {
     rendererOperatingRate = operatingRate;
@@ -1230,6 +1243,13 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
         return true;
       }
       codecNeedsDiscardToSpsWorkaround = false;
+    }
+    if (!bufferEncrypted
+        && codecReconfigurationState != RECONFIGURATION_STATE_QUEUE_PENDING
+        && shouldSkipInputBuffer(buffer)) {
+      buffer.clear();
+      decoderCounters.skippedInputBufferCount++;
+      return true;
     }
     try {
       long presentationTimeUs = buffer.timeUs;
