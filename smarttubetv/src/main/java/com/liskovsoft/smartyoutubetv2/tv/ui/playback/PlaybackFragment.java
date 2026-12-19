@@ -102,6 +102,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     private static final String SELECTED_VIDEO_ID = "SelectedVideoId";
     private static final int UPDATE_DELAY_MS = 100;
     private static final int SUGGESTIONS_START_INDEX = 1;
+    private static final int MAX_SUGGESTION_ROWS = 20;
     private VideoPlayerGlue mPlayerGlue;
     private SimpleExoPlayer mPlayer;
     private PlaybackPresenter mPlaybackPresenter;
@@ -1420,6 +1421,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             } else {
                 mRowsAdapter.add(newPosition, row);
             }
+            trimSuggestionRows();
         } else {
             Log.d(TAG, "Continue row %s %s", group.getTitle(), System.currentTimeMillis());
 
@@ -1571,6 +1573,30 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         VideoGroupObjectAdapter.releaseAll(mVideoGroupAdapters.values());
         mVideoGroupAdapters.clear();
         mPendingFocus = null;
+    }
+
+    private void trimSuggestionRows() {
+        if (mRowsAdapter == null || mVideoGroupAdapters == null) {
+            return;
+        }
+
+        while (mRowsAdapter.size() - SUGGESTIONS_START_INDEX > MAX_SUGGESTION_ROWS) {
+            int lastIndex = mRowsAdapter.size() - 1;
+            if (lastIndex < SUGGESTIONS_START_INDEX) {
+                break;
+            }
+
+            Object row = mRowsAdapter.get(lastIndex);
+            if (row instanceof ListRow) {
+                Object adapter = ((ListRow) row).getAdapter();
+                if (adapter instanceof VideoGroupObjectAdapter) {
+                    mVideoGroupAdapters.values().remove(adapter);
+                    ((VideoGroupObjectAdapter) adapter).release();
+                }
+            }
+
+            mRowsAdapter.removeItems(lastIndex, 1);
+        }
     }
 
     @Override
