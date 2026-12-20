@@ -154,14 +154,21 @@ public class PlayerUIController extends BasePlayerController {
 
         boolean enabled = buttonState == PlayerUI.BUTTON_ON;
 
-        // First run
-        if (FormatItem.SUBTITLE_NONE.equals(getPlayerData().getLastSubtitleFormat())) {
-            onSubtitleLongClicked();
+        // Formats not loaded yet
+        if (getPlayer().getSubtitleFormats() == null) {
             return;
         }
 
-        // Only default in the list
-        if (getPlayer().getSubtitleFormats() == null || getPlayer().getSubtitleFormats().size() == 1) {
+        // Only default in the list: the video has no subtitles.
+        // Check this before the first run dialog, which would only offer "Subtitles disabled" here.
+        if (getPlayer().getSubtitleFormats().size() == 1) {
+            MessageHelpers.showMessage(getContext(), R.string.no_subtitles_available);
+            return;
+        }
+
+        // First run
+        if (FormatItem.SUBTITLE_NONE.equals(getPlayerData().getLastSubtitleFormat())) {
+            onSubtitleLongClicked();
             return;
         }
 
