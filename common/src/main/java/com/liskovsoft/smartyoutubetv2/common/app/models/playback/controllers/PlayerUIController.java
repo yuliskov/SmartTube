@@ -34,6 +34,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMe
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AutoFrameRateSettingsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.SubtitleTrack;
+import com.liskovsoft.smartyoutubetv2.common.misc.GestureIndicator;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.ScreensaverManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
@@ -51,6 +52,10 @@ import java.util.List;
 public class PlayerUIController extends BasePlayerController {
     private static final String TAG = PlayerUIController.class.getSimpleName();
     private static final long SUGGESTIONS_RESET_TIMEOUT_MS = 500;
+    private static final long NO_UI_SEEK_BURST_MS = 1_000;
+    private long mNoUiSeekLastMs;
+    private long mNoUiSeekTotalMs;
+    private boolean mNoUiSeekForward;
     private final Handler mHandler;
     private final MediaItemService mMediaItemService;
     private SuggestionsController mSuggestionsController;
@@ -830,6 +835,17 @@ public class PlayerUIController extends BasePlayerController {
 
         getPlayer().setPositionMs(positionMs);
         getController(VideoStateController.class).onSeekPositionChanged(positionMs); // disable live window
+
+        // Quick taps in the same direction add up: +10s, +20s, +30s...
+        long nowMs = System.currentTimeMillis();
+        boolean isSameBurst = nowMs - mNoUiSeekLastMs < NO_UI_SEEK_BURST_MS && mNoUiSeekForward == forward;
+        mNoUiSeekTotalMs = isSameBurst ? mNoUiSeekTotalMs + stepMs : stepMs;
+        mNoUiSeekForward = forward;
+        mNoUiSeekLastMs = nowMs;
+
+        String seconds = Helpers.toString(mNoUiSeekTotalMs / 1_000f) + "s";
+        GestureIndicator.show(getActivity(), forward ? "+" + seconds + "  \u25B6\u25B6" : "\u25C0\u25C0  -" + seconds,
+                forward ? GestureIndicator.POSITION_RIGHT : GestureIndicator.POSITION_LEFT, NO_UI_SEEK_BURST_MS);
 
         return true; // don't show ui
     }

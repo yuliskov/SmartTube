@@ -1,13 +1,14 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.playback.other;
 
+import android.app.Activity;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
 
 import com.liskovsoft.sharedutils.helpers.KeyHelpers;
-import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
+import com.liskovsoft.smartyoutubetv2.common.misc.GestureIndicator;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 
 /**
@@ -100,11 +101,18 @@ public class HoldToSpeedUpHandler {
         mSavedSpeed = mView.getSpeed();
         mView.setSpeed(BOOST_SPEED);
         mIsBoosted = true;
-        MessageHelpers.showMessage(mContext, String.format("%sx \u25B6\u25B6", BOOST_SPEED));
+        // Stays on screen for the whole hold (a toast would time out)
+        if (mContext instanceof Activity) {
+            GestureIndicator.show((Activity) mContext, "2x  \u25B6\u25B6", GestureIndicator.POSITION_TOP, 0);
+        }
     }
 
     private void restore() {
         mIsBoosted = false;
+
+        if (mContext instanceof Activity) {
+            GestureIndicator.hide((Activity) mContext);
+        }
 
         if (mView != null && mSavedSpeed > 0) {
             mView.setSpeed(mSavedSpeed);
