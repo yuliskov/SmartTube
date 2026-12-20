@@ -3,6 +3,7 @@ package com.liskovsoft.smartyoutubetv2.common.app.presenters;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
@@ -10,6 +11,7 @@ import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
+import com.liskovsoft.sharedutils.helpers.DeviceHelpers;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
@@ -29,12 +31,15 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.AccountsData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.proxy.ProxyManager;
 import com.liskovsoft.smartyoutubetv2.common.utils.IntentExtractor;
+import com.liskovsoft.smartyoutubetv2.common.utils.LiveUrlResolver;
 import com.liskovsoft.smartyoutubetv2.common.utils.SimpleEditDialog;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import io.reactivex.disposables.Disposable;
 
 public class SplashPresenter extends BasePresenter<SplashView> {
     private static final String TAG = SplashPresenter.class.getSimpleName();
@@ -49,6 +54,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     private final Runnable mRunAppInitTasks = this::runAppInitTasks;
     private final Runnable mCheckForUpdatesTask = this::checkForUpdates;
     private final Runnable mWarmUpCacheTask = () -> YouTubeServiceManager.instance().warmUpCacheIfNeeded();
+    private Disposable mResolveLiveUrlAction;
 
     private interface IntentProcessor {
         boolean process(Intent intent);
@@ -88,10 +94,21 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         runPerViewTasks();
     }
 
+    @Override
+    public void onViewDestroyed() {
+        super.onViewDestroyed();
+
+        // E.g. Back was pressed while the link was being resolved
+        RxHelper.disposeActions(mResolveLiveUrlAction);
+    }
+
     private void runOnceTasks() {
         if (!sRunOnce) {
             sRunOnce = true;
             RxHelper.setupGlobalErrorHandler();
+            // Codec capabilities are needed by the first video (default format); building them takes ~0.4s,
+            // which froze the player while it opened. Prepare them in the background instead.
+            RxHelper.runAsync(DeviceHelpers::prefetchCodecCapabilities);
             initGlobalPrefs();
             initProxy();
             initVideoStateService();
@@ -226,6 +243,19 @@ public class SplashPresenter extends BasePresenter<SplashView> {
             return false;
         });
 
+        // Should come before the channel
+        mIntentChain.add(intent -> {
+            Uri uri = intent != null ? intent.getData() : null;
+
+            if (!LiveUrlResolver.isLiveUrl(uri)) {
+                return false;
+            }
+
+            openLiveUrl(intent, uri);
+
+            return true;
+        });
+
         mIntentChain.add(intent -> {
             String channelId = null;
 
@@ -271,11 +301,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
                     return true;
                 }
 
-                boolean finishOnEnded = IntentExtractor.hasFinishOnEndedFlag(intent);
-                boolean incognito = IntentExtractor.isIncognitoIntent(intent);
-                playbackPresenter.openVideo(videoId, finishOnEnded, timeMs, incognito);
-
-                enablePlayerOnlyModeIfNeeded(intent);
+                openVideo(intent, videoId, timeMs);
 
                 return true;
             }
@@ -333,6 +359,9 @@ public class SplashPresenter extends BasePresenter<SplashView> {
             }
         }
 
+        // A newer intent wins over the link still being resolved
+        RxHelper.disposeActions(mResolveLiveUrlAction);
+
         for (IntentProcessor processor : mIntentChain) {
             if (processor.process(intent)) {
                 break;
@@ -346,7 +375,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         // No passwd or the app already started
         if (password == null || getViewManager().getTopView() != null) {
             onSuccess.run();
-            getView().finishView(); // critical part, fix black screen on app exit
+            finishViewIfDone();
         } else {
             SimpleEditDialog.showPassword(
                     getContext(),
@@ -363,6 +392,49 @@ public class SplashPresenter extends BasePresenter<SplashView> {
                     () -> getView().finishView() // critical part, fix black screen on app exit
             );
         }
+    }
+
+    private void finishViewIfDone() {
+        // The view is needed until the link is resolved (see openLiveUrl)
+        if (getView() != null && !RxHelper.isAnyActionRunning(mResolveLiveUrlAction)) {
+            getView().finishView(); // critical part, fix black screen on app exit
+        }
+    }
+
+    /**
+     * Plays the channel's live stream or, when there's none, opens the channel.
+     */
+    private void openLiveUrl(Intent intent, Uri uri) {
+        mResolveLiveUrlAction = RxHelper.execute(
+                LiveUrlResolver.resolveObserve(uri),
+                result -> {
+                    if (result.videoId != null) {
+                        openVideo(intent, result.videoId, IntentExtractor.extractVideoTimeMs(intent));
+                    } else {
+                        ChannelPresenter.instance(getContext()).openChannel(result.channelId);
+                    }
+                    finishResolvedView();
+                },
+                error -> {
+                    Log.e(TAG, "Can't resolve the live url %s: %s", uri, error.getMessage());
+                    ChannelPresenter.instance(getContext()).openChannel(IntentExtractor.extractChannelId(intent));
+                    finishResolvedView();
+                }
+        );
+    }
+
+    private void finishResolvedView() {
+        if (getView() != null) {
+            getView().finishView();
+        }
+    }
+
+    private void openVideo(Intent intent, String videoId, long timeMs) {
+        boolean finishOnEnded = IntentExtractor.hasFinishOnEndedFlag(intent);
+        boolean incognito = IntentExtractor.isIncognitoIntent(intent);
+        PlaybackPresenter.instance(getContext()).openVideo(videoId, finishOnEnded, timeMs, incognito);
+
+        enablePlayerOnlyModeIfNeeded(intent);
     }
 
     /**
