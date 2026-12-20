@@ -1,13 +1,21 @@
 package com.liskovsoft.smartyoutubetv2.common.misc;
 
 import android.app.Activity;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.resource.bitmap.CenterCrop;
+import com.bumptech.glide.load.resource.bitmap.RoundedCorners;
 
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.R;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AddDevicePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
@@ -20,11 +28,14 @@ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.sharedutils.misc.WeakHashSet;
 
 import java.lang.ref.WeakReference;
+import java.util.Random;
 
 public class ScreensaverManager {
     private static final String TAG = ScreensaverManager.class.getSimpleName();
     private static final int MODE_SCREENSAVER = 0;
     private static final int MODE_SCREEN_OFF = 1;
+    private static final long ARTWORK_TICK_MS = 5_000;
+    private static final int ARTWORK_DRIFT_TICKS = 12; // move the artwork once a minute (burn-in protection)
     private static final WeakHashSet<ScreensaverManager> sInstances = new WeakHashSet<>();
     private static boolean sLockInstance;
     private final WeakReference<Activity> mActivity;
@@ -32,6 +43,10 @@ public class ScreensaverManager {
     private final Runnable mDimScreen = this::dimScreen;
     private final Runnable mUndimScreen = this::undimScreen;
     private final Runnable mUnlockInstance = () -> sLockInstance = false;
+    private final Runnable mArtworkTick = this::onArtworkTick;
+    private final Random mRandom = new Random();
+    private String mArtworkVideoId;
+    private int mArtworkTicks;
     private int mMode = MODE_SCREENSAVER;
     private boolean mIsScreenOff;
     private boolean mIsBlocked;
@@ -164,7 +179,7 @@ public class ScreensaverManager {
     public void suspend() {
         mIsSuspended = true;
         // Leave mUnlockInstance queued so the shared registry lock cannot be stranded.
-        Utils.removeCallbacks(mDimScreen, mUndimScreen, mTimeoutHandler);
+        Utils.removeCallbacks(mDimScreen, mUndimScreen, mTimeoutHandler, mArtworkTick);
         if (!mIsBlocked) {
             hideDimOverlay();
         }
@@ -260,6 +275,9 @@ public class ScreensaverManager {
         //dimContainer.setBackgroundResource(mMode == MODE_SCREENSAVER ? screensaverColorResId : screenOffColorResId);
         dimContainer.setVisibility(show ? View.VISIBLE : View.GONE);
 
+        // Ambient dimming: keep the artwork of the current video visible on top of the dimmed player
+        showHideArtwork(show && mMode == MODE_SCREEN_OFF && getTweaksData().isScreenOffArtworkEnabled());
+
         mIsScreenOff = mMode == MODE_SCREEN_OFF && getTweaksData().getScreenOffDimmingPercents() == 100 && show;
 
         if (mIsScreenOff) {
@@ -353,7 +371,99 @@ public class ScreensaverManager {
             dimContainer.setVisibility(View.GONE);
         }
 
+        showHideArtwork(false);
+
         mIsScreenOff = false;
+    }
+
+    private void showHideArtwork(boolean show) {
+        View dimContainer = mDimContainer.get();
+        View container = dimContainer != null ? dimContainer.findViewById(R.id.dim_artwork_container) : null;
+
+        Utils.removeCallbacks(mArtworkTick);
+
+        if (container == null) {
+            return;
+        }
+
+        if (!show) {
+            container.setVisibility(View.GONE);
+            mArtworkVideoId = null;
+            return;
+        }
+
+        mArtworkTicks = 0;
+        bindArtwork(container, true);
+        Utils.postDelayed(mArtworkTick, ARTWORK_TICK_MS);
+    }
+
+    /**
+     * Follows the next track of a playlist and slowly moves the artwork around.
+     */
+    private void onArtworkTick() {
+        View dimContainer = mDimContainer.get();
+        View container = dimContainer != null ? dimContainer.findViewById(R.id.dim_artwork_container) : null;
+
+        if (container == null || dimContainer.getVisibility() != View.VISIBLE || container.getVisibility() != View.VISIBLE) {
+            return;
+        }
+
+        bindArtwork(container, false);
+
+        if (++mArtworkTicks % ARTWORK_DRIFT_TICKS == 0) {
+            driftArtwork(container, dimContainer);
+        }
+
+        Utils.postDelayed(mArtworkTick, ARTWORK_TICK_MS);
+    }
+
+    private void bindArtwork(View container, boolean force) {
+        Activity activity = mActivity.get();
+        Video video = activity != null ? PlaybackPresenter.instance(activity).getVideo() : null;
+
+        if (video == null) {
+            container.setVisibility(View.GONE);
+            mArtworkVideoId = null;
+            return;
+        }
+
+        if (!force && TextUtils.equals(video.videoId, mArtworkVideoId)) {
+            return;
+        }
+
+        mArtworkVideoId = video.videoId;
+
+        TextView title = container.findViewById(R.id.dim_artwork_title);
+        TextView subtitle = container.findViewById(R.id.dim_artwork_subtitle);
+        ImageView artwork = container.findViewById(R.id.dim_artwork);
+
+        title.setText(video.getTitleFull());
+        subtitle.setText(video.getAuthor());
+
+        int radiusPx = (int) (12 * activity.getResources().getDisplayMetrics().density);
+
+        try {
+            Glide.with(activity)
+                    .load(video.getCardImageUrl())
+                    .transform(new CenterCrop(), new RoundedCorners(radiusPx))
+                    .into(artwork);
+        } catch (IllegalArgumentException e) {
+            // You cannot start a load for a destroyed activity
+            Log.e(TAG, e.getMessage());
+        }
+
+        container.setVisibility(View.VISIBLE);
+    }
+
+    private void driftArtwork(View container, View parent) {
+        float maxX = Math.max(0, (parent.getWidth() - container.getWidth()) / 2f) * 0.8f;
+        float maxY = Math.max(0, (parent.getHeight() - container.getHeight()) / 2f) * 0.8f;
+
+        container.animate()
+                .translationX((mRandom.nextFloat() * 2 - 1) * maxX)
+                .translationY((mRandom.nextFloat() * 2 - 1) * maxY)
+                .setDuration(3_000)
+                .start();
     }
 
     private void enableSystemScreensaver() {

@@ -703,6 +703,7 @@
     <string name="new_subscriptions_group">New group</string>
     <string name="rename_group">Rename the subscription group</string>
     <string name="screen_dimming_amount">Screen dimming amount</string>
+    <string name="screen_dimming_show_artwork">Show artwork while dimmed</string>
     <string name="screen_dimming_timeout">Screen dimming timeout</string>
     <string name="playlists_rows">Show Playlists section as rows</string>
     <string name="import_subscriptions_group">Import</string>
