@@ -345,6 +345,10 @@ public final class Video {
 
         if (secondTitle != null) {
             secondTitle = secondTitle.replace(TERTIARY_TEXT_DELIM + " LIVE", ""); // remove special marks
+            if (!secondTitle.contains(TERTIARY_TEXT_DELIM) && secondTitle.indexOf('\u00A0') > 0) {
+                // Newer home/recommended tiles: "Author \u00A0 840K \u00A0 2mo ago" (NBSP separated, no bullet)
+                secondTitle = secondTitle.replaceAll("\\s*\u00A0\\s*", TERTIARY_TEXT_DELIM);
+            }
             String[] split = secondTitle.split(TERTIARY_TEXT_DELIM);
 
             if (split.length <= 1) {

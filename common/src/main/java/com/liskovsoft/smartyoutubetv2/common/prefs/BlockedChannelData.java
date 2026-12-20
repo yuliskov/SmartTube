@@ -49,7 +49,7 @@ public class BlockedChannelData implements ProfileChangeListener {
 
         public Channel(String channelId, String channelName) {
             this.channelId = channelId;
-            this.channelName = channelName;
+            this.channelName = normalizeName(channelName);
         }
 
         public static Channel fromString(String specs) {
@@ -120,7 +120,20 @@ public class BlockedChannelData implements ProfileChangeListener {
     /**
      * Check if a channel is blocked
      */
+    /**
+     * Strip view count / age suffix glued to the author name
+     * (e.g. "Dave's Garage \u00A0 840K \u00A0 2mo ago"). Also cleans up entries stored that way.
+     */
+    static String normalizeName(String name) {
+        if (name == null) {
+            return null;
+        }
+        String result = name.split("\u00A0|\u2022|\\s{2,}")[0].trim();
+        return result.isEmpty() ? name.trim() : result;
+    }
+
     public boolean containsChannel(String channelId, String channelName) {
+        channelName = normalizeName(channelName);
         if (Helpers.allNulls(channelId, channelName) || mChannels.isEmpty()) {
             return false;
         }

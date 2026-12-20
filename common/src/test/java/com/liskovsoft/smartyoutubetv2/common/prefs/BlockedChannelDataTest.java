@@ -88,4 +88,15 @@ public class BlockedChannelDataTest {
         field.setAccessible(true);
         field.set(null, null);
     }
+
+    @Test
+    public void authorWithViewsAndAgeSuffixIsNormalized() {
+        // Home tiles have no channel id; the author is parsed from the subtitle which now uses NBSP separators
+        mBlockedChannelData.addChannel(null, "Dave's Garage   840K   2mo ago");
+
+        assertTrue(mBlockedChannelData.containsChannel(null, "Dave's Garage   841K   3mo ago"));
+        assertTrue(mBlockedChannelData.containsChannel(null, "Dave's Garage"));
+        assertFalse(mBlockedChannelData.containsChannel(null, "Dave's Workshop"));
+        assertEquals(1, mBlockedChannelData.getChannelCount());
+    }
 }
