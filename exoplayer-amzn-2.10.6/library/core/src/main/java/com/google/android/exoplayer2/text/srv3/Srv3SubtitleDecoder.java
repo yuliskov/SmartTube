@@ -2,16 +2,20 @@ package com.google.android.exoplayer2.text.srv3;
 
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.MetricAffectingSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.text.style.SubscriptSpan;
 import android.text.style.SuperscriptSpan;
+import android.text.style.TypefaceSpan;
 import android.text.style.UnderlineSpan;
 
 import com.google.android.exoplayer2.text.CaptionStyleCompat;
@@ -220,6 +224,15 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
     String ec = parser.getAttributeValue(null, "ec");
     if (ec != null) {
       pen.ec = parseSrv3Color(ec);
+    }
+
+    String fs = parser.getAttributeValue(null, "fs");
+    if (fs != null) {
+      try {
+        pen.fs = Integer.parseInt(fs);
+      } catch (NumberFormatException e) {
+        // Ignore
+      }
     }
 
     String of = parser.getAttributeValue(null, "of");
@@ -520,6 +533,8 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
           builder.setSpan(new SuperscriptSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
       }
+
+      applyFontStyle(pen.fs, builder, start, end);
     }
 
     builder.setSpan(new Srv3InvisibleSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -565,9 +580,60 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
       }
     }
 
+    applyFontStyle(pen.fs, builder, start, end);
+
     if (!isInvisible && pen.et != null) {
       int edgeColor = pen.ec != null ? pen.ec : Color.BLACK;
       builder.setSpan(new Srv3EdgeSpan(pen.et, edgeColor), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+  }
+
+  private void applyFontStyle(Integer fs, SpannableStringBuilder builder, int start, int end) {
+    if (fs == null || fs == 0 || start >= end) {
+      return;
+    }
+
+    // YouTube SRV3 font style (fs) values:
+    // 1 = Monospaced Serif, 2 = Proportional Serif, 3 = Monospaced Sans-Serif,
+    // 4 = Proportional Sans-Serif, 5 = Casual, 6 = Cursive, 7 = Small Capitals
+    switch (fs) {
+      case 1:
+      case 3:
+        builder.setSpan(new TypefaceSpan("monospace"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        break;
+      case 2:
+        builder.setSpan(new TypefaceSpan("serif"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        break;
+      case 4:
+        builder.setSpan(new TypefaceSpan("sans-serif"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        break;
+      case 5:
+        builder.setSpan(new TypefaceSpan("casual"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        break;
+      case 6:
+        builder.setSpan(new TypefaceSpan("cursive"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        break;
+      case 7:
+        builder.setSpan(new SmallCapsSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        break;
+    }
+  }
+
+  private static final class SmallCapsSpan extends MetricAffectingSpan {
+    @Override
+    public void updateMeasureState(TextPaint p) {
+      applySmallCaps(p);
+    }
+
+    @Override
+    public void updateDrawState(TextPaint tp) {
+      applySmallCaps(tp);
+    }
+
+    private static void applySmallCaps(TextPaint paint) {
+      if (Build.VERSION.SDK_INT >= 21) {
+        paint.setFontFeatureSettings("smcp");
+      }
     }
   }
 
@@ -684,6 +750,7 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
     Integer of;
     Integer et;
     Integer ec;
+    Integer fs;
   }
 
   private static class Wp {

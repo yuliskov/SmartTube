@@ -36,6 +36,7 @@ import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
+import android.text.style.TypefaceSpan;
 import android.util.DisplayMetrics;
 import com.google.android.exoplayer2.text.CaptionStyleCompat;
 import com.google.android.exoplayer2.text.Cue;
@@ -556,6 +557,10 @@ import com.liskovsoft.sharedutils.misc.RoundedBackgroundSpan;
           }
         } else if (s1 instanceof RelativeSizeSpan) {
           if (((RelativeSizeSpan) s1).getSizeChange() != ((RelativeSizeSpan) s2).getSizeChange()) {
+            return false;
+          }
+        } else if (s1 instanceof TypefaceSpan) {
+          if (!Util.areEqual(((TypefaceSpan) s1).getFamily(), ((TypefaceSpan) s2).getFamily())) {
             return false;
           }
         } else if (s1 instanceof Srv3EdgeSpan) {
