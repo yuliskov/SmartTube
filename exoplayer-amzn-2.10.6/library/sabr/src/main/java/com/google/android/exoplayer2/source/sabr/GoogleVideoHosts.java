@@ -7,7 +7,11 @@ import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The other hosts a signed googlevideo URL can be asked on, as the YouTube app builds them (21.44), and the media networks that
@@ -35,6 +39,75 @@ public final class GoogleVideoHosts {
      * The store's networks were given back to sFailedNetworks. Under its lock.
      */
     private static boolean sIsRestored;
+    /**
+     * How long a network that sent a SABR stream elsewhere (see #markNetworkRedirected) is taken to send the next streams there too
+     */
+    @VisibleForTesting
+    static final long REDIRECT_TTL_MS = 10 * 60 * 1_000;
+    /**
+     * The networks a redirect is followed through to where the streams ended up (see #getRedirectEnd): WE0VWJ64's went through up to
+     * three in a row
+     */
+    private static final int MAX_REDIRECT_HOPS = 4;
+    private static final int MAX_REDIRECTS = 32;
+    /**
+     * By network, where it last sent a SABR stream, the longest ago first. Guarded by itself.
+     */
+    private static final LinkedHashMap<String, Redirect> sRedirects = new LinkedHashMap<>();
+    /**
+     * By host, the stream that was started on it for a redirect (see #onRedirectFollowed), till it's told. Guarded by sRedirects.
+     */
+    private static final Map<String, Followed> sFollowed = new HashMap<>();
+    /**
+     * A stream's first request comes within moments of its start: one started longer ago was never asked for (e.g. a session swapped
+     * in mid-video, see SabrManifest#refreshSession), and isn't told with another's
+     */
+    @VisibleForTesting
+    static final long FOLLOWED_TTL_MS = 30_000;
+
+    private static final class Followed {
+        final Redirected redirected;
+        final long atMs;
+
+        Followed(Redirected redirected, long atMs) {
+            this.redirected = redirected;
+            this.atMs = atMs;
+        }
+    }
+
+    private static final class Redirect {
+        final String toNetwork;
+        final long atMs;
+
+        Redirect(String toNetwork, long atMs) {
+            this.toNetwork = toNetwork;
+            this.atMs = atMs;
+        }
+    }
+
+    /**
+     * Where a network's SABR streams ended up lately (see #getRedirectEnd)
+     */
+    public static final class Redirected {
+        /**
+         * The network that redirected, e.g. sn-4gxb5u-qo3l
+         */
+        public final String fromNetwork;
+        /**
+         * The network the streams ended up on: the last of the redirects in a row
+         */
+        public final String network;
+        /**
+         * How long ago the first network redirected
+         */
+        public final long agoMs;
+
+        Redirected(String fromNetwork, String network, long agoMs) {
+            this.fromNetwork = fromNetwork;
+            this.network = network;
+            this.agoMs = agoMs;
+        }
+    }
 
     /**
      * Keeps the networks marked failed across runs. A new process skipped none of them: its first requests went to the network that had
@@ -246,12 +319,135 @@ public final class GoogleVideoHosts {
         }
     }
 
+    /**
+     * The server sent a SABR stream from one URL's host to another's (see SabrStream#processSabrRedirect): the next streams whose first
+     * network is the one that redirected may be started where this one was sent (see #getRedirectEnd). A redirect within a network, or
+     * to or from another server than a googlevideo one, says nothing of networks and isn't kept.
+     */
+    public static void markNetworkRedirected(@Nullable String fromUrl, @Nullable String toUrl) {
+        markNetworkRedirected(fromUrl, toUrl, nowMs());
+    }
+
+    @VisibleForTesting
+    static void markNetworkRedirected(@Nullable String fromUrl, @Nullable String toUrl, long nowMs) {
+        String from = extractNetwork(getHost(fromUrl));
+        String to = extractNetwork(getHost(toUrl));
+
+        if (from == null || to == null || from.equals(to)) {
+            return;
+        }
+
+        synchronized (sRedirects) {
+            sRedirects.remove(from);
+            sRedirects.put(from, new Redirect(to, nowMs));
+            Iterator<String> oldest = sRedirects.keySet().iterator();
+
+            while (sRedirects.size() > MAX_REDIRECTS && oldest.hasNext()) {
+                oldest.next();
+                oldest.remove();
+            }
+        }
+    }
+
+    /**
+     * Where the SABR streams asked on this URL's network ended up within the last REDIRECT_TTL_MS: the network its redirect sent them
+     * to, or the last one when that one redirected them on too (up to MAX_REDIRECT_HOPS in a row). Null when the network didn't
+     * redirect lately, when its redirects come back round, or go on further than that: no end is known then.
+     */
+    @Nullable
+    public static Redirected getRedirectEnd(@Nullable String url) {
+        return getRedirectEnd(url, nowMs());
+    }
+
+    @VisibleForTesting
+    @Nullable
+    static Redirected getRedirectEnd(@Nullable String url, long nowMs) {
+        String from = extractNetwork(getHost(url));
+
+        if (from == null) {
+            return null;
+        }
+
+        synchronized (sRedirects) {
+            Set<String> seen = new HashSet<>();
+            seen.add(from);
+            String network = from;
+            long agoMs = -1;
+
+            for (int hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+                Redirect redirect = sRedirects.get(network);
+
+                if (redirect == null || nowMs - redirect.atMs > REDIRECT_TTL_MS) {
+                    // Where they ended up: a network that kept them
+                    return hop == 0 ? null : new Redirected(from, network, agoMs);
+                }
+
+                if (hop == MAX_REDIRECT_HOPS || !seen.add(redirect.toNetwork)) {
+                    return null;
+                }
+
+                if (hop == 0) {
+                    agoMs = Math.max(0, nowMs - redirect.atMs);
+                }
+
+                network = redirect.toNetwork;
+            }
+
+            return null;
+        }
+    }
+
+    /**
+     * A stream was started on this URL's host, not its first one, for the redirects its first network made lately (see
+     * SabrCdnSelector): kept till the stream's first request tells it (see #pollRedirectFollowed)
+     */
+    public static void onRedirectFollowed(@Nullable String url, Redirected redirected) {
+        String host = getHost(url);
+
+        if (host == null) {
+            return;
+        }
+
+        synchronized (sRedirects) {
+            // A few streams' at most: ones never asked for (e.g. a video left before its first request)
+            if (sFollowed.size() >= MAX_REDIRECTS) {
+                sFollowed.clear();
+            }
+
+            sFollowed.put(host.toLowerCase(), new Followed(redirected, nowMs()));
+        }
+    }
+
+    /**
+     * Of a request to this URL's host: the redirects its stream was started there for, told once, e.g. for the app's record of a video
+     * start. Null for none.
+     */
+    @Nullable
+    public static Redirected pollRedirectFollowed(@Nullable String url) {
+        String host = getHost(url);
+
+        if (host == null) {
+            return null;
+        }
+
+        synchronized (sRedirects) {
+            Followed followed = sFollowed.remove(host.toLowerCase());
+
+            return followed != null && nowMs() - followed.atMs <= FOLLOWED_TTL_MS ? followed.redirected : null;
+        }
+    }
+
     @VisibleForTesting
     public static void clearFailedNetworks() {
         synchronized (sFailedNetworks) {
             sFailedNetworks.clear();
             sStore = null;
             sIsRestored = false;
+        }
+
+        synchronized (sRedirects) {
+            sRedirects.clear();
+            sFollowed.clear();
         }
     }
 

@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.google.android.exoplayer2.extractor.ExtractorInput;
+import com.google.android.exoplayer2.source.sabr.GoogleVideoHosts;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.BrokenPartError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.BrokenResponseError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.MediaSegmentMismatchError;
@@ -110,7 +111,10 @@ public class SabrStream {
     private int sqMismatchForwardCount;
     private int sqMismatchBacktrackCount;
     private boolean receivedNewSegments;
-    private String url;
+    /**
+     * Set from the other tracks' loader threads too (see SabrManifest#maybeUseNextCdn, #followRedirect)
+     */
+    private volatile String url;
     private List<? extends  SabrPart> multiResult = null;
     private int segmentItag = -1;
     private long segmentSequenceNumber = -1;
@@ -123,6 +127,10 @@ public class SabrStream {
     @Nullable private static volatile BackoffListener backoffListener;
     @Nullable private static volatile ProtectionStatusListener protectionStatusListener;
     @Nullable private static volatile RedirectListener redirectListener;
+    /**
+     * Of this stream, told its redirects (see setOnRedirected)
+     */
+    @Nullable private volatile RedirectListener onRedirected;
     @Nullable private final String videoId;
     /**
      * The server's last word on the poToken, which each response has (see ProtectionStatusListener), null before the first
@@ -200,6 +208,13 @@ public class SabrStream {
 
     public static void setRedirectListener(@Nullable RedirectListener listener) {
         redirectListener = listener;
+    }
+
+    /**
+     * Told this stream's redirects, before the app's listener (see SabrManifest#getSabrStream: the other track's stream goes there too)
+     */
+    public void setOnRedirected(@Nullable RedirectListener listener) {
+        onRedirected = listener;
     }
 
     private static class NoSegmentsTracker {
@@ -534,6 +549,13 @@ public class SabrStream {
     }
 
     /**
+     * See SabrProcessor#getEndSegmentNumber
+     */
+    public long getEndSegmentNumber(int iTag) {
+        return processor.getEndSegmentNumber(iTag);
+    }
+
+    /**
      * See SabrProcessor#getResponseFirstHeader
      */
     @Nullable
@@ -771,6 +793,14 @@ public class SabrStream {
 
         String fromUrl = this.url;
         setUrl(sabrRedirect.getRedirectUrl());
+        // The next streams whose first network is this one may be started where it sent this one (see SabrCdnSelector)
+        GoogleVideoHosts.markNetworkRedirected(fromUrl, this.url);
+        RedirectListener own = onRedirected;
+
+        if (own != null) {
+            own.onRedirect(fromUrl, this.url);
+        }
+
         RedirectListener listener = redirectListener;
 
         if (listener != null) {

@@ -50,7 +50,8 @@ public final class DataSpec {
         FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN,
         FLAG_ALLOW_CACHE_FRAGMENTATION,
         FLAG_INITIALIZATION,
-        FLAG_AFTER_SEEK
+        FLAG_AFTER_SEEK,
+        FLAG_MEDIA_AT_LINE_SPEED
       })
   public @interface Flags {}
   /**
@@ -86,6 +87,13 @@ public final class DataSpec {
    * another connection when the first doesn't answer soon (see the app's SabrInitRetryDataSource).
    */
   public static final int FLAG_AFTER_SEEK = 1 << 5; // 32
+  /**
+   * MOD: a media request whose answer the server sends as fast as the connection goes: a video's, and a SABR live stream's that is
+   * behind its head (see DefaultSabrChunkSource#getMediaRequestFlags). Not a live stream's at its head, which its server may hold (see
+   * DefaultSabrChunkSource#maybeWaitForLiveSegment). A source may end one that crawls where it got to, for the rest to be asked for
+   * again (see the app's CrawlCutDataSource).
+   */
+  public static final int FLAG_MEDIA_AT_LINE_SPEED = 1 << 6; // 64
 
   /**
    * The set of HTTP methods that are supported by ExoPlayer {@link HttpDataSource}s. One of {@link

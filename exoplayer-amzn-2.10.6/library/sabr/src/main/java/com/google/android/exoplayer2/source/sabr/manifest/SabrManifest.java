@@ -114,6 +114,12 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      */
     @VisibleForTesting
     static final long MIN_SESSION_LIFETIME_MS = 60_000;
+    /**
+     * A renewal for crawling requests (see requestSessionRenewal) isn't asked for again this soon: a line that slowed for good crawls
+     * with every session, and each ask is a player request
+     */
+    @VisibleForTesting
+    static final long MIN_RENEWAL_INTERVAL_MS = 2 * 60_000;
 
     private final String videoId;
     /**
@@ -149,10 +155,23 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
     static final String SESSION_ASKED = "server-asked";
     static final String SESSION_ASKED_WITH_TOKEN = "server-asked with a token";
     static final String SESSION_REFETCHED = "refetched";
+    static final String SESSION_RENEWED = "renewed";
+    /**
+     * Why a session asked for for crawling requests wasn't swapped in (see SessionRenewalListener)
+     */
+    public static final String RENEWAL_NONE_CAME = "none came";
+    public static final String RENEWAL_CAME_LATE = "came after another one was swapped in";
+    @Nullable private static volatile SessionRenewalListener sessionRenewalListener;
     /**
      * When the new session being asked for was (SystemClock#elapsedRealtime), -1 for none
      */
     private long sessionRefreshStartMs = -1;
+    /**
+     * When the renewal under way for crawling requests was asked for (see requestSessionRenewal), -1 for none; when the last one was, -1
+     * for none yet
+     */
+    private long sessionRenewalStartMs = -1;
+    private long lastRenewalAskMs = -1;
     /**
      * A new session was asked for and not had, or didn't help: the next ask for one fails the stream, which the app reloads with the
      * video. Not after another one was swapped in (see refreshSession).
@@ -363,10 +382,31 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         );
         // The server's media headers of a live stream have no duration: estimated from the target (see SabrProcessor)
         sabrStream.setLive(isLive);
+        SabrStream redirected = sabrStream;
+        sabrStream.setOnRedirected((fromUrl, toUrl) -> followRedirect(redirected, fromUrl, toUrl));
 
         sabrStreams.put(trackType, sabrStream);
 
         return sabrStream;
+    }
+
+    /**
+     * A track's stream was redirected (see SabrStream#processSabrRedirect): the other tracks' streams still at the URL it was sent from
+     * go there too. Each walked the same redirect chain on its own before, a request each: WE0VWJ64 12:55:02, the audio hung on a host
+     * the video had already been sent away from. One elsewhere by now (its own redirect, a move to the next host) stays where it is.
+     * On the redirected track's loader thread.
+     */
+    private synchronized void followRedirect(SabrStream redirected, @Nullable String fromUrl, String toUrl) {
+        if (fromUrl == null) {
+            return;
+        }
+
+        for (SabrStream sabrStream : sabrStreams.values()) {
+            if (sabrStream != redirected && fromUrl.equals(sabrStream.getUrl()) && sabrStream.acceptsUrl(toUrl)) {
+                Log.d(TAG, "The other track follows the redirect: %s", toUrl);
+                sabrStream.setServerAbrStreamingUrl(toUrl);
+            }
+        }
     }
 
     /**
@@ -430,7 +470,9 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
 
             long nowMs = SystemClock.elapsedRealtime();
 
-            if (sessionStartMs != -1 && nowMs - sessionStartMs < MIN_SESSION_LIFETIME_MS) {
+            // Not one renewed for crawling requests (see requestSessionRenewal): it was fetched with no reload token, which the server may
+            // ask for in its own words, and its ask then isn't a sign a session it asked for didn't help
+            if (sessionStartMs != -1 && !SESSION_RENEWED.equals(sessionOrigin) && nowMs - sessionStartMs < MIN_SESSION_LIFETIME_MS) {
                 Log.e(TAG, "Asked for a new session %s ms after the last one: it didn't help", nowMs - sessionStartMs);
                 isSessionRefreshFailed = true;
                 return false;
@@ -498,6 +540,119 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         sessionOrigin = pendingSessionOrigin != null ? pendingSessionOrigin : SESSION_ASKED;
 
         return true;
+    }
+
+    /**
+     * The stream's requests crawl on host after host (see the app's CrawlCutDataSource): a new session is asked for before the buffer
+     * runs out, and swapped in when it comes while the player plays what it buffered, as a server's ask's is (see requestSessionRefresh).
+     * Unlike that one, the requests aren't held for it: this session still answers, slowly. KQTV8EAX #2: 4K60 at 48 Mbps for 3m32s, then
+     * a video response crawled at 5.5 Mbps on server 1, the next host's at 1.85 Mbps, and the next one at 280 kbps for 29 s; the buffer
+     * ran out, and the reload 26 s into the stall, on other servers, played at once. Once a session, not while a new one is asked for,
+     * and not within MIN_RENEWAL_INTERVAL_MS of the last ask.
+     *
+     * @param requestSessionId of the session the crawling request was made with (see getSessionId)
+     * @return whether one was asked for
+     */
+    public boolean requestSessionRenewal(int requestSessionId) {
+        SessionRefresher refresher;
+        int renewedSessionId;
+
+        synchronized (this) {
+            long nowMs = SystemClock.elapsedRealtime();
+
+            // Made with the session before (one came meanwhile), no refresher, or one asked for already
+            if (requestSessionId != sessionId || sessionRefresher == null || isLive() || isSessionRefreshPending()
+                    || sessionRenewalStartMs != -1 && nowMs - sessionRenewalStartMs < SESSION_REFRESH_TIMEOUT_MS) {
+                return false;
+            }
+
+            if (lastRenewalAskMs != -1 && nowMs - lastRenewalAskMs < MIN_RENEWAL_INTERVAL_MS) {
+                Log.d(TAG, "Crawling again %s ms after the last renewal: not asked again", nowMs - lastRenewalAskMs);
+                return false;
+            }
+
+            Log.d(TAG, "The requests of %s crawl on its hosts: asking for a new session", videoId);
+            sessionRenewalStartMs = nowMs;
+            lastRenewalAskMs = nowMs;
+            refresher = sessionRefresher;
+            renewedSessionId = sessionId;
+        }
+
+        // Not holding the lock: the callback may come at once
+        try {
+            refresher.refresh(null, session -> onSessionRenewed(renewedSessionId, session));
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Session renewal failed to start: %s", e.getMessage());
+            onSessionRenewed(renewedSessionId, null);
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param renewedSessionId of the session in use when the renewal was asked for
+     * @return whether the session was swapped in
+     */
+    private boolean onSessionRenewed(int renewedSessionId, @Nullable SabrSession session) {
+        String failure = swapInRenewedSession(renewedSessionId, session);
+        SessionRenewalListener listener = sessionRenewalListener;
+
+        // Not holding the lock: the listener is the app's
+        if (failure != null && listener != null) {
+            try {
+                listener.onSessionRenewalFailed(failure);
+            } catch (RuntimeException e) {
+                // The stream goes on without it
+                Log.e(TAG, "Session renewal listener failed: %s", e.getMessage());
+            }
+        }
+
+        return failure == null;
+    }
+
+    /**
+     * @return why the session asked for wasn't swapped in, one of the RENEWAL_ reasons or the session's rejection (see getRejection):
+     * null when it was
+     */
+    @Nullable
+    private synchronized String swapInRenewedSession(int renewedSessionId, @Nullable SabrSession session) {
+        sessionRenewalStartMs = -1;
+
+        if (renewedSessionId != sessionId) {
+            Log.w(TAG, "A renewed session came after another one was swapped in");
+            return RENEWAL_CAME_LATE;
+        }
+
+        String rejection = session != null ? getRejection(session) : RENEWAL_NONE_CAME;
+
+        if (rejection != null) {
+            Log.e(TAG, "No renewed session: %s", rejection);
+            return rejection;
+        }
+
+        refreshSession(session.serverAbrStreamingUrl, session.videoPlaybackUstreamerConfig, session.poToken);
+        sessionOrigin = SESSION_RENEWED;
+
+        return null;
+    }
+
+    /**
+     * Told why a session asked for for crawling requests (see requestSessionRenewal) wasn't swapped in, e.g. for the app's record of the
+     * crawl that asked: YB67TAES #2's said a session was asked for 20.5 s before its stall, and nothing said whether one ever came, or
+     * why not. One never answered at all tells nothing. On the thread the session's answer came on.
+     */
+    public interface SessionRenewalListener {
+        /**
+         * @param reason RENEWAL_NONE_CAME (the player response couldn't be fetched, or had no SABR streams), RENEWAL_CAME_LATE (another
+         * session was swapped in before it came), or what was wrong with the session that came: "of the client X, not Y", "of another
+         * broadcast", "without the format 248"
+         */
+        void onSessionRenewalFailed(String reason);
+    }
+
+    public static void setSessionRenewalListener(@Nullable SessionRenewalListener listener) {
+        sessionRenewalListener = listener;
     }
 
     /**

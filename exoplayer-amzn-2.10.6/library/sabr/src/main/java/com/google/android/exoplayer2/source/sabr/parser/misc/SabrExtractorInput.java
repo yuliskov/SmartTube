@@ -21,6 +21,11 @@ public final class SabrExtractorInput implements ExtractorInput {
     private static final String TAG = SabrExtractorInput.class.getSimpleName();
     private static final boolean ALLOW_END_OF_INPUT = true;
     private static final int MIN_SWALLOW_BACKOFF_MS = 15_000; // 15 sec
+    /**
+     * Whether an init request's answer is read to its end, its connection kept for the next request, rather than cut at its init
+     * segment (see fetchData): set by the app, null for never
+     */
+    private static volatile InitReadPolicy sInitReadPolicy;
     private final SabrStream sabrStream;
     private ExtractorInput input;
     private long position;
@@ -260,8 +265,11 @@ public final class SabrExtractorInput implements ExtractorInput {
             // FIX: the init chunk's request is answered with the init segment, then a whole media segment (several MB in 4K).
             // Read to the end, it was thrown away and only then asked for again by the first media chunk: the video started
             // seconds later. Everything the next request needs (the cookie, the formats) comes before the init segment.
+            // Not on a path whose new connections are slow (see setInitReadPolicy): HTTP/1.1 drops the connection of an answer cut, and
+            // the first media chunk paid a new one, 2-7 s on two Shields' paths (23 starts of Z6EFKABX, PEXG2QKG and others). The rest
+            // of the answer is one segment, read on the connection there already.
             if (sabrPart instanceof MediaSegmentEndSabrPart && ((MediaSegmentEndSabrPart) sabrPart).isInitSegment
-                    && sabrStream.isInitRequest()) {
+                    && sabrStream.isInitRequest() && !isInitReadToEnd()) {
                 tellInitResponse("read to its init segment, the rest skipped");
                 isInitEnded = true;
                 maybeThrowBackoffRequested(); // its policy came before the init segment
@@ -450,6 +458,26 @@ public final class SabrExtractorInput implements ExtractorInput {
 
     private long getAdvance() {
         return position - startPosition;
+    }
+
+    /**
+     * Whether an init request's answer is read to its end (see fetchData)
+     */
+    public interface InitReadPolicy {
+        boolean isReadToEnd();
+    }
+
+    /**
+     * @param policy null: cut at the init segment always
+     */
+    public static void setInitReadPolicy(InitReadPolicy policy) {
+        sInitReadPolicy = policy;
+    }
+
+    private static boolean isInitReadToEnd() {
+        InitReadPolicy policy = sInitReadPolicy;
+
+        return policy != null && policy.isReadToEnd();
     }
 
     private static void throwEOFException() throws EOFException {

@@ -2,6 +2,7 @@ package com.google.android.exoplayer2.source.sabr.manifest;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.google.android.exoplayer2.source.sabr.GoogleVideoHosts;
@@ -108,6 +109,76 @@ public class SabrCdnSelectorTest {
 
         assertFalse(selector.maybeAdvance(PRIMARY_URL));
         assertEquals(malformedUrl, selector.getCurrentUrl());
+    }
+
+    /**
+     * WE0VWJ64: 35 of 72 starts had their init requests answered with a redirect, and the next video asked the network that had just
+     * redirected first again. Where the last stream ended up is this URL's other host's network: that one is asked first.
+     */
+    @Test
+    public void theOtherHostIsAskedFirstWhenTheFirstNetworkJustRedirectedThere() {
+        GoogleVideoHosts.markNetworkRedirected("https://rr3---sn-primary.googlevideo.com/videoplayback?rn=1",
+                "https://rr2---sn-secondary.googlevideo.com/videoplayback?redirect_counter=1");
+
+        SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
+
+        assertEquals(FALLBACK_URL, selector.getCurrentUrl());
+        // Told with the stream's first request to it
+        GoogleVideoHosts.Redirected followed = GoogleVideoHosts.pollRedirectFollowed(FALLBACK_URL);
+        assertEquals("sn-primary", followed.fromNetwork);
+        assertEquals("sn-secondary", followed.network);
+        // Its first host is what it falls back to
+        assertTrue(selector.maybeAdvance(FALLBACK_URL));
+        assertEquals(PRIMARY_URL, selector.getCurrentUrl());
+        assertFalse(selector.maybeAdvance(PRIMARY_URL));
+    }
+
+    @Test
+    public void redirectsInARowAreFollowedToTheOtherHostsNetwork() {
+        GoogleVideoHosts.markNetworkRedirected("https://rr3---sn-primary.googlevideo.com/videoplayback",
+                "https://rr2---sn-elsewhere.googlevideo.com/videoplayback");
+        GoogleVideoHosts.markNetworkRedirected("https://rr2---sn-elsewhere.googlevideo.com/videoplayback",
+                "https://rr2---sn-secondary.googlevideo.com/videoplayback");
+
+        assertEquals(FALLBACK_URL, new SabrCdnSelector(PRIMARY_URL).getCurrentUrl());
+    }
+
+    /**
+     * Only a host the signed URL names can be asked ahead of a redirect
+     */
+    @Test
+    public void aRedirectToAnotherNetworkThanTheUrlsChangesNothing() {
+        GoogleVideoHosts.markNetworkRedirected("https://rr3---sn-primary.googlevideo.com/videoplayback",
+                "https://rr2---sn-elsewhere.googlevideo.com/videoplayback");
+
+        SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
+
+        assertEquals(PRIMARY_URL, selector.getCurrentUrl());
+        assertNull(GoogleVideoHosts.pollRedirectFollowed(FALLBACK_URL));
+        assertTrue(selector.maybeAdvance(PRIMARY_URL));
+        assertEquals(FALLBACK_URL, selector.getCurrentUrl());
+    }
+
+    /**
+     * Where the redirects led redirected itself, back or on: no end to start at
+     */
+    @Test
+    public void theOtherHostIsntAskedFirstWhenItsNetworkRedirectedToo() {
+        GoogleVideoHosts.markNetworkRedirected("https://rr3---sn-primary.googlevideo.com/videoplayback",
+                "https://rr2---sn-secondary.googlevideo.com/videoplayback");
+        GoogleVideoHosts.markNetworkRedirected("https://rr2---sn-secondary.googlevideo.com/videoplayback",
+                "https://rr3---sn-primary.googlevideo.com/videoplayback");
+
+        assertEquals(PRIMARY_URL, new SabrCdnSelector(PRIMARY_URL).getCurrentUrl());
+    }
+
+    @Test
+    public void theOtherHostIsntAskedFirstWhenItsNetworkFailed() {
+        GoogleVideoHosts.markNetworkRedirected("https://rr3---sn-primary.googlevideo.com/videoplayback",
+                "https://rr2---sn-secondary.googlevideo.com/videoplayback");
+        GoogleVideoHosts.markNetworkFailed(FALLBACK_URL);
+
+        assertEquals(PRIMARY_URL, new SabrCdnSelector(PRIMARY_URL).getCurrentUrl());
     }
 
     @Test

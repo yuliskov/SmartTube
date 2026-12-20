@@ -63,7 +63,7 @@ public class SabrManifestPinnedLiveTest {
         when(formatInfo.getClientInfo()).thenReturn(clientInfo);
         when(formatInfo.getLengthSeconds()).thenReturn(isLive ? "0" : "60");
         when(formatInfo.isLive()).thenReturn(isLive);
-        when(formatInfo.isLiveDvrDisabled()).thenReturn(isLiveDvrDisabled);
+        when(formatInfo.isLiveDvrEnabled()).thenReturn(!isLiveDvrDisabled);
         when(formatInfo.getVideoId()).thenReturn("iioKLQTmkIk");
         when(formatInfo.getServerAbrStreamingUrl()).thenReturn("https://media.example/videoplayback");
         when(formatInfo.getVideoPlaybackUstreamerConfig()).thenReturn("Cg==");
