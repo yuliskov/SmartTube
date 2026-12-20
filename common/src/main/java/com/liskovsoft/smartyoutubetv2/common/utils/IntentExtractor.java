@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 public class IntentExtractor {
     public static final String RESTART_INTENT = "RESTART_INTENT";
     public static final String INCOGNITO_INTENT = "INCOGNITO_INTENT";
+    public static final String ADD_TO_QUEUE_INTENT = "add_to_queue";
     private static final String TAG = IntentExtractor.class.getSimpleName();
     /**
      * Browser: https://www.youtube.com/results?search_query=twice<br/>
@@ -62,7 +63,7 @@ public class IntentExtractor {
                 // temp solution: use one video from the list
                 videoId = idList.split(",")[0];
             } else if (VND_SCHEME.equals(uri.getScheme())) {
-                videoId = uri.getHost();
+                videoId = extractVndVideoId(uri);
             } else {
                 // Suppose that link type is https://youtu.be/lBeMDqcWTG8
                 videoId = uri.getLastPathSegment();
@@ -167,6 +168,38 @@ public class IntentExtractor {
         UrlQueryString parser = UrlQueryStringFactory.parse(extractUri(intent));
 
         return parser.get(PLAYLIST_KEY);
+    }
+
+    /**
+     * Handles both forms:<br/>
+     * vnd.youtube://8kKDjRmHp0g (hierarchical, id is the host)<br/>
+     * vnd.youtube:8kKDjRmHp0g (opaque, host is null)<br/>
+     * vnd.youtube:8kKDjRmHp0g?t=30 (opaque, host is null)
+     */
+    private static String extractVndVideoId(Uri uri) {
+        String host = uri.getHost();
+
+        if (host != null) {
+            return host;
+        }
+
+        String ssp = uri.getSchemeSpecificPart();
+
+        if (ssp == null) {
+            return null;
+        }
+
+        if (ssp.startsWith("//")) {
+            ssp = ssp.substring(2);
+        }
+
+        int queryStart = ssp.indexOf('?');
+
+        if (queryStart != -1) {
+            ssp = ssp.substring(0, queryStart);
+        }
+
+        return ssp;
     }
 
     private static boolean isValid(String videoId) {
@@ -335,6 +368,15 @@ public class IntentExtractor {
 
     public static boolean isRestartIntent(Intent intent) {
         return intent != null && intent.getBooleanExtra(RESTART_INTENT, false);
+    }
+
+    /**
+     * Add the video to the playback queue instead of interrupting what is playing.<br/>
+     * Example: am start -a android.intent.action.VIEW -d 'https://youtu.be/VIDEO_ID' --ez add_to_queue true
+     */
+    public static boolean isAddToQueueIntent(Intent intent) {
+        return intent != null && (intent.getBooleanExtra(ADD_TO_QUEUE_INTENT, false)
+                || "true".equals(intent.getStringExtra(ADD_TO_QUEUE_INTENT)));
     }
 
     public static boolean isIncognitoIntent(Intent intent) {

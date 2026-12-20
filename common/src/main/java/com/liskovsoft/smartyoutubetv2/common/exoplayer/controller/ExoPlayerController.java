@@ -13,6 +13,7 @@ import com.google.android.exoplayer2.SimpleExoPlayer;
 import com.google.android.exoplayer2.source.MediaSource;
 import com.google.android.exoplayer2.source.MergingMediaSource;
 import com.google.android.exoplayer2.source.TrackGroupArray;
+import com.google.android.exoplayer2.source.sabr.manifest.SabrManifest;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.trackselection.TrackSelection;
 import com.google.android.exoplayer2.trackselection.TrackSelectionArray;
@@ -21,6 +22,7 @@ import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.BuildConfig;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.LiveStateProvider;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.ExoMediaSourceFactory;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.errors.TrackErrorFixer;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.VolumeBooster;
@@ -39,13 +41,12 @@ import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.util.List;
 
-public class ExoPlayerController implements Player.EventListener {
+public class ExoPlayerController implements Player.EventListener, LiveStateProvider {
     private static final String TAG = ExoPlayerController.class.getSimpleName();
     private final Context mContext;
     private final ExoMediaSourceFactory mMediaSourceFactory;
     private final TrackSelectorManager mTrackSelectorManager;
     private final TrackInfoFormatter2 mTrackFormatter;
-    private final TrackErrorFixer mTrackErrorFixer;
     private boolean mOnSourceChanged;
     private WeakReference<Video> mVideo;
     private final PlayerEventListener mEventListener;
@@ -58,13 +59,12 @@ public class ExoPlayerController implements Player.EventListener {
     public ExoPlayerController(Context context, PlayerEventListener eventListener) {
         PlayerTweaksData playerTweaksData = PlayerTweaksData.instance(context);
         mContext = context.getApplicationContext();
-        mMediaSourceFactory = new ExoMediaSourceFactory(context);
         mTrackSelectorManager = new TrackSelectorManager(context);
+        mMediaSourceFactory = new ExoMediaSourceFactory(context);
         mTrackFormatter = new TrackInfoFormatter2();
         mTrackFormatter.enableBitrate(PlayerTweaksData.instance(context).isQualityInfoBitrateEnabled());
-        mTrackErrorFixer = new TrackErrorFixer(mTrackSelectorManager);
 
-        mMediaSourceFactory.setTrackErrorFixer(mTrackErrorFixer);
+        mMediaSourceFactory.setTrackErrorFixer(new TrackErrorFixer(mTrackSelectorManager));
         mEventListener = eventListener;
         
         applyShield720pFix();
@@ -121,6 +121,28 @@ public class ExoPlayerController implements Player.EventListener {
         openMediaSource(new MergingMediaSource(dashMediaSource, hlsMediaSource));
     }
 
+    /**
+     * Rewind is forbidden (live stream without DVR)
+     */
+    @Override
+    public boolean isSeekBlocked() {
+        return false;
+    }
+
+    /**
+     * Sabr timeline is static (fake long duration). The real end of the live stream is the video's live duration (as for DASH).
+     * @return live duration or -1 if unknown
+     */
+    @Override
+    public long getLiveDurationMs() {
+        return getVideo() != null ? getVideo().getLiveDurationMs() : -1;
+    }
+
+    @Override
+    public long getLiveStartMs() {
+        return 0;
+    }
+
     private void openMediaSource(MediaSource mediaSource) {
         resetPlayerState(); // fixes occasional video artifacts and problems with quality switching
         setQualityInfo("");
@@ -145,8 +167,9 @@ public class ExoPlayerController implements Player.EventListener {
      * (e.g. 302200 when duration is 302000).
      */
     public void setPositionMs(long positionMs) {
-        // Url list videos at load stage has undefined (-1) length. So, we need to remove length check.
-        if (mPlayer != null && positionMs >= 0 && positionMs <= getDurationMs()) {
+        // NOTE: Url list videos at load stage has undefined (-1) duration
+        // NOTE: Avoid to check live streams duration here as ones may have undefined (-1) duration on loading stage.
+        if (mPlayer != null && positionMs >= 0) {
             mPlayer.seekTo(positionMs);
         }
     }
@@ -157,7 +180,18 @@ public class ExoPlayerController implements Player.EventListener {
         }
 
         long duration = mPlayer.getDuration();
-        return duration != C.TIME_UNSET ? duration : -1;
+
+        if (duration == C.TIME_UNSET) {
+            duration = -1;
+        }
+
+        if (duration != -1 && duration <= Video.MAX_LIVE_DURATION_MS) {
+            return duration;
+        }
+
+        long liveDurationMs = getLiveDurationMs();
+
+        return liveDurationMs != -1 ? liveDurationMs : duration;
     }
 
     public void setPlayWhenReady(boolean play) {
@@ -446,6 +480,20 @@ public class ExoPlayerController implements Player.EventListener {
     
     public void setOnVideoLoaded(Runnable onVideoLoaded) {
         mOnVideoLoaded = onVideoLoaded;
+    }
+
+    public Throwable getUnthrownError() {
+        if (mPlayer == null) {
+            return null;
+        }
+
+        Object manifest = mPlayer.getCurrentManifest();
+
+        if (manifest instanceof SabrManifest) {
+            return ((SabrManifest) manifest).getUnthrownError();
+        }
+
+        return null;
     }
 
     private void setQualityInfo(String qualityInfoStr) {

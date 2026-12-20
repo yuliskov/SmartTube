@@ -362,6 +362,10 @@ public abstract class BasePlayerController implements PlayerEventListener {
         return getPlayer() != null && getPlayer().isEmbed();
     }
 
+    protected boolean isEmbedMuted() {
+        return getPlayer() != null && getPlayer().isEmbedMuted();
+    }
+
     protected ScreensaverManager getScreensaverManager() {
         Activity activity = getActivity();
         if (activity instanceof MotherActivity) {
