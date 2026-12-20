@@ -181,7 +181,12 @@ public class BlockedChannelData implements ProfileChangeListener {
         }
 
         if (channel.channelName != null) {
-            mChannelsByName.computeIfAbsent(channel.channelName, key -> new HashSet<>()).add(channel);
+            Set<Channel> sameName = mChannelsByName.get(channel.channelName);
+            if (sameName == null) {
+                sameName = new HashSet<>();
+                mChannelsByName.put(channel.channelName, sameName);
+            }
+            sameName.add(channel);
         }
     }
 
