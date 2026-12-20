@@ -14,6 +14,7 @@ import android.text.style.SubscriptSpan;
 import android.text.style.SuperscriptSpan;
 import android.text.style.UnderlineSpan;
 
+import com.google.android.exoplayer2.text.CaptionStyleCompat;
 import com.google.android.exoplayer2.text.Cue;
 import com.google.android.exoplayer2.text.SimpleSubtitleDecoder;
 import com.google.android.exoplayer2.text.Subtitle;
@@ -67,6 +68,7 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
 
       Map<String, Pen> pens = new HashMap<>();
       Map<String, Wp> wps = new HashMap<>();
+      Map<String, Ws> wss = new HashMap<>();
       List<Srv3Subtitle.Srv3Cue> cues = new ArrayList<>();
       StringBuilder paragraphBuilder = new StringBuilder(256);
 
@@ -78,8 +80,10 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
             parsePen(xmlParser, pens);
           } else if ("wp".equals(tagName)) {
             parseWp(xmlParser, wps);
+          } else if ("ws".equals(tagName)) {
+            parseWs(xmlParser, wss);
           } else if ("p".equals(tagName)) {
-            parseParagraph(xmlParser, pens, wps, cues, paragraphBuilder);
+            parseParagraph(xmlParser, pens, wps, wss, cues, paragraphBuilder);
           }
         }
         eventType = xmlParser.next();
@@ -182,10 +186,40 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
     String sz = parser.getAttributeValue(null, "sz");
     if (sz != null) {
       try {
-        pen.sz = Float.parseFloat(sz) / 100f;
+        // YouTube SRV3 font size formula: scale = 1.0 + (sz - 100) / 400.0
+        pen.sz = Math.max(0.5f, 1.0f + (Float.parseFloat(sz) - 100f) / 400f);
       } catch (NumberFormatException e) {
         // Ignore
       }
+    }
+
+    String et = parser.getAttributeValue(null, "et");
+    if (et != null) {
+      try {
+        int etVal = Integer.parseInt(et);
+        switch (etVal) {
+          case 0:
+            pen.et = CaptionStyleCompat.EDGE_TYPE_NONE;
+            break;
+          case 1:
+          case 4:
+            pen.et = CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW;
+            break;
+          case 2:
+            pen.et = CaptionStyleCompat.EDGE_TYPE_RAISED;
+            break;
+          case 3:
+            pen.et = CaptionStyleCompat.EDGE_TYPE_OUTLINE;
+            break;
+        }
+      } catch (NumberFormatException e) {
+        // Ignore
+      }
+    }
+
+    String ec = parser.getAttributeValue(null, "ec");
+    if (ec != null) {
+      pen.ec = parseSrv3Color(ec);
     }
 
     String of = parser.getAttributeValue(null, "of");
@@ -237,6 +271,25 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
     wps.put(id, wp);
   }
 
+  private void parseWs(XmlPullParser parser, Map<String, Ws> wss) {
+    String id = parser.getAttributeValue(null, "id");
+    if (id == null) {
+      return;
+    }
+    Ws ws = new Ws();
+
+    String juStr = parser.getAttributeValue(null, "ju");
+    if (juStr != null) {
+      try {
+        ws.ju = Integer.parseInt(juStr);
+      } catch (NumberFormatException e) {
+        // Ignore
+      }
+    }
+
+    wss.put(id, ws);
+  }
+
   private static class SpanInfo {
     int start;
     int end;
@@ -248,6 +301,7 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
       XmlPullParser parser,
       Map<String, Pen> pens,
       Map<String, Wp> wps,
+      Map<String, Ws> wss,
       List<Srv3Subtitle.Srv3Cue> cues,
       StringBuilder paragraphBuilder)
       throws XmlPullParserException, IOException {
@@ -280,7 +334,10 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
     if (wp == null && wps.containsKey("0")) {
       wp = wps.get("0");
     }
-    
+
+    String wsId = parser.getAttributeValue(null, "ws");
+    Ws ws = wsId != null ? wss.get(wsId) : null;
+
     String defaultPenId = parser.getAttributeValue(null, "p");
 
     paragraphBuilder.setLength(0);
@@ -372,7 +429,7 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
       if (defaultPen != null) {
         applyPen(defaultPen, intervalBuilder, 0, fullText.length());
       }
-      Cue cue = buildCue(intervalBuilder, wp);
+      Cue cue = buildCue(intervalBuilder, wp, ws);
       cues.add(new Srv3Subtitle.Srv3Cue(cue, startTimeUs, endTimeUs));
       return;
     }
@@ -400,7 +457,7 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
           applyPen(pen, intervalBuilder, info.start, info.end);
         }
       }
-      Cue cue = buildCue(intervalBuilder, wp);
+      Cue cue = buildCue(intervalBuilder, wp, ws);
       cues.add(new Srv3Subtitle.Srv3Cue(cue, startTimeUs, endTimeUs));
       return;
     }
@@ -418,27 +475,54 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
       SpannableStringBuilder intervalBuilder = new SpannableStringBuilder(fullText);
 
       // Apply styling:
-      // Active spans get styled. All upcoming spans get hidden with a single transparent span.
-      int firstFutureStart = -1;
+      // Active spans get full styling. Upcoming spans keep their layout metrics (bold/size)
+      // so lines don't jump, and are hidden with Srv3InvisibleSpan (clearing color, bg, AND shadow).
       for (SpanInfo info : spanInfos) {
         if (info.start >= info.end) {
           continue;
         }
+        Pen pen = info.penId != null ? pens.get(info.penId) : defaultPen;
         if (info.offsetUs <= currentOffsetUs) {
-          Pen pen = info.penId != null ? pens.get(info.penId) : defaultPen;
           applyPen(pen, intervalBuilder, info.start, info.end);
-        } else if (firstFutureStart == -1 || info.start < firstFutureStart) {
-          firstFutureStart = info.start;
+        } else {
+          applyHiddenPen(pen, intervalBuilder, info.start, info.end);
         }
       }
 
-      if (firstFutureStart != -1 && firstFutureStart < fullText.length()) {
-        intervalBuilder.setSpan(new ForegroundColorSpan(Color.TRANSPARENT), firstFutureStart, fullText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-      }
-
-      Cue cue = buildCue(intervalBuilder, wp);
+      Cue cue = buildCue(intervalBuilder, wp, ws);
       cues.add(new Srv3Subtitle.Srv3Cue(cue, intervalStartUs, intervalEndUs));
     }
+  }
+
+  private void applyHiddenPen(Pen pen, SpannableStringBuilder builder, int start, int end) {
+    if (start >= end) {
+      return;
+    }
+
+    // Preserve layout metrics so word positions stay rock-steady as words reveal
+    if (pen != null) {
+      if (pen.b && pen.i) {
+        builder.setSpan(new StyleSpan(Typeface.BOLD_ITALIC), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      } else if (pen.b) {
+        builder.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      } else if (pen.i) {
+        builder.setSpan(new StyleSpan(Typeface.ITALIC), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      }
+
+      if (pen.sz != null && pen.sz > 0 && Math.abs(pen.sz - 1.0f) > 0.001f) {
+        builder.setSpan(new RelativeSizeSpan(pen.sz), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      }
+
+      if (pen.of != null) {
+        if (pen.of == 0) {
+          builder.setSpan(new SubscriptSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } else if (pen.of == 2) {
+          builder.setSpan(new SuperscriptSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+      }
+    }
+
+    builder.setSpan(new Srv3InvisibleSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
   }
 
   private void applyPen(Pen pen, SpannableStringBuilder builder, int start, int end) {
@@ -458,7 +542,10 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
       builder.setSpan(new UnderlineSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    if (pen.fc != null) {
+    boolean isInvisible = pen.fc != null && Color.alpha(pen.fc) == 0;
+    if (isInvisible) {
+      builder.setSpan(new Srv3InvisibleSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    } else if (pen.fc != null) {
       builder.setSpan(new ForegroundColorSpan(pen.fc), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
@@ -466,7 +553,7 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
       builder.setSpan(new BackgroundColorSpan(pen.bc), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    if (pen.sz != null && pen.sz > 0) {
+    if (pen.sz != null && pen.sz > 0 && Math.abs(pen.sz - 1.0f) > 0.001f) {
       builder.setSpan(new RelativeSizeSpan(pen.sz), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
@@ -477,9 +564,14 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
         builder.setSpan(new SuperscriptSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       }
     }
+
+    if (!isInvisible && pen.et != null) {
+      int edgeColor = pen.ec != null ? pen.ec : Color.BLACK;
+      builder.setSpan(new Srv3EdgeSpan(pen.et, edgeColor), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
   }
 
-  private Cue buildCue(CharSequence text, Wp wp) {
+  private Cue buildCue(CharSequence text, Wp wp, Ws ws) {
     if (wp == null) {
       return new Cue(text);
     }
@@ -565,7 +657,15 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
     }
     
     Layout.Alignment alignment = Layout.Alignment.ALIGN_CENTER;
-    if (positionAnchor == Cue.ANCHOR_TYPE_START) {
+    if (ws != null && ws.ju != null) {
+      if (ws.ju == 0) {
+        alignment = Layout.Alignment.ALIGN_NORMAL;
+      } else if (ws.ju == 1) {
+        alignment = Layout.Alignment.ALIGN_OPPOSITE;
+      } else {
+        alignment = Layout.Alignment.ALIGN_CENTER;
+      }
+    } else if (positionAnchor == Cue.ANCHOR_TYPE_START) {
       alignment = Layout.Alignment.ALIGN_NORMAL;
     } else if (positionAnchor == Cue.ANCHOR_TYPE_END) {
       alignment = Layout.Alignment.ALIGN_OPPOSITE;
@@ -582,11 +682,17 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
     Integer bc;
     Float sz;
     Integer of;
+    Integer et;
+    Integer ec;
   }
 
   private static class Wp {
     Integer ap;
     Float ah;
     Float av;
+  }
+
+  private static class Ws {
+    Integer ju;
   }
 }

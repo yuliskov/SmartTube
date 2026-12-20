@@ -39,6 +39,7 @@ import android.text.style.StyleSpan;
 import android.util.DisplayMetrics;
 import com.google.android.exoplayer2.text.CaptionStyleCompat;
 import com.google.android.exoplayer2.text.Cue;
+import com.google.android.exoplayer2.text.srv3.Srv3EdgeSpan;
 import com.google.android.exoplayer2.util.Log;
 import com.google.android.exoplayer2.util.Util;
 import com.liskovsoft.sharedutils.misc.PaddingBackgroundColorSpan;
@@ -98,6 +99,10 @@ import com.liskovsoft.sharedutils.misc.RoundedBackgroundSpan;
 
   // Derived drawing variables.
   private StaticLayout textLayout;
+  private StaticLayout edgeLayout;
+  @CaptionStyleCompat.EdgeType
+  private int effectiveEdgeType;
+  private int effectiveEdgeColor;
   private int textLeft;
   private int textTop;
   private int textPaddingX;
@@ -291,7 +296,35 @@ import com.liskovsoft.sharedutils.misc.RoundedBackgroundSpan;
 
     Alignment textAlignment = cueTextAlignment == null ? Alignment.ALIGN_CENTER : cueTextAlignment;
 
-    if (Color.alpha(backgroundColor) > 0) {
+    // Respect explicit SRV3 transparent background (bo="0") instead of overlaying the global box
+    boolean suppressGlobalBackground = false;
+    effectiveEdgeType = this.edgeType;
+    effectiveEdgeColor = this.edgeColor;
+    if (applyEmbeddedStyles && cueText instanceof Spanned) {
+      Spanned spanned = (Spanned) cueText;
+      BackgroundColorSpan[] bgSpans = spanned.getSpans(0, spanned.length(), BackgroundColorSpan.class);
+      if (bgSpans.length > 0) {
+        boolean hasOpaqueBg = false;
+        boolean hasTransparentBg = false;
+        for (BackgroundColorSpan bgSpan : bgSpans) {
+          if (Color.alpha(bgSpan.getBackgroundColor()) > 0) {
+            hasOpaqueBg = true;
+          } else {
+            hasTransparentBg = true;
+          }
+        }
+        if (hasTransparentBg && !hasOpaqueBg) {
+          suppressGlobalBackground = true;
+        }
+      }
+      Srv3EdgeSpan[] edgeSpans = spanned.getSpans(0, spanned.length(), Srv3EdgeSpan.class);
+      if (edgeSpans.length > 0) {
+        effectiveEdgeType = edgeSpans[0].edgeType;
+        effectiveEdgeColor = edgeSpans[0].edgeColor;
+      }
+    }
+
+    if (Color.alpha(backgroundColor) > 0 && !suppressGlobalBackground) {
       SpannableStringBuilder newCueText = new SpannableStringBuilder(cueText);
       // MOD: add subs bg padding
       //newCueText.setSpan(
@@ -367,6 +400,19 @@ import com.liskovsoft.sharedutils.misc.RoundedBackgroundSpan;
     // Update the derived drawing variables.
     this.textLayout = new StaticLayout(cueText, textPaint, textWidth, textAlignment, spacingMult,
         spacingAdd, true);
+    if (effectiveEdgeType == CaptionStyleCompat.EDGE_TYPE_OUTLINE && cueText instanceof Spanned) {
+      // Strip ForegroundColorSpans from the outline pass so the stroke uses effectiveEdgeColor
+      // (e.g. black border around colored SRV3 text), while preserving Srv3InvisibleSpan.
+      SpannableStringBuilder edgeText = new SpannableStringBuilder(cueText);
+      ForegroundColorSpan[] fgSpans = edgeText.getSpans(0, edgeText.length(), ForegroundColorSpan.class);
+      for (ForegroundColorSpan fgSpan : fgSpans) {
+        edgeText.removeSpan(fgSpan);
+      }
+      this.edgeLayout = new StaticLayout(edgeText, textPaint, textWidth, textAlignment, spacingMult,
+          spacingAdd, true);
+    } else {
+      this.edgeLayout = null;
+    }
     this.textLeft = textLeft;
     this.textTop = textTop;
     this.textPaddingX = textPaddingX;
@@ -417,19 +463,19 @@ import com.liskovsoft.sharedutils.misc.RoundedBackgroundSpan;
           paint);
     }
 
-    if (edgeType == CaptionStyleCompat.EDGE_TYPE_OUTLINE) {
+    if (effectiveEdgeType == CaptionStyleCompat.EDGE_TYPE_OUTLINE) {
       textPaint.setStrokeJoin(Join.ROUND);
       textPaint.setStrokeWidth(outlineWidth);
-      textPaint.setColor(edgeColor);
+      textPaint.setColor(effectiveEdgeColor);
       textPaint.setStyle(Style.FILL_AND_STROKE);
-      layout.draw(canvas);
-    } else if (edgeType == CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW) {
-      textPaint.setShadowLayer(shadowRadius, shadowOffset, shadowOffset, edgeColor);
-    } else if (edgeType == CaptionStyleCompat.EDGE_TYPE_RAISED
-        || edgeType == CaptionStyleCompat.EDGE_TYPE_DEPRESSED) {
-      boolean raised = edgeType == CaptionStyleCompat.EDGE_TYPE_RAISED;
-      int colorUp = raised ? Color.WHITE : edgeColor;
-      int colorDown = raised ? edgeColor : Color.WHITE;
+      (edgeLayout != null ? edgeLayout : layout).draw(canvas);
+    } else if (effectiveEdgeType == CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW) {
+      textPaint.setShadowLayer(shadowRadius, shadowOffset, shadowOffset, effectiveEdgeColor);
+    } else if (effectiveEdgeType == CaptionStyleCompat.EDGE_TYPE_RAISED
+        || effectiveEdgeType == CaptionStyleCompat.EDGE_TYPE_DEPRESSED) {
+      boolean raised = effectiveEdgeType == CaptionStyleCompat.EDGE_TYPE_RAISED;
+      int colorUp = raised ? Color.WHITE : effectiveEdgeColor;
+      int colorDown = raised ? effectiveEdgeColor : Color.WHITE;
       float offset = shadowRadius / 2f;
       textPaint.setColor(foregroundColor);
       textPaint.setStyle(Style.FILL);
@@ -510,6 +556,12 @@ import com.liskovsoft.sharedutils.misc.RoundedBackgroundSpan;
           }
         } else if (s1 instanceof RelativeSizeSpan) {
           if (((RelativeSizeSpan) s1).getSizeChange() != ((RelativeSizeSpan) s2).getSizeChange()) {
+            return false;
+          }
+        } else if (s1 instanceof Srv3EdgeSpan) {
+          Srv3EdgeSpan e1 = (Srv3EdgeSpan) s1;
+          Srv3EdgeSpan e2 = (Srv3EdgeSpan) s2;
+          if (e1.edgeType != e2.edgeType || e1.edgeColor != e2.edgeColor) {
             return false;
           }
         }
