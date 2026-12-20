@@ -10,6 +10,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerContr
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerUI;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.State;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.ExoFormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.ScreensaverManager;
@@ -474,6 +475,10 @@ public class VideoStateController extends BasePlayerController {
         if (getPlayerData().isSubtitlesPerChannelEnabled()) {
             result = getPlayerData().isSubtitlesPerChannelEnabled(getPlayer().getVideo().channelId)
                     ? getPlayerData().getLastSubtitleFormat() : FormatItem.SUBTITLE_NONE;
+        }
+
+        if (getPlayerData().isSubtitlesVideoLanguageEnabled()) {
+            result = ExoFormatItem.toVideoLanguage(result);
         }
 
         getPlayer().setFormat(result);

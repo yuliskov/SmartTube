@@ -21,6 +21,7 @@ public abstract class MediaTrack {
     public boolean isSelected;
     public boolean isSaved;
     public boolean isPreset;
+    public boolean isVideoLanguage;
     public int rendererIndex;
 
     public MediaTrack(int rendererIndex) {

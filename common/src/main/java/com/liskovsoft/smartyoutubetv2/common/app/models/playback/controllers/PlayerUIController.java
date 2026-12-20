@@ -32,6 +32,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMenuPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMenuPresenter.VideoMenuCallback;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AutoFrameRateSettingsPresenter;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.ExoFormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.SubtitleTrack;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
@@ -177,7 +178,7 @@ public class PlayerUIController extends BasePlayerController {
         // Match found
         if (matchedFormat != null) {
             FormatItem format = enabled ? FormatItem.SUBTITLE_NONE : matchedFormat;
-            getPlayer().setFormat(format);
+            getPlayer().setFormat(getPlayerData().isSubtitlesVideoLanguageEnabled() ? ExoFormatItem.toVideoLanguage(format) : format);
             getPlayerData().setFormat(format);
             getPlayer().setButtonState(R.id.lb_control_closed_captioning, !FormatItem.SUBTITLE_NONE.equals(matchedFormat) && !enabled ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
             enableSubtitleForChannel(!enabled);
@@ -234,6 +235,7 @@ public class PlayerUIController extends BasePlayerController {
         }));
 
         settingsPresenter.appendSingleSwitch(AppDialogUtil.createSubtitleChannelOption(getContext()));
+        settingsPresenter.appendSingleSwitch(AppDialogUtil.createSubtitleVideoLanguageOption(getContext(), this::applySubtitleLanguage));
 
         OptionCategory stylesCategory = AppDialogUtil.createSubtitleStylesCategory(getContext());
         settingsPresenter.appendRadioCategory(stylesCategory.title, stylesCategory.options);
@@ -245,6 +247,23 @@ public class PlayerUIController extends BasePlayerController {
         settingsPresenter.appendRadioCategory(positionCategory.title, positionCategory.options);
 
         settingsPresenter.showDialog(subtitlesOrigCategoryTitle, mSetSubtitleButtonState);
+    }
+
+    /**
+     * Apply the "video language" switch to the current video right away (if the subs are on)
+     */
+    private void applySubtitleLanguage() {
+        if (getPlayer() == null || FormatItem.SUBTITLE_NONE.equals(getPlayer().getSubtitleFormat())) {
+            return;
+        }
+
+        FormatItem format = getPlayerData().getLastSubtitleFormat();
+
+        if (format.isDefault()) {
+            return;
+        }
+
+        getPlayer().setFormat(getPlayerData().isSubtitlesVideoLanguageEnabled() ? ExoFormatItem.toVideoLanguage(format) : format);
     }
 
     private void onPlaylistAddClicked() {

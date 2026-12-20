@@ -356,6 +356,26 @@ public class ExoFormatItem implements FormatItem {
         return from(TYPE_AUDIO, TrackSelectorManager.RENDERER_INDEX_AUDIO, null, codec, 0, 0, 0, language, false, -1, false);
     }
 
+    /**
+     * Copy of the subtitle format that selects the subs in the video language instead (if the video has them)<br/>
+     * The original stays unmarked, so a manual pick from the menu still selects the exact track
+     */
+    public static FormatItem toVideoLanguage(FormatItem format) {
+        if (format == null || format.isDefault() || format.getType() != TYPE_SUBTITLE) {
+            return format;
+        }
+
+        ExoFormatItem copy = from(format.toString());
+
+        if (copy == null || copy.mTrack == null) {
+            return format;
+        }
+
+        copy.mTrack.isVideoLanguage = true;
+
+        return copy;
+    }
+
     public static FormatItem fromSubtitleParams(String langCode) {
         if (langCode != null) {
             // Only first part or lang code is accepted.
