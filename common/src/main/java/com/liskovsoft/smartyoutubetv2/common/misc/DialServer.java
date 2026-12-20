@@ -46,7 +46,7 @@ public class DialServer {
     private static final int SSDP_PORT = 1900;
     private static final String DIAL_ST = "urn:dial-multiscreen-org:service:dial:1";
     private static final String APP_NAME = "YouTube";
-    private static final int HTTP_PORT = 8090;
+    private static final int HTTP_PORT = 8765;
     private static final int MAX_BODY_SIZE = 16 * 1024;
     private static DialServer sInstance;
 
