@@ -135,7 +135,7 @@ public class PlayerUIController extends BasePlayerController {
 
         boolean isHandled = handleBackKey(keyCode) || handleMenuKey(keyCode)
                 || handleConfirmKey(keyCode) || handleStopKey(keyCode) || handleNumKeys(keyCode)
-                || handlePlayPauseKey(keyCode) || handleLeftRightSkip(keyCode) || handleUpDownSkip(keyCode)
+                || handlePlayPauseKey(keyCode) || handleLeftRightSkip(keyCode) || handleNoUiSeek(keyCode) || handleUpDownSkip(keyCode)
                 || handleUpSkip(keyCode);
 
         if (isHandled) {
@@ -806,6 +806,34 @@ public class PlayerUIController extends BasePlayerController {
         }
 
         return false;
+    }
+
+    /**
+     * Seek back/forward by the seek interval without showing the player UI or pausing (like the YouTube website).
+     */
+    private boolean handleNoUiSeek(int keyCode) {
+        if (getPlayer() == null || getPlayer().isOverlayShown() || getVideo() == null || !getPlayerData().isNoUiSeekEnabled()
+                || (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            return false;
+        }
+
+        long durationMs = getPlayer().getDurationMs();
+
+        if (durationMs <= 0) {
+            return false; // not loaded yet, fall back to the default seek ui
+        }
+
+        boolean forward = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
+        int stepMs = getPlayerData().getSeekIncrementMs();
+        long positionMs = getPlayer().getPositionMs() + (forward ? stepMs : -stepMs);
+        positionMs = Math.max(0, Math.min(positionMs, durationMs));
+
+        getPlayer().setPositionMs(positionMs);
+        getController(VideoStateController.class).onSeekPositionChanged(positionMs); // disable live window
+        MessageHelpers.showMessage(getContext(), String.format("%s%ss  %s",
+                forward ? "+" : "-", Helpers.toString(stepMs / 1_000f), ServiceHelper.millisToTimeText(positionMs)));
+
+        return true; // don't show ui
     }
 
     private boolean handleUpDownSkip(int keyCode) {

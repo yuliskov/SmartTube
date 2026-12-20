@@ -347,6 +347,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 option -> {
                     mPlayerTweaksData.setQuickSkipShortsEnabled(option.isSelected());
                     mGeneralData.resetDpadLeftRightSettings();
+                    mPlayerData.setNoUiSeekEnabled(false);
                 },
                 mPlayerTweaksData.isQuickSkipShortsEnabled()));
 
@@ -361,8 +362,17 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 option -> {
                     mPlayerTweaksData.setQuickSkipVideosEnabled(option.isSelected());
                     mGeneralData.resetDpadLeftRightSettings();
+                    mPlayerData.setNoUiSeekEnabled(false);
                 },
                 mPlayerTweaksData.isQuickSkipVideosEnabled()));
+
+        options.add(UiOptionItem.from(getContext().getString(R.string.player_no_ui_seek),
+                option -> {
+                    mPlayerTweaksData.resetDpadLeftRightSettings();
+                    mGeneralData.resetDpadLeftRightSettings();
+                    mPlayerData.setNoUiSeekEnabled(option.isSelected());
+                },
+                mPlayerData.isNoUiSeekEnabled()));
 
         options.add(UiOptionItem.from("Play/Pause -> OK",
                 option -> mGeneralData.setRemapPlayToOKEnabled(option.isSelected()),
@@ -372,6 +382,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 option -> {
                     mGeneralData.setRemapDpadLeftToVolumeEnabled(option.isSelected());
                     mPlayerTweaksData.resetDpadLeftRightSettings();
+                    mPlayerData.setNoUiSeekEnabled(false);
                 },
                 mGeneralData.isRemapDpadLeftToVolumeEnabled()));
 
