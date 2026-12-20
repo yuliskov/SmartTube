@@ -295,30 +295,58 @@ public class PlayerUIController extends BasePlayerController {
     }
 
     public static String getVideoSpokenLanguage(PlayerEngine player, List<FormatItem> subtitleFormats) {
-        // 1. Look for native auto-generated ASR subtitle track in the video
-        if (subtitleFormats != null) {
-            for (FormatItem item : subtitleFormats) {
-                if (item != null && !item.isDefault() && SubtitleTrack.isNativeAuto(item.getLanguage())) {
-                    String base = SubtitleTrack.getBaseLanguage(item.getLanguage());
-                    if (!base.isEmpty()) {
-                        return base;
-                    }
-                }
-            }
-        }
-
-        // 2. Check active audio format
+        // 1. Check active audio format first (authoritative when multi-language / auto-dubbed audio tracks exist)
         if (player != null && player.getAudioFormat() != null && !player.getAudioFormat().isDefault()) {
             String audioLang = player.getAudioFormat().getLanguage();
             if (audioLang != null) {
                 String base = SubtitleTrack.getBaseLanguage(audioLang);
-                if (!base.isEmpty()) {
+                if (!base.isEmpty() && !"und".equals(base)) {
                     return base;
                 }
             }
         }
 
-        // 3. Check first non-default manual subtitle track
+        // 2. Check available audio formats for an "(original)" track
+        // (handles early subtitle restoration/preloading before active audio track is selected)
+        if (player != null && player.getAudioFormats() != null) {
+            for (FormatItem audioItem : player.getAudioFormats()) {
+                if (audioItem != null && !audioItem.isDefault() && audioItem.getLanguage() != null) {
+                    String lower = audioItem.getLanguage().toLowerCase(java.util.Locale.ROOT);
+                    if (lower.contains("original")) {
+                        String base = SubtitleTrack.getBaseLanguage(audioItem.getLanguage());
+                        if (!base.isEmpty() && !"und".equals(base)) {
+                            return base;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Look for native auto-generated ASR subtitle track ONLY if unambiguous (single ASR language).
+        // Videos with YouTube AI Auto-Dubbing have multiple "(auto-generated)" tracks sorted alphabetically
+        // (e.g. Arabic, Bangla, Dutch, English...), so picking the first one would falsely detect Arabic.
+        if (subtitleFormats != null) {
+            String singleAsrBase = null;
+            boolean multipleAsr = false;
+            for (FormatItem item : subtitleFormats) {
+                if (item != null && !item.isDefault() && SubtitleTrack.isNativeAuto(item.getLanguage())) {
+                    String base = SubtitleTrack.getBaseLanguage(item.getLanguage());
+                    if (!base.isEmpty()) {
+                        if (singleAsrBase == null) {
+                            singleAsrBase = base;
+                        } else if (!singleAsrBase.equals(base)) {
+                            multipleAsr = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (singleAsrBase != null && !multipleAsr) {
+                return singleAsrBase;
+            }
+        }
+
+        // 4. Check first non-default manual subtitle track
         if (subtitleFormats != null) {
             for (FormatItem item : subtitleFormats) {
                 if (item != null && !item.isDefault() && !SubtitleTrack.isAuto(item.getLanguage())) {
