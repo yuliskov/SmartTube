@@ -47,6 +47,7 @@ public class ViewManager {
     private long mPrevThrottleTimeMS;
     private boolean mIsMoveToBackEnabled;
     private boolean mIsFinished;
+    private boolean mIsLocked;
     private boolean mIsPlayerOnlyModeEnabled;
     private long mPendingActivityMs;
     private Class<?> mPendingActivityClass;
@@ -414,6 +415,21 @@ public class ViewManager {
 
     public boolean isFinished() {
         return mIsFinished;
+    }
+
+    /**
+     * The app went to the background while the master password is set. The password must be asked again on return.
+     */
+    public boolean isLocked() {
+        return mIsLocked;
+    }
+
+    public void lock() {
+        mIsLocked = true;
+    }
+
+    public void unlock() {
+        mIsLocked = false;
     }
 
     //public void enableMoveToBack(boolean enable) {
