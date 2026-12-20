@@ -393,6 +393,8 @@ public class ScreensaverManager {
         }
 
         mArtworkTicks = 0;
+        // Dim the artwork too, following the dimming amount (60% -> ~0.6, 100% -> 0.3)
+        container.setAlpha(Math.max(0.3f, 1f - getTweaksData().getScreenOffDimmingPercents() * 0.007f));
         bindArtwork(container, true);
         Utils.postDelayed(mArtworkTick, ARTWORK_TICK_MS);
     }
