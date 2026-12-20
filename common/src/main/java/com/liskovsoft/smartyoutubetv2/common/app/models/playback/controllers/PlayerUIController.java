@@ -830,8 +830,6 @@ public class PlayerUIController extends BasePlayerController {
 
         getPlayer().setPositionMs(positionMs);
         getController(VideoStateController.class).onSeekPositionChanged(positionMs); // disable live window
-        MessageHelpers.showMessage(getContext(), String.format("%s%ss  %s",
-                forward ? "+" : "-", Helpers.toString(stepMs / 1_000f), ServiceHelper.millisToTimeText(positionMs)));
 
         return true; // don't show ui
     }

@@ -336,6 +336,10 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerData.setOKButtonBehavior(option.isSelected() ? PlayerData.OK_TOGGLE_SPEED : PlayerData.OK_ONLY_UI),
                 mPlayerData.getOKButtonBehavior() == PlayerData.OK_TOGGLE_SPEED));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.player_hold_ok_speed_boost),
+                option -> mPlayerData.setHoldOkSpeedBoostEnabled(option.isSelected()),
+                mPlayerData.isHoldOkSpeedBoostEnabled()));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.player_quick_shorts_skip_alt),
                 option -> {
                     mPlayerTweaksData.setQuickSkipShortsAltEnabled(option.isSelected());

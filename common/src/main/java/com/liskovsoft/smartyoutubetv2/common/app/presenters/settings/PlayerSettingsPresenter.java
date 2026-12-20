@@ -437,10 +437,6 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerTweaksData.setSpeedButtonOldBehaviorEnabled(option.isSelected()),
                 mPlayerTweaksData.isSpeedButtonOldBehaviorEnabled()));
 
-        options.add(UiOptionItem.from(getContext().getString(R.string.player_hold_ok_speed_boost),
-                option -> mPlayerData.setHoldOkSpeedBoostEnabled(option.isSelected()),
-                mPlayerData.isHoldOkSpeedBoostEnabled()));
-
         options.add(UiOptionItem.from(getContext().getString(R.string.player_show_clock),
                 option -> mPlayerData.setClockEnabled(option.isSelected()),
                 mPlayerData.isClockEnabled()));
