@@ -421,6 +421,12 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
                 "App.Theme.Leanback.Blue.OLED.Browse",
                 "App.Theme.Leanback.Blue.Preferences",
                 mContext));
+        mColorSchemes.add(new ColorScheme(
+                R.string.color_scheme_neon,
+                "App.Theme.Neon.Player",
+                "App.Theme.Neon.Browse",
+                "App.Theme.Neon.Preferences",
+                mContext));
     }
 
     private void restoreState() {

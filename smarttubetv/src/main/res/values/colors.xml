@@ -68,4 +68,15 @@
     <color name="lb_speech_orb_not_recording">@color/orb_color</color>
     <color name="lb_speech_orb_not_recording_pulsed">@color/orb_bright_color</color>
     <color name="lb_speech_orb_not_recording_icon">@color/orb_icon_color</color>
+
+    <!-- SMARTTUBE MARCIO - NEON -->
+    <color name="neon_black">#05070D</color>
+    <color name="neon_shelf">#080B14</color>
+    <color name="neon_card">#111827</color>
+    <color name="neon_blue">#00C8FF</color>
+    <color name="neon_purple">#9B5CFF</color>
+    <color name="neon_green">#39FF14</color>
+    <color name="neon_white">#F4F8FF</color>
+    <color name="neon_progress_background">#334155</color>
+
 </resources>

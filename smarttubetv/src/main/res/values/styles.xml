@@ -248,4 +248,38 @@
         <item name="cardSelectedBackground">@color/card_selected_background_white_grey</item>
     </style>
     <!--  End Color scheme: Dark Blue (OLED)  -->
+
+    <!-- SMARTTUBE MARCIO - NEON EDITION -->
+    <style name="ProgressBarHorizontal.Neon" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:progressDrawable">@drawable/progress_bar_neon</item>
+    </style>
+
+    <style name="App.Theme.Neon.Player" parent="App.Theme.Leanback.Player">
+        <item name="playbackProgressPrimaryColor">@color/neon_green</item>
+        <item name="playbackProgressSecondaryColor">@color/neon_purple</item>
+        <item name="playbackControlsIconHighlightColor">@color/neon_blue</item>
+        <item name="cardProgressStyle">@style/ProgressBarHorizontal.Neon</item>
+        <item name="shelfBackground">@color/neon_shelf</item>
+        <item name="cardDefaultBackground">@color/neon_card</item>
+        <item name="android:windowBackground">@color/neon_black</item>
+        <item name="android:colorAccent" tools:targetApi="21">@color/neon_blue</item>
+    </style>
+
+    <style name="App.Theme.Neon.Browse" parent="App.Theme.Leanback.Browse">
+        <item name="android:windowBackground">@color/neon_black</item>
+        <item name="brandColor">@color/neon_black</item>
+        <item name="brandAccentColor">@color/neon_blue</item>
+        <item name="cardProgressStyle">@style/ProgressBarHorizontal.Neon</item>
+        <item name="shelfBackground">@color/neon_shelf</item>
+        <item name="cardDefaultBackground">@color/neon_card</item>
+        <item name="android:colorAccent" tools:targetApi="21">@color/neon_blue</item>
+    </style>
+
+    <style name="App.Theme.Neon.Preferences" parent="App.Theme.Leanback.Preferences">
+        <item name="android:colorPrimary" tools:targetApi="21">@color/neon_black</item>
+        <item name="android:colorAccent" tools:targetApi="21">@color/neon_green</item>
+        <item name="android:windowBackground">@color/neon_black</item>
+    </style>
+    <!-- FIM SMARTTUBE MARCIO - NEON EDITION -->
+
 </resources>
