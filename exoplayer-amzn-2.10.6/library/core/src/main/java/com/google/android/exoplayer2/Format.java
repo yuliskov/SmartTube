@@ -165,6 +165,7 @@ public final class Format implements Parcelable {
 
   // MOD: Sabr specific
   public final boolean isDrc;
+  public final boolean isVb;
   public final long lastModified;
 
   // Lazily initialized hashcode.
@@ -280,6 +281,7 @@ public final class Format implements Parcelable {
         /* language= */ null,
         /* accessibilityChannel= */ NO_VALUE,
         /* isDrc */ false,
+        /* isVb */ false,
         lastModified);
   }
 
@@ -450,6 +452,7 @@ public final class Format implements Parcelable {
         roleFlags,
         language,
         /* isDrc */ false,
+        /* isVb */ false,
         /* lastModified */ NO_VALUE);
   }
 
@@ -468,6 +471,7 @@ public final class Format implements Parcelable {
       @C.RoleFlags int roleFlags,
       @Nullable String language,
       boolean isDrc,
+      boolean isVb,
       long lastModified) {
     return new Format(
         id,
@@ -499,6 +503,7 @@ public final class Format implements Parcelable {
         language,
         /* accessibilityChannel= */ NO_VALUE,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -541,7 +546,8 @@ public final class Format implements Parcelable {
           @Nullable DrmInitData drmInitData,
           @C.SelectionFlags int selectionFlags,
           @Nullable String language,
-          boolean isDrc) {
+          boolean isDrc,
+          boolean isVb) {
     return createAudioSampleFormat(
             id,
             sampleMimeType,
@@ -558,7 +564,8 @@ public final class Format implements Parcelable {
             selectionFlags,
             language,
             /* metadata= */ null,
-            isDrc);
+            isDrc,
+            isVb);
   }
 
   public static Format createAudioSampleFormat(
@@ -628,6 +635,43 @@ public final class Format implements Parcelable {
   }
 
   public static Format createAudioSampleFormat(
+          @Nullable String id,
+          @Nullable String sampleMimeType,
+          @Nullable String codecs,
+          int bitrate,
+          int maxInputSize,
+          int channelCount,
+          int sampleRate,
+          @C.PcmEncoding int pcmEncoding,
+          int encoderDelay,
+          int encoderPadding,
+          @Nullable List<byte[]> initializationData,
+          @Nullable DrmInitData drmInitData,
+          @C.SelectionFlags int selectionFlags,
+          @Nullable String language,
+          @Nullable Metadata metadata,
+          boolean isDrc) {
+    return createAudioSampleFormat(
+            id,
+            sampleMimeType,
+            codecs,
+            bitrate,
+            maxInputSize,
+            channelCount,
+            sampleRate,
+            pcmEncoding,
+            encoderDelay,
+            encoderPadding,
+            initializationData,
+            drmInitData,
+            selectionFlags,
+            language,
+            metadata,
+            isDrc,
+            false);
+  }
+
+  public static Format createAudioSampleFormat(
       @Nullable String id,
       @Nullable String sampleMimeType,
       @Nullable String codecs,
@@ -643,7 +687,8 @@ public final class Format implements Parcelable {
       @C.SelectionFlags int selectionFlags,
       @Nullable String language,
       @Nullable Metadata metadata,
-      boolean isDrc) {
+      boolean isDrc,
+      boolean isVb) {
     return new Format(
         id,
         /* label= */ null,
@@ -674,6 +719,7 @@ public final class Format implements Parcelable {
         language,
         /* accessibilityChannel= */ NO_VALUE,
         isDrc,
+        isVb,
         NO_VALUE);
   }
 
@@ -1097,6 +1143,7 @@ public final class Format implements Parcelable {
       language,
       accessibilityChannel,
       /* isDrc */ false,
+      /* isVb */ false,
       /* lastModified */ NO_VALUE);
   }
 
@@ -1135,6 +1182,7 @@ public final class Format implements Parcelable {
       @Nullable String language,
       int accessibilityChannel,
       boolean isDrc,
+      boolean isVb,
       long lastModified) {
     this.id = id;
     this.label = label;
@@ -1173,6 +1221,7 @@ public final class Format implements Parcelable {
     this.accessibilityChannel = accessibilityChannel;
     // MOD: Sabr specific
     this.isDrc = isDrc;
+    this.isVb = isVb;
     this.lastModified = lastModified;
   }
 
@@ -1218,6 +1267,7 @@ public final class Format implements Parcelable {
     accessibilityChannel = in.readInt();
     // Sabr specific
     this.isDrc = false;
+    this.isVb = false;
     this.lastModified = in.readLong();
   }
 
@@ -1252,6 +1302,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1286,6 +1337,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1320,6 +1372,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1371,6 +1424,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1452,6 +1506,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1486,6 +1541,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1520,6 +1576,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1554,6 +1611,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1588,6 +1646,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1622,6 +1681,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
@@ -1656,6 +1716,7 @@ public final class Format implements Parcelable {
         language,
         accessibilityChannel,
         isDrc,
+        isVb,
         lastModified);
   }
 
