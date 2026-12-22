@@ -314,6 +314,8 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         mIntentChain.add(intent -> {
             ViewManager viewManager = getViewManager();
             viewManager.startDefaultView();
+            // Videoke fork: open straight on Search; Back returns to Home underneath
+            SearchPresenter.instance(getContext()).startSearch(null);
 
             // For debug purpose when using ATV bridge.
             if (IntentExtractor.hasData(intent) && !IntentExtractor.isATVChannelUrl(intent) && !IntentExtractor.isRootUrl(intent)) {

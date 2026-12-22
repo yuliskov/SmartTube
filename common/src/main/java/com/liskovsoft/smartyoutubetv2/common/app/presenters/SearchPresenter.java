@@ -178,7 +178,10 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
 
         getView().clearSearch();
 
-        mLoadAction = contentService.getSearchObserve(searchText,
+        // Videoke fork: always look for karaoke versions, unless the user already typed it
+        String query = searchText.toLowerCase().contains("karaoke") ? searchText : searchText + " karaoke";
+
+        mLoadAction = contentService.getSearchObserve(query,
                 mUploadDateOptions | mDurationOptions | mTypeOptions | mFeatureOptions | mSortingOptions)
                 .subscribe(
                         mediaGroups -> {
