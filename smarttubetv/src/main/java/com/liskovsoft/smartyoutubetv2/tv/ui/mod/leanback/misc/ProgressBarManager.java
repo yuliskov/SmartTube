@@ -62,15 +62,19 @@ public final class ProgressBarManager {
     };
 
     private static View createProgressBar(ViewGroup rootView, int position) {
-        ProgressBar progressBarView = new ProgressBar(
-                rootView.getContext(), null, android.R.attr.progressBarStyleLarge);
+        // Videoke fork: small, thin, modern spinner in the accent color (was the large Holo spinner)
+        ProgressBar progressBarView = new ProgressBar(rootView.getContext());
         progressBarView.setIndeterminate(true);
-        progressBarView.setIndeterminateDrawable(
-                ContextCompat.getDrawable(rootView.getContext(), R.drawable.progress_large_holo));
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            progressBarView.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(rootView.getContext(), com.liskovsoft.smartyoutubetv2.tv.R.color.aeri_accent)));
+        } else {
+            progressBarView.setIndeterminateDrawable(
+                    ContextCompat.getDrawable(rootView.getContext(), R.drawable.progress_large_holo));
+        }
 
-        FrameLayout.LayoutParams progressBarParams = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT);
+        int size = (int) (40 * rootView.getResources().getDisplayMetrics().density);
+        FrameLayout.LayoutParams progressBarParams = new FrameLayout.LayoutParams(size, size);
         progressBarParams.gravity = position;
         rootView.addView(progressBarView, progressBarParams);
 

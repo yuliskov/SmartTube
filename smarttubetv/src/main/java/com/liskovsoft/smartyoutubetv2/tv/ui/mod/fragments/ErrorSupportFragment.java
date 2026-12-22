@@ -172,6 +172,7 @@ public class ErrorSupportFragment extends BrandedSupportFragment {
 
         mButton = (Button) root.findViewById(R.id.button);
         updateButton();
+        updateBackground(); // Videoke fork: again, now that the message and image exist, to color them
 
         FontMetricsInt metrics = getFontMetricsInt(mTextView);
         int underImageBaselineMargin = container.getResources().getDimensionPixelSize(
@@ -190,10 +191,12 @@ public class ErrorSupportFragment extends BrandedSupportFragment {
             if (mBackgroundDrawable != null) {
                 mErrorFrame.setBackground(mBackgroundDrawable);
             } else {
-                mErrorFrame.setBackgroundColor(mErrorFrame.getResources().getColor(
-                        mIsBackgroundTranslucent
-                                ? R.color.lb_error_background_color_translucent
-                                : R.color.lb_error_background_color_opaque));
+                // Videoke fork: let the page background show through (white on Aeri Light) and use the theme text color
+                mErrorFrame.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                int text = androidx.core.content.ContextCompat.getColor(mErrorFrame.getContext(), com.liskovsoft.sharedutils.helpers.Helpers.getThemeAttr(
+                        mErrorFrame.getContext(), com.liskovsoft.smartyoutubetv2.tv.R.attr.browseTextColor));
+                if (mTextView != null) mTextView.setTextColor(text);
+                if (mImageView != null) mImageView.setColorFilter((text & 0x00FFFFFF) | 0x66000000);
             }
         }
     }

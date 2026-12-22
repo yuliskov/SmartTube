@@ -27,10 +27,17 @@ public class ActionHelpers {
         return ContextCompat.getColor(context, R.color.gray);
     }
 
-    public static BitmapDrawable createDrawable(Context context, BitmapDrawable bitmapDrawable, int bitmapColor) {
-        return bitmapDrawable == null ? null
-                : new BitmapDrawable(context.getResources(),
-                createBitmap(bitmapDrawable.getBitmap(), bitmapColor));
+    public static Drawable createDrawable(Context context, Drawable drawable, int color) {
+        if (drawable == null) {
+            return null;
+        }
+        if (drawable instanceof BitmapDrawable) {
+            return new BitmapDrawable(context.getResources(), createBitmap(((BitmapDrawable) drawable).getBitmap(), color));
+        }
+        // Videoke fork: vector icons are tinted instead of repainted as bitmaps
+        Drawable tinted = drawable.getConstantState() != null ? drawable.getConstantState().newDrawable().mutate() : drawable.mutate();
+        tinted.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        return tinted;
     }
 
     public static Bitmap createBitmap(Bitmap bitmap, int color) {

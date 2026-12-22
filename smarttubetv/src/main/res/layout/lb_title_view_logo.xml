@@ -18,12 +18,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textSize="@dimen/pip_title_size"
-            android:textColor="@color/white"
-            android:shadowColor="@color/black"
-            android:shadowDx="1.5"
-            android:shadowDy="1.3"
-            android:shadowRadius="1.6"
-            android:textStyle="bold"
+            android:textColor="?attr/browseTextColor"
+            android:fontFamily="sans-serif-medium"
             style="?attr/browseTitleTextStyle"
             android:visibility="gone" />
         <com.liskovsoft.smartyoutubetv2.tv.ui.widgets.time.DateTimeView
@@ -31,12 +27,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textSize="@dimen/pip_title_date_size"
-            android:textColor="@color/white"
-            android:shadowColor="@color/black"
-            android:shadowDx="1.5"
-            android:shadowDy="1.3"
-            android:shadowRadius="1.6"
-            android:textStyle="bold"
+            android:textColor="?attr/browseTextColor"
+            android:fontFamily="sans-serif-medium"
             style="?attr/browseTitleTextStyle"
             android:visibility="gone" />
     </LinearLayout>

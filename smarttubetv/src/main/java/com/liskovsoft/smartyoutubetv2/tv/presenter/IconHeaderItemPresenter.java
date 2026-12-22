@@ -1,7 +1,9 @@
 package com.liskovsoft.smartyoutubetv2.tv.presenter;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Drawable;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -21,6 +23,7 @@ import com.bumptech.glide.load.engine.GlideException;
 import com.bumptech.glide.request.RequestListener;
 import com.bumptech.glide.request.target.Target;
 import com.liskovsoft.sharedutils.mylogger.Log;
+import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
 
@@ -45,6 +48,8 @@ public class IconHeaderItemPresenter extends RowHeaderPresenter {
         mDefaultIcon = new ColorDrawable(ContextCompat.getColor(viewGroup.getContext(), R.color.lb_grey));
 
         View view = inflater.inflate(R.layout.icon_header_item, null);
+        // Videoke fork: full sidebar width, so every selection pill is the same width
+        view.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         view.setAlpha(mUnselectedAlpha); // Initialize icons to be at half-opacity.
 
         return new ViewHolder(view);
@@ -76,6 +81,11 @@ public class IconHeaderItemPresenter extends RowHeaderPresenter {
             } else {
                 Drawable icon = mResId > 0 ? ContextCompat.getDrawable(rootView.getContext(), mResId) : mDefaultIcon;
                 iconView.setImageDrawable(icon);
+                if (mResId > 0) {
+                    // Videoke fork: built-in icons follow the theme's text color (dark on Aeri Light); channel pictures above stay as-is
+                    iconView.setColorFilter(ContextCompat.getColor(rootView.getContext(),
+                            Helpers.getThemeAttr(rootView.getContext(), R.attr.browseTextColor)));
+                }
             }
         }
 
@@ -94,8 +104,23 @@ public class IconHeaderItemPresenter extends RowHeaderPresenter {
     // mUnselectAlpha, and also assumes the xml inflation will return a RowHeaderView.
     @Override
     protected void onSelectLevelChanged(RowHeaderPresenter.ViewHolder holder) {
-        holder.view.setAlpha(mUnselectedAlpha + holder.getSelectLevel() *
-                (1.0f - mUnselectedAlpha));
+        float level = holder.getSelectLevel();
+        holder.view.setAlpha(mUnselectedAlpha + level * (1.0f - mUnselectedAlpha));
+
+        // Videoke fork: Aeri-style sidebar, a soft rounded pill and bold label on the selected item
+        Context context = holder.view.getContext();
+        if (!(holder.view.getBackground() instanceof GradientDrawable)) {
+            GradientDrawable pill = new GradientDrawable();
+            pill.setCornerRadius(12 * context.getResources().getDisplayMetrics().density);
+            int text = ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.browseTextColor));
+            pill.setColor((text & 0x00FFFFFF) | 0x1F000000); // text color at ~12%: light grey on white, dark grey on dark
+            holder.view.setBackground(pill);
+        }
+        holder.view.getBackground().setAlpha((int) (level * 255));
+        TextView label = holder.view.findViewById(R.id.header_label);
+        if (label != null) {
+            label.setTypeface(null, level > 0.5f ? Typeface.BOLD : Typeface.NORMAL);
+        }
     }
 
     private final RequestListener<Drawable> mErrorListener = new RequestListener<Drawable>() {

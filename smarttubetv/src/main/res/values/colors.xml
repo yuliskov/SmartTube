@@ -65,7 +65,19 @@
     <color name="orb_icon_color">@color/white</color>
 
     <!-- Search page mic button color -->
-    <color name="lb_speech_orb_not_recording">@color/orb_color</color>
-    <color name="lb_speech_orb_not_recording_pulsed">@color/orb_bright_color</color>
-    <color name="lb_speech_orb_not_recording_icon">@color/orb_icon_color</color>
+    <color name="lb_speech_orb_not_recording">#E4E4E7</color> <!-- Videoke fork: Aeri Light mic button (was @color/orb_color) -->
+    <color name="lb_speech_orb_not_recording_pulsed">#C9C9CF</color>
+    <color name="lb_speech_orb_not_recording_icon">#3F3F46</color>
+    <!-- Videoke fork: Aeri color scheme -->
+    <color name="aeri_background">#0E0E10</color>
+    <color name="aeri_sidebar">#18181B</color>
+    <color name="aeri_accent">#FF4E45</color>
+    <color name="aeri_light_background">#F7F7F8</color>
+    <color name="aeri_light_sidebar">#ECECEF</color>
+    <color name="aeri_light_text">#3F3F46</color>
+    <!-- Videoke fork: search box text for Aeri Light. shortcut: global, so dark themes get dark text in a dark pill; make theme-aware if dark themes come back -->
+    <color name="lb_search_bar_text">#3F3F46</color>
+    <color name="lb_search_bar_text_speech_mode">#3F3F46</color>
+    <color name="lb_search_bar_hint">#8A8A93</color>
+    <color name="lb_search_bar_hint_speech_mode">#8A8A93</color>
 </resources>

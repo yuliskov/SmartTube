@@ -417,6 +417,8 @@ public class SearchSupportFragment extends Fragment {
 
         // End MOD
 
+        applyThemeColors();
+
         readArguments(getArguments());
         if (null != mBadgeDrawable) {
             setBadgeDrawable(mBadgeDrawable);
@@ -956,6 +958,27 @@ public class SearchSupportFragment extends Fragment {
         ExternalQuery(String query, boolean submit) {
             mQuery = query;
             mSubmit = submit;
+        }
+    }
+
+    /**
+     * Videoke fork: Aeri-style search bar from the theme text color, a soft grey pill and soft grey round buttons with charcoal icons.
+     */
+    private void applyThemeColors() {
+        android.content.Context context = getContext();
+        if (context == null || mSearchBar == null) {
+            return;
+        }
+        int text = androidx.core.content.ContextCompat.getColor(context, Helpers.getThemeAttr(context, com.liskovsoft.smartyoutubetv2.tv.R.attr.browseTextColor));
+        int soft = (text & 0x00FFFFFF) | 0x1F000000;
+        int focused = (text & 0x00FFFFFF) | 0x4D000000;
+        SearchOrbView.Colors colors = new SearchOrbView.Colors(soft, focused, text);
+        mSearchOrbView.setOrbColors(colors);
+        mSearchSettingsOrbView.setOrbColors(colors);
+        mSearchBar.setSearchAffordanceColors(colors); // the bar re-applies these to the mic on every focus change
+        View pill = mSearchBar.findViewById(R.id.lb_search_bar_items);
+        if (pill != null && pill.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
+            ((android.graphics.drawable.GradientDrawable) pill.getBackground().mutate()).setColor(soft);
         }
     }
 }

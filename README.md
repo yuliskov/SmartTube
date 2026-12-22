@@ -1,24 +1,37 @@
-[<img src="images/badge_fdroid.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/app.smarttube.fdroid/)
-[<img src="images/badge_github.png" alt="Get it on GitHub" height="80">](https://github.com/yuliskov/SmartTube/releases)
+# SmartTubeTV: videoke on your TV
 
-# Important announcement about the app
+SmartTubeTV is a fork of [SmartTube](https://github.com/yuliskov/SmartTube) made for **videoke (karaoke) nights** on Android TV and Google TV boxes, easy to use with just the remote.
 
-My development environment was infected by unknown malicious software, as a result of which a few builds may have been affected. Once the issue was detected, I secured everything with a full disk wipe, restored a clean setup, and now all builds are scanned with VirusTotal. The F-Droid version will also be verified before release.
+## Download
 
-Public keys may have been compromised, which is why I am sharing this issue. You can download the new version and the new public key below, and instructions for restoring backups are provided.
+Get the latest APK from [Releases](https://github.com/angelonunez2014/SmartTubeTV/releases):
 
-No extra actions are required since the app uses **one-time connection codes**. These codes have very limited permissions (for example, they cannot change your password). Still, you can revoke them if you want full peace of mind.
+- **universal**: works on any device (pick this if unsure)
+- **armeabi-v7a**: most TV boxes
+- **arm64-v8a**: newer 64-bit devices
 
-# How to revoke access:
+Install it with a sideloading app such as Downloader, or over adb: `adb install -r <file>.apk`.
 
-1. Open [myaccount.google.com/security](https://myaccount.google.com/security)
-2. Find **“Your connections to third-party apps & services”**
-3. Tap **“See all connection”** and locate **YouTube TV** or **Google Drive**
-4. Select the app → **“Remove access”**
+## What's different from SmartTube
 
-Please keep built-in security features enabled to stay protected.
+- **Opens on Search.** Searches lean toward karaoke versions automatically.
+- **Voice search.** Press the mic button on the remote once and say a song.
+- **Song queue.** Long-press any song to add it to the queue. An *Up next* panel shows what's coming.
+- **Now-playing bar.** A bar along the bottom shows the song that's playing, with previous, play/pause and next buttons. Press Down three times quickly to jump to it.
+- **Suggestions from your last song.** An empty Search screen shows karaoke songs from the channel of the song you played last.
+- **Simpler player.** Only the song title and singer are shown, with fewer buttons. An HD button opens quality options (Auto / High / Low).
+- **Aeri Light theme.** A clean light theme with thin-line icons, a simpler sidebar and square cards, tuned to scroll smoothly on low-end TV boxes.
+- **No accidental exits.** Back on the first screen asks "Exit SmartTubeTV?" before closing.
 
-# SmartTube
+SmartTubeTV installs as its own app (`app.smarttubetv`), so it can sit alongside the original SmartTube.
+
+## License
+
+MIT, same as SmartTube. All credit for the player and core features goes to the SmartTube authors. The original README follows.
+
+---
+
+# SmartTube (original README)
   
 <!-- <img width="100" src="https://github.com/yuliskov/SmartTube/blob/master/smarttubetv/src/ststable/res/mipmap-nodpi/app_icon.png" alt="logo"/> -->
 

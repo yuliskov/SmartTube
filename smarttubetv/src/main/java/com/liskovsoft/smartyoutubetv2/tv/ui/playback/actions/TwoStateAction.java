@@ -45,11 +45,9 @@ public class TwoStateAction extends MultiAction {
 
         mContext = context;
         Drawable[] drawables = new Drawable[2];
-        BitmapDrawable offDrawable = (BitmapDrawable) ContextCompat.getDrawable(context, offIconResId);
+        Drawable offDrawable = ContextCompat.getDrawable(context, offIconResId);
         drawables[INDEX_OFF] = offDrawable;
-        drawables[INDEX_ON] = offDrawable == null ? null
-                : new BitmapDrawable(context.getResources(),
-                ActionHelpers.createBitmap(offDrawable.getBitmap(), highlightColor));
+        drawables[INDEX_ON] = ActionHelpers.createDrawable(context, offDrawable, highlightColor);
         setDrawables(drawables);
 
         String[] labels = new String[drawables.length];

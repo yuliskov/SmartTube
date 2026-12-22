@@ -7,6 +7,10 @@
     <attr name="cardSelectedBackground" format="reference"/>
     <attr name="cardProgressStyle" format="reference"/>
     <attr name="appLogo" format="reference"/>
+    <!-- Videoke fork: text colors that light themes override (must be @color references) -->
+    <attr name="cardDefaultTextColor" format="reference"/>
+    <attr name="cardSelectedTextColor" format="reference"/>
+    <attr name="browseTextColor" format="reference"/>
 
     <!-- Increase spacing between items in GridView -->
     <style name="GridViewStyle" parent="Widget.Leanback.GridItems.VerticalGridView">
@@ -21,6 +25,9 @@
 
     <!-- Decrease header spacing in BrowseView -->
     <style name="BrowseHeaderStyle" parent="Widget.Leanback.Headers.VerticalGridView">
+        <!-- Videoke fork: tighter left margin, Aeri style -->
+        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingEnd">20dp</item>
         <item name="android:verticalSpacing">@dimen/browse_headers_vertical_spacing</item>
     </style>
 
@@ -29,6 +36,9 @@
         <!-- <item name="android:windowBackground">@null</item> -->
         <!-- NOTE: don't use transparency because the BackgroundManager won't work (BackgroundManager:778) -->
         <item name="android:windowBackground">@android:color/black</item>
+        <item name="cardDefaultTextColor">@color/card_default_text</item>
+        <item name="cardSelectedTextColor">@color/card_selected_text_grey</item>
+        <item name="browseTextColor">@color/white</item>
         <item name="shelfBackground">@color/shelf_background_dark</item>
         <item name="cardDefaultBackground">@color/card_default_background_dark</item>
         <item name="cardSelectedBackground">@color/card_selected_background_white</item>
@@ -50,6 +60,9 @@
         <item name="android:windowBackground">@color/shelf_background_dark</item>
         <item name="brandColor">@color/fastlane_background_dark</item>
         <item name="brandAccentColor">@color/fastlane_background</item>
+        <item name="cardDefaultTextColor">@color/card_default_text</item>
+        <item name="cardSelectedTextColor">@color/card_selected_text_grey</item>
+        <item name="browseTextColor">@color/white</item>
         <item name="shelfBackground">@color/shelf_background_dark</item>
         <item name="cardDefaultBackground">@color/card_default_background_dark</item>
         <item name="cardSelectedBackground">@color/card_selected_background_white</item>
@@ -248,4 +261,92 @@
         <item name="cardSelectedBackground">@color/card_selected_background_white_grey</item>
     </style>
     <!--  End Color scheme: Dark Blue (OLED)  -->
+
+    <!--  Videoke fork. Color scheme: Aeri (neutral near-black, red accent, bold row titles)  -->
+    <!-- Videoke fork: dimmed player info on the right (quality, clock, times) -->
+    <style name="Widget.Aeri.Player.Time" parent="Widget.Leanback.PlaybackControlsTimeStyle">
+        <item name="android:textColor">#80FFFFFF</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="App.Theme.Aeri.Player" parent="App.Theme.Leanback.Player">
+        <item name="playbackControlsTimeStyle">@style/Widget.Aeri.Player.Time</item>
+        <item name="playbackProgressPrimaryColor">@color/aeri_accent</item>
+        <item name="playbackProgressSecondaryColor">@color/light_red</item>
+        <item name="playbackControlsIconHighlightColor">@color/aeri_accent</item>
+        <item name="cardProgressStyle">@style/ProgressBarHorizontal.Dark</item>
+        <item name="shelfBackground">@color/aeri_background</item>
+        <item name="cardDefaultBackground">@color/aeri_background</item>
+        <item name="rowHeaderStyle">@style/Widget.Aeri.Row.Header</item>
+        <item name="android:colorAccent" tools:targetApi="21">@color/aeri_accent</item>
+        <item name="detailsDescriptionTitleStyle">@style/Widget.Aeri.Player.Title</item>
+        <item name="detailsDescriptionSubtitleStyle">@style/Widget.Aeri.Player.Subtitle</item>
+        <item name="detailsDescriptionBodyStyle">@style/Widget.Aeri.Player.Body</item>
+    </style>
+    <!-- Videoke fork: player text, medium-weight title and soft, regular-weight info lines -->
+    <style name="Widget.Aeri.Player.Title" parent="Widget.Leanback.DetailsDescriptionTitleStyle">
+        <item name="android:textSize">24sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textColor">@color/white</item>
+    </style>
+    <style name="Widget.Aeri.Player.Subtitle" parent="Widget.Leanback.DetailsDescriptionSubtitleStyle">
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textColor">#B3FFFFFF</item>
+    </style>
+    <style name="Widget.Aeri.Player.Body" parent="Widget.Leanback.DetailsDescriptionBodyStyle">
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textColor">#B3FFFFFF</item>
+    </style>
+    <style name="App.Theme.Aeri.Browse" parent="App.Theme.Leanback.Browse">
+        <item name="android:windowBackground">@color/aeri_background</item>
+        <item name="brandColor">@color/aeri_sidebar</item>
+        <item name="brandAccentColor">@color/aeri_accent</item>
+        <item name="cardProgressStyle">@style/ProgressBarHorizontal.Dark</item>
+        <item name="shelfBackground">@color/aeri_background</item>
+        <!-- Cards blend into the page, so only the thumbnail and text stand out -->
+        <item name="cardDefaultBackground">@color/aeri_background</item>
+        <item name="rowHeaderStyle">@style/Widget.Aeri.Row.Header</item>
+        <item name="appLogo">@mipmap/app_logo_semi_red</item>
+        <item name="android:colorAccent" tools:targetApi="21">@color/aeri_accent</item>
+    </style>
+    <style name="App.Theme.Aeri.Preferences" parent="App.Theme.Leanback.Preferences">
+        <item name="android:colorPrimary" tools:targetApi="21">@color/aeri_sidebar</item>
+        <item name="android:colorAccent" tools:targetApi="21">@color/aeri_accent</item>
+    </style>
+    <style name="Widget.Aeri.Row.Header" parent="Widget.Leanback.Row.Header">
+        <item name="android:textAppearance">@style/TextAppearance.Aeri.Row.Header</item>
+    </style>
+    <style name="TextAppearance.Aeri.Row.Header" parent="TextAppearance.Leanback.Row.Header">
+        <item name="android:textSize">22sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textColor">#E6FFFFFF</item>
+    </style>
+    <!--  End Color scheme: Aeri  -->
+
+    <!--  Videoke fork. Color scheme: Aeri Light (white page, dark text, red focus). Player stays dark for video.  -->
+    <style name="App.Theme.AeriLight.Browse" parent="App.Theme.Aeri.Browse">
+        <item name="android:windowBackground">@color/aeri_light_background</item>
+        <item name="brandColor">@color/aeri_light_sidebar</item>
+        <item name="shelfBackground">@color/aeri_light_background</item>
+        <item name="cardDefaultBackground">@color/aeri_light_background</item>
+        <item name="cardSelectedBackground">@color/aeri_accent</item>
+        <item name="cardDefaultTextColor">@color/aeri_light_text</item>
+        <item name="cardSelectedTextColor">@color/white</item>
+        <item name="browseTextColor">@color/aeri_light_text</item>
+        <item name="cardProgressStyle">@style/ProgressBarHorizontal.Dark</item>
+        <item name="rowHeaderStyle">@style/Widget.AeriLight.Row.Header</item>
+    </style>
+    <style name="Widget.AeriLight.Row.Header" parent="Widget.Leanback.Row.Header">
+        <item name="android:textAppearance">@style/TextAppearance.AeriLight.Row.Header</item>
+    </style>
+    <style name="TextAppearance.AeriLight.Row.Header" parent="TextAppearance.Aeri.Row.Header">
+        <item name="android:textColor">@color/aeri_light_text</item>
+    </style>
+    <!--  End Color scheme: Aeri Light  -->
 </resources>

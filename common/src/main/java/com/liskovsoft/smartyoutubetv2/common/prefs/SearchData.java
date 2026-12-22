@@ -159,7 +159,7 @@ public class SearchData {
         mIsKeyboardAutoShowEnabled = Helpers.parseBoolean(split, 3, false);
         mIsTempBackgroundModeEnabled = Helpers.parseBoolean(split, 4, false);
         //mIsAltSpeechRecognizerEnabled
-        mSpeechRecognizerType = Helpers.parseInt(split, 6, SPEECH_RECOGNIZER_SYSTEM);
+        mSpeechRecognizerType = SPEECH_RECOGNIZER_SYSTEM; // Videoke fork: in-app recognizer listens right when the remote mic key is pressed (Google TV streams the remote mic only then); the intent screen never got audio
         mIsTrendingSearchesEnabled = Helpers.parseBoolean(split, 7, true);
         mIsSearchHistoryDisabled = Helpers.parseBoolean(split, 8, false);
         mIsPopularSearchesDisabled = Helpers.parseBoolean(split, 9, false);

@@ -133,11 +133,12 @@ public class GridFragment extends Fragment implements BrowseSupportFragment.Main
     }
 
     protected void showOrHideTitle() {
-        if (mGridViewHolder.getGridView().findViewHolderForAdapterPosition(mSelectedPosition)
-                == null || mMainFragmentAdapter.getFragmentHost() == null) {
+        if (mMainFragmentAdapter.getFragmentHost() == null) {
             return;
         }
-        if (!mGridViewHolder.getGridView().hasPreviousViewInSameRow(mSelectedPosition)) {
+        // Videoke fork: show the title bar only on the first row. The old check skipped items not laid out yet,
+        // so the grid could scroll under the title bar (visible on Aeri Light's white page).
+        if (mSelectedPosition < Math.max(1, mGridPresenter.getNumberOfColumns())) {
             mMainFragmentAdapter.getFragmentHost().showTitleView(true);
         } else {
             mMainFragmentAdapter.getFragmentHost().showTitleView(false);

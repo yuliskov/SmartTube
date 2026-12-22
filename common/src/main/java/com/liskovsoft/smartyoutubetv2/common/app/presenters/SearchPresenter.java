@@ -309,7 +309,86 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
             getView().startVoiceRecognition();
         } else {
             getView().startSearch(mSearchText);
+            if (mSearchText == null) {
+                loadStartSuggestions();
+            }
         }
+    }
+
+    /**
+     * Videoke fork: fill the empty search page with songs related to the last played video (or Music rows if none).
+     */
+    private void loadStartSuggestions() {
+        disposeActions();
+        getView().clearSearch();
+        getView().showProgressBar(true);
+
+        com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.State last =
+                com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.instance(getContext()).getLastState();
+
+        if (last != null && last.video != null && last.video.author != null) {
+            // YouTube's "related" list is generic; karaoke songs from the same channel stay on topic
+            String playedTitle = last.video.getTitle();
+            mLoadAction = getContentService().getSearchObserve(last.video.author + " karaoke")
+                    .subscribe(
+                            mediaGroups -> {
+                                if (getView() == null) {
+                                    return;
+                                }
+                                boolean first = true;
+                                for (MediaGroup mediaGroup : mediaGroups) {
+                                    VideoGroup group = VideoGroup.from(mediaGroup);
+                                    if (first && playedTitle != null) {
+                                        group.setTitle("Because you played \u201C" + playedTitle + "\u201D");
+                                        first = false;
+                                    }
+                                    getView().updateSearch(group);
+                                    mBrowseProcessor.process(group);
+                                }
+                            },
+                            error -> {
+                                Log.e(TAG, "loadStartSuggestions error: %s", error.getMessage());
+                                loadMusicSuggestions();
+                            },
+                            () -> {
+                                if (getView() != null) {
+                                    getView().showProgressBar(false);
+                                }
+                            }
+                    );
+        } else {
+            loadMusicSuggestions();
+        }
+    }
+
+    private void loadMusicSuggestions() {
+        if (getView() == null) {
+            return;
+        }
+        mLoadAction = getContentService().getMusicObserve()
+                .subscribe(
+                        mediaGroups -> {
+                            if (getView() == null) {
+                                return;
+                            }
+                            for (MediaGroup mediaGroup : mediaGroups) {
+                                VideoGroup group = VideoGroup.from(mediaGroup);
+                                getView().updateSearch(group);
+                                mBrowseProcessor.process(group);
+                            }
+                        },
+                        error -> {
+                            Log.e(TAG, "loadMusicSuggestions error: %s", error.getMessage());
+                            if (getView() != null) {
+                                getView().showProgressBar(false);
+                            }
+                        },
+                        () -> {
+                            if (getView() != null) {
+                                getView().showProgressBar(false);
+                            }
+                        }
+                );
     }
 
     public void onSearchSettingsClicked() {

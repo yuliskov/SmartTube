@@ -45,7 +45,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     public static final int PLAYER_BUTTON_VIDEO_FLIP = 1 << 27;
     // Videoke fork: only the buttons a singer needs (others can be re-enabled in Settings)
     public static final int PLAYER_BUTTON_DEFAULT = PLAYER_BUTTON_PLAY_PAUSE | PLAYER_BUTTON_PREVIOUS | PLAYER_BUTTON_NEXT |
-            PLAYER_BUTTON_REPEAT_MODE | PLAYER_BUTTON_SEARCH | PLAYER_BUTTON_PLAYBACK_QUEUE | PLAYER_BUTTON_HIGH_QUALITY;
+            PLAYER_BUTTON_REPEAT_MODE | PLAYER_BUTTON_PLAYBACK_QUEUE | PLAYER_BUTTON_HIGH_QUALITY;
     public static final int DNS_TYPE_SYSTEM = GlobalPreferences.DNS_TYPE_SYSTEM;
     public static final int DNS_TYPE_IPV4 = GlobalPreferences.DNS_TYPE_IPV4;
     public static final int DNS_TYPE_GOOGLE = GlobalPreferences.DNS_TYPE_GOOGLE;
@@ -734,6 +734,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
         mIsPlaybackNotificationsDisabled = Helpers.parseBoolean(split, 11, false);
         mIsTunneledPlaybackEnabled = Helpers.parseBoolean(split, 12, false);
         mPlayerButtons = Helpers.parseInt(split, 13, PLAYER_BUTTON_DEFAULT);
+        mPlayerButtons &= ~PLAYER_BUTTON_SEARCH; // Videoke fork: no in-player search, even in settings saved before it was removed
         // Buffering fix was there.
         mIsAltPresetsEnabled = Helpers.parseBoolean(split, 15, false);
         mIsRememberPositionOfShortVideosEnabled = Helpers.parseBoolean(split, 16, false);

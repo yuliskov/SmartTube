@@ -11,6 +11,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import com.liskovsoft.sharedutils.helpers.Helpers;
 import androidx.leanback.widget.SearchOrbView;
 import androidx.leanback.widget.SearchOrbView.Colors;
 import androidx.leanback.widget.TitleView;
@@ -208,6 +209,11 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
 
         mExitPip = findViewById(R.id.exit_pip);
         mPipTitle = findViewById(R.id.pip_title);
+        // Videoke fork: same soft orb and charcoal text as the account button
+        int pipText = ContextCompat.getColor(getContext(), Helpers.getThemeAttr(getContext(), R.attr.browseTextColor));
+        mExitPip.setOrbColors(new Colors((pipText & 0x00FFFFFF) | 0x1F000000, mExitPip.getOrbColors().brightColor, pipText));
+        mPipTitle.setTextColor(pipText);
+        mPipTitle.setShadowLayer(0, 0, 0, 0);
         mExitPip.setOnOrbClickedListener(v -> ViewManager.instance(getContext()).startView(PlaybackView.class));
         ViewUtil.enableMarquee(mPipTitle);
         ViewUtil.setTextScrollSpeed(mPipTitle, mainUIData.getCardTextScrollSpeed());
@@ -273,7 +279,8 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
 
             if (newVisibility == View.VISIBLE) {
                 Video video = PlaybackPresenter.instance(getContext()).getVideo();
-                mPipTitle.setText(video != null ? String.format("%s - %s", video.getTitle(), video.getAuthor()) : "");
+                // A video opened from a link has no title until its metadata loads
+                mPipTitle.setText(video == null ? "" : video.getTitle() == null ? (video.getAuthor() != null ? video.getAuthor() : "") : video.getAuthor() == null ? video.getTitle() : video.getTitle() + " \u2022 " + video.getAuthor());
             }
         }
     }
@@ -292,7 +299,9 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
             TooltipCompatHandler.setTooltipText(mAccountView, accountName);
         } else {
             Colors orbColors = mAccountView.getOrbColors();
-            mAccountView.setOrbColors(new Colors(orbColors.color, orbColors.brightColor, ContextCompat.getColor(getContext(), R.color.orb_icon_color)));
+            // Videoke fork: soft orb from the theme's text color (light grey with charcoal icon on Aeri Light)
+            int text = ContextCompat.getColor(getContext(), Helpers.getThemeAttr(getContext(), R.attr.browseTextColor));
+            mAccountView.setOrbColors(new Colors((text & 0x00FFFFFF) | 0x1F000000, orbColors.brightColor, text));
             mAccountView.setOrbIcon(ContextCompat.getDrawable(getContext(), R.drawable.browse_title_account));
             TooltipCompatHandler.setTooltipText(mAccountView, getContext().getString(R.string.dialog_account_none));
         }

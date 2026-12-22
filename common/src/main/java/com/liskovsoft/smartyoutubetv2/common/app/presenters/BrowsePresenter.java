@@ -657,7 +657,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 }
                 break;
             case BrowseSection.TYPE_ROW:
-                Observable<List<MediaGroup>> groups = mRowMapping.get(section.getId());
+                int rowsId = section.getId();
+                // Videoke fork: YouTube's Home feed is empty without an account, so suggest music videos instead of "Sign in"
+                if (rowsId == MediaGroup.TYPE_HOME && !getSignInService().isSigned()) {
+                    rowsId = MediaGroup.TYPE_MUSIC;
+                }
+                Observable<List<MediaGroup>> groups = mRowMapping.get(rowsId);
                 updateVideoRows(section, groups, section.isAuthOnly());
                 break;
             case BrowseSection.TYPE_SETTINGS_GRID:

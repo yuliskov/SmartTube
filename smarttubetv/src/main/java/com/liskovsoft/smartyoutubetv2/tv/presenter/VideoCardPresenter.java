@@ -34,6 +34,7 @@ import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
  * It contains an Image CardView
  */
 public class VideoCardPresenter extends LongClickPresenter {
+    private android.graphics.drawable.Drawable mPlaceholder;
     private static final String TAG = VideoCardPresenter.class.getSimpleName();
     private int mDefaultBackgroundColor = -1;
     private int mDefaultTextColor = -1;
@@ -51,11 +52,11 @@ public class VideoCardPresenter extends LongClickPresenter {
         mDefaultBackgroundColor =
             ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.cardDefaultBackground));
         mDefaultTextColor =
-                ContextCompat.getColor(context, R.color.card_default_text);
+                ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.cardDefaultTextColor));
         mSelectedBackgroundColor =
                 ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.cardSelectedBackground));
         mSelectedTextColor =
-                ContextCompat.getColor(context, R.color.card_selected_text_grey);
+                ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.cardSelectedTextColor));
 
         mCardPreviewType = getCardPreviewType(context);
         mThumbQuality = getThumbQuality(context);
@@ -75,8 +76,9 @@ public class VideoCardPresenter extends LongClickPresenter {
             }
         };
 
-        cardView.setTitleLinesNum(isCardMultilineTitleEnabled ? 2 : 1);
-        cardView.setContentLinesNum(isCardMultilineSubtitleEnabled ? 2 : 1);
+        // Videoke fork: one line each for title and singer, so cards have no empty reserved lines (long text scrolls on focus)
+        cardView.setTitleLinesNum(1);
+        cardView.setContentLinesNum(1);
         cardView.enableTextAutoScroll(isCardTextAutoScrollEnabled);
         cardView.setTextScrollSpeed(cardTextScrollSpeed);
         cardView.setFocusable(true);
@@ -84,7 +86,10 @@ public class VideoCardPresenter extends LongClickPresenter {
         cardView.enableBadge(isBadgeEnabled());
         cardView.enableTitle(isTitleEnabled());
         cardView.enableContent(isContentEnabled());
-        cardView.setBackgroundColor(mDefaultBackgroundColor); // background is temporarily visible during animations
+        // Videoke fork: no card background under the image and the info field (which has its own): two less layers per card for the TV's weak GPU
+        // Soft grey placeholder while the thumbnail loads (text color at ~10%: light grey on white, dark grey on dark), drawn by Glide only until the image arrives
+        int placeholder = ContextCompat.getColor(context, Helpers.getThemeAttr(context, R.attr.browseTextColor));
+        mPlaceholder = new android.graphics.drawable.ColorDrawable((placeholder & 0x00FFFFFF) | 0x1A000000);
         //if (VERSION.SDK_INT >= 23 && MainUIData.instance(context).isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS)) {
         //    cardView.setForeground(ContextCompat.getDrawable(context, R.drawable.lb_card_outline));
         //}
@@ -155,6 +160,8 @@ public class VideoCardPresenter extends LongClickPresenter {
                 .load(ClickbaitRemover.updateThumbnail(video, mThumbQuality))
                 //.placeholder(mDefaultCardImage)
                 .apply(ViewUtil.glideOptions())
+                .placeholder(mPlaceholder)
+                .skipMemoryCache(false) // Videoke fork: static thumbnails, so keep decoded ones in memory instead of re-decoding on every scroll
                 // improve image compression on low end devices
                 .override(mWidth, mHeight)
                 // com.liskovsoft.smartyoutubetv2.tv.util.CacheGlideModule

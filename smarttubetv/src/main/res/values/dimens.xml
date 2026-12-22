@@ -18,7 +18,7 @@
     <dimen name="channel_card_height">30dp</dimen>
     <dimen name="channel_card_text_width">140dp</dimen>
 
-    <dimen name="settings_image_size">70dp</dimen>
+    <dimen name="settings_image_size">44dp</dimen> <!-- Videoke fork: was 70dp; smaller icons so all Settings rows fit below the title bar -->
     <!-- Old value: 15dp -->
     <dimen name="settings_image_padding">25dp</dimen>
     <!-- Old value: 100dp -->
@@ -85,9 +85,15 @@
 
     <!-- MOD: Zoom factor of focused button (SearchOrbView, default: 120%) -->
     <!--<item name="lb_search_orb_focused_zoom" type="fraction">120%</item>-->
+    <!-- Videoke fork: flat round buttons (mic, search, settings, account), no drop shadow -->
+    <dimen name="lb_search_orb_focused_z">0dp</dimen>
+    <dimen name="lb_search_orb_unfocused_z">0dp</dimen>
+    <!-- Videoke fork: results start right under the search bar (was 147dp) -->
+    <dimen name="lb_search_browse_rows_align_top">90dp</dimen>
 
     <!-- MOD: Zoom factor of focused sidebar header (default: 1.2) -->
-    <!--<item format="float" name="lb_browse_header_select_scale" type="dimen">1.2</item>-->
+    <!-- Videoke fork: no zoom on the selected sidebar item (Aeri style; the pill marks it) -->
+    <item format="float" name="lb_browse_header_select_scale" type="dimen">1.0</item>
 
     <!--
     Space between cards. Origin: 8dp More info:

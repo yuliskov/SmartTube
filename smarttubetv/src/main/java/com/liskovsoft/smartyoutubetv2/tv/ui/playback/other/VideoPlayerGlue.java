@@ -541,7 +541,7 @@ public class VideoPlayerGlue extends MaxControlsVideoPlayerGlue<PlayerAdapter> i
 
     private void disableAction(Action action) {
         Drawable icon = action.getIcon();
-        action.setIcon(ActionHelpers.createDrawable(getContext(), (BitmapDrawable) icon, ActionHelpers.getIconGrayedOutColor(getContext())));
+        action.setIcon(ActionHelpers.createDrawable(getContext(), icon, ActionHelpers.getIconGrayedOutColor(getContext())));
         invalidateUi(action);
     }
 
