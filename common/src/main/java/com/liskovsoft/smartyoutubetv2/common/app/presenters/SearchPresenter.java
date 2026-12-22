@@ -6,8 +6,10 @@ import com.liskovsoft.mediaserviceinterfaces.ContentService;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions;
 import com.liskovsoft.sharedutils.mylogger.Log;
+import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem;
@@ -110,6 +112,15 @@ public class SearchPresenter extends BasePresenter<SearchView> implements VideoG
     @Override
     public void onVideoItemLongClicked(Video item) {
         if (getView() == null) {
+            return;
+        }
+
+        // Videoke fork: long-press a song to queue it (same steps as the menu's "Add to queue"); channels and playlists keep the menu
+        if (item.hasVideo()) {
+            item.fromQueue = true;
+            Playlist.instance().add(item);
+            MessageHelpers.showMessage(getContext(), String.format("%s: %s",
+                    item.getTitle(), getContext().getString(R.string.added_to_playback_queue)));
             return;
         }
 

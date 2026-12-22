@@ -80,7 +80,8 @@ public class VideoLoaderController extends BasePlayerController {
         item.isShuffled = false;
 
         if (!item.fromQueue && !item.belongsToPlaybackQueue()) {
-            mPlaylist.add(item);
+            // Videoke fork: insert after the current song, not at the end, so songs already queued still play next
+            mPlaylist.next(item);
         } else {
             item.fromQueue = false;
         }

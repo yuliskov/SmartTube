@@ -258,12 +258,15 @@ public class SidebarService implements ProfileChangeListener {
 
     private void initPinnedItems() {
         for (int sectionId : mDefaultSections.values()) {
-            // Hidden sections
-            enableSection(sectionId, !Helpers.equalsAny(sectionId, new int[] {
-                    MediaGroup.TYPE_NOTIFICATIONS,
+            // Videoke fork: show only sections useful for singing (still re-enabled in Settings)
+            enableSection(sectionId, Helpers.equalsAny(sectionId, new int[] {
+                    MediaGroup.TYPE_HOME,
+                    MediaGroup.TYPE_MUSIC,
                     MediaGroup.TYPE_PLAYBACK_QUEUE,
-                    MediaGroup.TYPE_TRENDING,
-                    MediaGroup.TYPE_BLOCKED_CHANNELS
+                    MediaGroup.TYPE_USER_PLAYLISTS,
+                    MediaGroup.TYPE_HISTORY,
+                    MediaGroup.TYPE_SUBSCRIPTIONS,
+                    MediaGroup.TYPE_SETTINGS
             }));
         }
     }

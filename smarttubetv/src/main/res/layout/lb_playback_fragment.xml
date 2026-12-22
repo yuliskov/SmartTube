@@ -90,6 +90,24 @@
             android:shadowRadius="1.6"
             android:textStyle="bold"
             style="?attr/playbackControlsTimeStyle"/>
+        <!-- Videoke fork: next song in the queue -->
+        <com.liskovsoft.smartyoutubetv2.tv.ui.widgets.upnext.UpNextView
+            android:id="@+id/up_next"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6sp"
+            android:maxWidth="560dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:paddingLeft="12sp"
+            android:paddingRight="12sp"
+            android:paddingTop="6sp"
+            android:paddingBottom="6sp"
+            android:background="#99000000"
+            android:textSize="20sp"
+            android:visibility="gone"
+            android:textColor="@color/white"
+            android:textStyle="bold"/>
     </LinearLayout>
 
     <!-- Add debug view -->

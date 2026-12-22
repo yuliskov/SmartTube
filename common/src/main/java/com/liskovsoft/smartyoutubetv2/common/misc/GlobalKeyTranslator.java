@@ -61,6 +61,11 @@ public class GlobalKeyTranslator extends KeyTranslator {
 
         actionMapping.put(KeyEvent.KEYCODE_AT, searchAction);
 
+        // Videoke fork: the remote's search/mic buttons start voice search inside the app
+        Runnable voiceAction = () -> getSearchPresenter().startVoice();
+        actionMapping.put(KeyEvent.KEYCODE_SEARCH, voiceAction);
+        actionMapping.put(KeyEvent.KEYCODE_VOICE_ASSIST, voiceAction);
+
         if (getGeneralData().getChannelUpDownAction() == GeneralData.ACTION_SEARCH) {
             actionMapping.put(KeyEvent.KEYCODE_CHANNEL_UP, searchAction);
             actionMapping.put(KeyEvent.KEYCODE_CHANNEL_DOWN, searchAction);
