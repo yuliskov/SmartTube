@@ -201,10 +201,9 @@ public final class Srv3SubtitleDecoder extends SimpleSubtitleDecoder {
     if (et != null) {
       try {
         int etVal = Integer.parseInt(et);
+        // Note: et="0" means default/unspecified in SRV3 — leave pen.et null so the user's
+        // system/SmartTube edge style (e.g. drop shadow) is preserved.
         switch (etVal) {
-          case 0:
-            pen.et = CaptionStyleCompat.EDGE_TYPE_NONE;
-            break;
           case 1:
           case 4:
             pen.et = CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW;
