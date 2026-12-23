@@ -38,6 +38,7 @@ import com.liskovsoft.smartyoutubetv2.tv.presenter.IconHeaderItemPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.dialog.ErrorDialogFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.headers.ExtendedHeadersSupportFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.ProgressBarManager;
+import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.browse.NavigateTitleView;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -133,7 +134,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
                         getHeadersSupportFragment().setSelectedPosition(newPosition);
                     } else {
                         // update section when clicked or pressed
-                        mBrowsePresenter.onSectionFocused((int) headerId);
+                        onSectionFocused((int) headerId);
                         startHeadersTransitionSafe(false);
                     }
                 }
@@ -154,7 +155,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
         mSectionFragmentFactory = new BrowseSectionFragmentFactory(
                 (row) -> {
                     focusOnContentIfNeeded();
-                    mBrowsePresenter.onSectionFocused(getSelectedHeaderId());
+                    onSectionFocused(getSelectedHeaderId());
                 }
         );
 
@@ -339,7 +340,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
                 // update section manually
                 // headers transition event not fired on the same index
                 focusOnContentIfNeeded();
-                mBrowsePresenter.onSectionFocused(getSelectedHeaderId());
+                onSectionFocused(getSelectedHeaderId());
             }
 
             // Need select again if current header is removed previously (can't check for it right now)
@@ -487,6 +488,14 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
     private void fixInvisibleSearchOrb() {
         if (isShowingTitle() && getTitleView() != null && getTitleView().getVisibility() != View.VISIBLE) {
             getTitleView().setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void onSectionFocused(int sectionId) {
+        mBrowsePresenter.onSectionFocused(sectionId);
+
+        if (getTitleView() instanceof NavigateTitleView) {
+            ((NavigateTitleView) getTitleView()).updateVideoFilterVisibility();
         }
     }
 

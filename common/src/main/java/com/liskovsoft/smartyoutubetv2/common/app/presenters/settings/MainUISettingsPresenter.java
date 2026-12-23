@@ -75,7 +75,8 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
         for (int[] pair : new int[][] {
                 {R.string.settings_search, MainUIData.TOP_BUTTON_SEARCH},
                 {R.string.settings_language_country, MainUIData.TOP_BUTTON_CHANGE_LANGUAGE},
-                {R.string.settings_accounts, MainUIData.TOP_BUTTON_BROWSE_ACCOUNTS}}) {
+                {R.string.settings_accounts, MainUIData.TOP_BUTTON_BROWSE_ACCOUNTS},
+                {R.string.video_filter, MainUIData.TOP_BUTTON_VIDEO_FILTER}}) {
             options.add(UiOptionItem.from(getContext().getString(pair[0]), optionItem -> {
                 if (optionItem.isSelected()) {
                     mMainUIData.setTopButtonEnabled(pair[1]);
