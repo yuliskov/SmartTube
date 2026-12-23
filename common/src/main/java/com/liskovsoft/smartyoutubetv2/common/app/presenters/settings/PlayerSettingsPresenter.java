@@ -70,6 +70,7 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
         appendUIAutoHideCategory(settingsPresenter);
         appendSeekTypeCategory(settingsPresenter);
         appendSeekingPreviewCategory(settingsPresenter);
+        appendSeekingPreviewSizeCategory(settingsPresenter);
         AppDialogUtil.appendSeekIntervalDialogItems(getContext(), settingsPresenter, mPlayerData, false);
         //appendRememberSpeedCategory(settingsPresenter);
         //appendScreenOffTimeoutCategory(settingsPresenter);
@@ -173,6 +174,21 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
         }
 
         settingsPresenter.appendRadioCategory(getContext().getString(R.string.player_seek_preview), options);
+    }
+
+    private void appendSeekingPreviewSizeCategory(AppDialogPresenter settingsPresenter) {
+        List<OptionItem> options = new ArrayList<>();
+
+        for (int scale : new int[] {100, 125, 150, 175, 200, 225, 250}) {
+            String label = String.format(java.util.Locale.US, "%sx", scale / 100f);
+            options.add(UiOptionItem.from(
+                    label,
+                    optionItem -> mPlayerData.setSeekPreviewScale(scale),
+                    mPlayerData.getSeekPreviewScale() == scale
+            ));
+        }
+
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.player_seek_preview_size), options);
     }
 
     private void appendRememberSpeedCategory(AppDialogPresenter settingsPresenter) {

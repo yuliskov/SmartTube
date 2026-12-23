@@ -62,6 +62,8 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     private int mRotationAngle;
     private boolean mIsVideoFlipEnabled;
     private int mSeekPreviewMode;
+    private static final String PREF_SEEK_PREVIEW_SCALE = "seek_preview_scale";
+    private int mSeekPreviewScale;
     private float mSpeed;
     private float mLastSpeed;
     private boolean mIsAfrEnabled;
@@ -169,6 +171,15 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     public void setSeekPreviewMode(int mode) {
         mSeekPreviewMode = mode;
         persistState();
+    }
+
+    public int getSeekPreviewScale() {
+        return mSeekPreviewScale;
+    }
+
+    public void setSeekPreviewScale(int scale) {
+        mSeekPreviewScale = scale;
+        mPrefs.putInt(PREF_SEEK_PREVIEW_SCALE, scale);
     }
 
     public boolean isSeekConfirmPauseEnabled() {
@@ -858,6 +869,8 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         if (!mIsAllSpeedEnabled) {
             mSpeed = 1.0f;
         }
+
+        mSeekPreviewScale = mPrefs.getInt(PREF_SEEK_PREVIEW_SCALE, 100);
 
         if (mSubtitleStyleIndex >= mSubtitleStyles.size()) {
             mSubtitleStyleIndex = yellowOnSemiBgSubIdx;
