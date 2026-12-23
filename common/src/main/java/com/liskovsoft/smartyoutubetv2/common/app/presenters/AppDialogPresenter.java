@@ -7,6 +7,7 @@ import android.os.Looper;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionCategory;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionStepper;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.base.BasePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.AppDialogView;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
@@ -193,6 +194,10 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
 
     public void appendCommentsCategory(CharSequence categoryTitle, OptionItem item) {
         mCategories.add(OptionCategory.comments(categoryTitle, item));
+    }
+
+    public void appendStepper(CharSequence title, OptionStepper stepper) {
+        mCategories.add(OptionCategory.stepper(title, stepper));
     }
 
     public void appendSingleSwitch(OptionItem optionItem) {
