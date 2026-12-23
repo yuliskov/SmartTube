@@ -562,7 +562,14 @@ public final class Video {
      * Continuation button at the end of rows appeared on Home
      */
     public boolean isContinuation() {
-        return isChannel() && cardImageUrl == null && belongsToHome();
+        return isContinuationButton() && belongsToHome();
+    }
+
+    /**
+     * NOTE: doesn't check the section. Use it for the videos that aren't added to a group yet.
+     */
+    boolean isContinuationButton() {
+        return isChannel() && cardImageUrl == null;
     }
 
     public boolean isFullLive() {
