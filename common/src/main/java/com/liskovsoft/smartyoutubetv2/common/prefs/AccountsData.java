@@ -2,6 +2,7 @@ package com.liskovsoft.smartyoutubetv2.common.prefs;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.text.TextUtils;
 import androidx.annotation.NonNull;
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
 import com.liskovsoft.sharedutils.helpers.Helpers;
@@ -22,11 +23,11 @@ public class AccountsData implements AccountChangeListener {
     private final Map<String, PasswordItem> mPasswords = new HashMap<>();
 
     private static class PasswordItem {
-        public String accountName;
+        public String accountKey;
         public String password;
 
-        public PasswordItem(String accountName, String password) {
-            this.accountName = accountName;
+        public PasswordItem(String accountKey, String password) {
+            this.accountKey = accountKey;
             this.password = password;
         }
 
@@ -43,7 +44,7 @@ public class AccountsData implements AccountChangeListener {
         @NonNull
         @Override
         public String toString() {
-            return Helpers.mergeObj(accountName, password);
+            return Helpers.mergeObj(accountKey, password);
         }
     }
 
@@ -72,17 +73,42 @@ public class AccountsData implements AccountChangeListener {
     }
 
     public void setAccountPassword(String password) {
-        mPasswords.put(getAccountName(), new PasswordItem(getAccountName(), password));
+        Account account = getSelectedAccount();
+        String key = getAccountKey(account);
+
+        if (key == null) {
+            return;
+        }
+
+        if (password == null) {
+            mPasswords.remove(key);
+        } else {
+            mPasswords.put(key, new PasswordItem(key, password));
+        }
+
+        // Legacy entry was stored under the display name only
+        String legacyKey = account.getName();
+        if (legacyKey != null && !legacyKey.equals(key)) {
+            mPasswords.remove(legacyKey);
+        }
 
         persistState();
     }
 
     public String getAccountPassword() {
-        if (getAccountName() == null) {
+        Account account = getSelectedAccount();
+        String key = getAccountKey(account);
+
+        if (key == null) {
             return null;
         }
 
-        PasswordItem passwordItem = mPasswords.get(getAccountName());
+        PasswordItem passwordItem = mPasswords.get(key);
+
+        if (passwordItem == null && account.getName() != null && !account.getName().equals(key)) {
+            // Legacy entry stored under the display name only
+            passwordItem = mPasswords.get(account.getName());
+        }
 
         return passwordItem != null ? passwordItem.password : null;
     }
@@ -108,7 +134,9 @@ public class AccountsData implements AccountChangeListener {
         if (passwords != null) {
             for (String passwordSpec : passwords) {
                 PasswordItem item = PasswordItem.fromString(passwordSpec);
-                mPasswords.put(item.accountName, item);
+                if (item.accountKey != null) {
+                    mPasswords.put(item.accountKey, item);
+                }
             }
         }
     }
@@ -119,9 +147,27 @@ public class AccountsData implements AccountChangeListener {
         ));
     }
 
-    private String getAccountName() {
-        Account account = MediaServiceManager.instance().getSelectedAccount();
-        return account != null ? account.getName() : null;
+    private Account getSelectedAccount() {
+        return MediaServiceManager.instance().getSelectedAccount();
+    }
+
+    /**
+     * Stable key per account.<br/>
+     * The display name alone isn't unique: one Google account may expose several channels with the same email.
+     */
+    private static String getAccountKey(Account account) {
+        if (account == null) {
+            return null;
+        }
+
+        String email = account.getEmail();
+        String name = account.getName();
+
+        if (TextUtils.isEmpty(email)) {
+            return TextUtils.isEmpty(name) ? null : name;
+        }
+
+        return TextUtils.isEmpty(name) ? email : email + "|" + name;
     }
 
     @Override
