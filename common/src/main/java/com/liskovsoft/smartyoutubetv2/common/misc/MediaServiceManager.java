@@ -59,6 +59,7 @@ public class MediaServiceManager implements OnAccountChange {
     private static final int MIN_ROW_GROUP_SIZE = 5;
     private static final int MIN_SCALED_GRID_GROUP_SIZE = 35;
     private static final int MIN_SCALED_ROW_GROUP_SIZE = 10;
+    private static final int MAX_CONTINUATIONS = 10;
     private final Map<Integer, Pair<Integer, Long>> mContinuations = new HashMap<>();
     private final List<AccountChangeListener> mAccountListeners = new CopyOnWriteArrayList<>();
 
@@ -331,27 +332,28 @@ public class MediaServiceManager implements OnAccountChange {
             return false;
         }
 
-        Pair<Integer, Long> sizeTimestamp = mContinuations.get(group.getId());
+        Pair<Integer, Long> countTimestamp = mContinuations.get(group.getId());
 
         long currentTimeMillis = System.currentTimeMillis();
-        if (sizeTimestamp != null && currentTimeMillis - sizeTimestamp.second > 3_000) { // seems that section is refreshed
-            sizeTimestamp = null;
+        if (countTimestamp != null && currentTimeMillis - countTimestamp.second > 3_000) { // seems that section is refreshed
+            countTimestamp = null;
         }
 
-        int prevSize = sizeTimestamp != null ? sizeTimestamp.first : 0;
-        int newSize = Math.max(group.getSize(), 0);
-        int totalSize = prevSize + newSize;
+        int count = countTimestamp != null ? countTimestamp.first : 0;
+        int size = group.getSize(); // includes the previous pages
 
         MainUIData mainUIData = MainUIData.instance(context);
 
         boolean isScaledUIEnabled = mainUIData.getUIScale() < 0.8f || mainUIData.getVideoGridScale() < 0.8f;
         int minScaledSize = isGrid ? MIN_SCALED_GRID_GROUP_SIZE : MIN_SCALED_ROW_GROUP_SIZE;
         int minSize = isGrid ? MIN_GRID_GROUP_SIZE : MIN_ROW_GROUP_SIZE;
-        boolean groupTooSmall = isScaledUIEnabled ? totalSize < minScaledSize : totalSize < minSize;
+        boolean groupTooSmall = isScaledUIEnabled ? size < minScaledSize : size < minSize;
+        // The group may never be filled if most of the videos are hidden
+        boolean shouldContinue = groupTooSmall && count < MAX_CONTINUATIONS;
 
-        mContinuations.put(group.getId(), new Pair<>(groupTooSmall ? totalSize : 0, currentTimeMillis));
+        mContinuations.put(group.getId(), new Pair<>(shouldContinue ? count + 1 : 0, currentTimeMillis));
 
-        return groupTooSmall;
+        return shouldContinue;
     }
 
     public void enableHistory(boolean enable) {
