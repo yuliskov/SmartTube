@@ -763,4 +763,11 @@
         <item quantity="one">%s second</item>
         <item quantity="other">%s seconds</item>
     </plurals>
+    <string name="color_buttons_remap">Color buttons remap</string>
+    <string name="enable_color_buttons_remap">Enable color buttons remap</string>
+    <string name="color_button_blue">Blue</string>
+    <string name="color_button_red">Red</string>
+    <string name="color_button_green">Green</string>
+    <string name="color_button_yellow">Yellow</string>
+    <string name="color_button_action_none">None</string>
 </resources>

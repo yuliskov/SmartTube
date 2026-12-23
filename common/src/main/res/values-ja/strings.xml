@@ -761,4 +761,11 @@
     <plurals name="seconds">
         <item quantity="other">%s 秒</item>
     </plurals>
+    <string name="color_buttons_remap">カラーボタンリマップ</string>
+    <string name="enable_color_buttons_remap">カラーボタンリマップを有効にする</string>
+    <string name="color_button_blue">青</string>
+    <string name="color_button_red">赤</string>
+    <string name="color_button_green">緑</string>
+    <string name="color_button_yellow">黄</string>
+    <string name="color_button_action_none">なし</string>
 </resources>
