@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.ConcurrentModificationException;
 import java.util.List;
+import java.util.Set;
 
 public class VideoGroup {
     /**
@@ -40,6 +41,7 @@ public class VideoGroup {
     private int mPosition = -1;
     private int mAction = ACTION_APPEND;
     private int mType = -1;
+    private Set<String> mShownVideoIds;
     public boolean isQueue;
 
     public static VideoGroup from(BrowseSection section) {
@@ -97,11 +99,19 @@ public class VideoGroup {
     }
 
     public static VideoGroup from(MediaGroup mediaGroup, BrowseSection section, int groupPosition) {
+        return from(mediaGroup, section, groupPosition, null);
+    }
+
+    /**
+     * @param shownVideoIds shared between the groups that shouldn't contain the same videos. Null - allow duplicates.
+     */
+    public static VideoGroup from(MediaGroup mediaGroup, BrowseSection section, int groupPosition, Set<String> shownVideoIds) {
         VideoGroup videoGroup = new VideoGroup();
         videoGroup.mSection = section;
         videoGroup.mPosition = groupPosition;
         videoGroup.mVideos = new ArrayList<>();
         videoGroup.mMediaGroup = mediaGroup;
+        videoGroup.mShownVideoIds = shownVideoIds;
         videoGroup.mTitle = mediaGroup != null && mediaGroup.getTitle() != null ?
                 mediaGroup.getTitle() : section != null ? section.getTitle() : null;
         // Fix duplicated rows e.g. Shorts
@@ -454,7 +464,7 @@ public class VideoGroup {
     }
 
     public void add(int idx, Video video) {
-        if (video == null || video.isEmpty() || isChannelBlocked(video) || isWatchedSuggestion(video)) {
+        if (video == null || video.isEmpty() || isChannelBlocked(video) || isWatchedSuggestion(video) || isDuplicate(video)) {
             return;
         }
 
@@ -492,6 +502,20 @@ public class VideoGroup {
         String channelName = video.getAuthor();
 
         return blockedChannelData.containsChannel(channelId, channelName);
+    }
+
+    /**
+     * NOTE: should be the last check because it remembers the video
+     */
+    private boolean isDuplicate(Video video) {
+        // Mixes and playlists have the id of their first video. NOTE: upcoming videos and shorts may look like a mix.
+        boolean isMix = video.isMix() && !video.isUpcoming && !video.isShorts;
+
+        if (mShownVideoIds == null || !video.hasVideo() || isMix || video.itemType == MediaItem.TYPE_PLAYLIST) {
+            return false;
+        }
+
+        return !mShownVideoIds.add(video.videoId);
     }
 
     private boolean isWatchedSuggestion(Video video) {
