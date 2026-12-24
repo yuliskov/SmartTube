@@ -87,7 +87,7 @@
     <!--<item name="lb_search_orb_focused_zoom" type="fraction">120%</item>-->
 
     <!-- MOD: Zoom factor of focused sidebar header (default: 1.2) -->
-    <!--<item format="float" name="lb_browse_header_select_scale" type="dimen">1.2</item>-->
+    <item format="float" name="lb_browse_header_select_scale" type="dimen">1.0</item>
 
     <!--
     Space between cards. Origin: 8dp More info:
@@ -101,7 +101,13 @@
 
     <!-- Browse headers spacing. Origin: 21dp -->
     <!--<dimen name="lb_browse_headers_vertical_spacing">10dp</dimen>-->
-    <dimen name="browse_headers_vertical_spacing">10dp</dimen>
+    <dimen name="browse_headers_vertical_spacing">2dp</dimen>
+    <!-- Origin: 56dp. The rest is the padding inside icon_header_item.xml -->
+    <dimen name="browse_headers_padding_start">44dp</dimen>
+
+    <!-- Card text is almost aligned with the thumbnail. Origin: 11dp -->
+    <dimen name="lb_basic_card_info_padding_horizontal">4dp</dimen>
+    <dimen name="card_focus_ring_width">3dp</dimen>
 
     <!-- Vine card widget values -->
     <dimen name="lb_basic_card_main_width">140dp</dimen>

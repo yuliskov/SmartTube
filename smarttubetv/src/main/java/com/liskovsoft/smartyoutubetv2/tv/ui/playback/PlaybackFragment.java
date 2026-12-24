@@ -62,7 +62,6 @@ import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.SubtitleManager;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer.CustomOverridesRenderersFactory;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.selector.RestoreTrackSelector;
-import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
@@ -726,7 +725,6 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
                 //}
             }
         };
-        mRowPresenter.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
 
         mCardPresenter = new VideoCardPresenter();
         mShortsPresenter = new ShortsCardPresenter();
@@ -1645,10 +1643,6 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         boolean showUiInPip = show && isInPIPMode();
         boolean hideUiSeeking = !show && mPlayerGlue != null && mPlayerGlue.isSeeking();
         return showUiInPip || hideUiSeeking;
-    }
-
-    private MainUIData getMainUIData() {
-        return MainUIData.instance(getContext());
     }
 
     private PlayerData getPlayerData() {

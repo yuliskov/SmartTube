@@ -46,6 +46,16 @@
     <color name="scheme_blue_background">#33B5E5</color>
     <color name="scheme_blue_background_dark">#207EA1</color>
 
+    <!-- WhiteTube color scheme (near-black, monochrome) -->
+    <color name="whitetube_background">#0E0F12</color>
+    <color name="whitetube_surface">#15171C</color>
+    <color name="whitetube_surface_high">#26282E</color>
+    <color name="whitetube_accent">#EDEDED</color>
+    <color name="whitetube_accent_muted">#66EDEDED</color>
+
+    <color name="card_focus_ring">#EDEDED</color>
+    <color name="header_focused_background">#1FEDEDED</color>
+
     <!-- Vineyard -->
     <color name="black_87pc">#77000000</color>
     <color name="primary_dark">#00796B</color>

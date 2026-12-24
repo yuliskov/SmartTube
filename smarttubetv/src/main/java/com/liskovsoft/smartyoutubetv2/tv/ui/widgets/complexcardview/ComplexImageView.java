@@ -2,6 +2,9 @@ package com.liskovsoft.smartyoutubetv2.tv.ui.widgets.complexcardview;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build.VERSION;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,6 +14,8 @@ import android.widget.ImageView.ScaleType;
 import android.widget.ProgressBar;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
+
+import androidx.core.content.ContextCompat;
 
 import com.bumptech.glide.Glide;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -109,7 +114,7 @@ public class ComplexImageView extends RelativeLayout {
             return;
         }
 
-        mBadgeText.setBackgroundColor(color);
+        ((GradientDrawable) mBadgeText.getBackground().mutate()).setColor(color);
     }
 
     /**
@@ -123,8 +128,30 @@ public class ComplexImageView extends RelativeLayout {
             mProgressBar.setProgress(percent);
             mProgressBar.setVisibility(View.VISIBLE);
         } else {
-            mProgressBar.setVisibility(View.INVISIBLE);
+            mProgressBar.setVisibility(View.GONE);
         }
+    }
+
+    /**
+     * Rounds the thumbnail and adds the ring that is visible while the card is selected.<br/>
+     * The plate is what you see until the thumbnail is loaded.
+     */
+    public void setShape(int plateColor, float cornerRadius) {
+        GradientDrawable plate = new GradientDrawable();
+        plate.setColor(plateColor);
+        plate.setCornerRadius(cornerRadius);
+        setBackground(plate);
+        if (VERSION.SDK_INT >= 21) {
+            setClipToOutline(true); // the plate provides the outline
+        }
+
+        int ringWidth = getResources().getDimensionPixelSize(R.dimen.card_focus_ring_width);
+        GradientDrawable ring = new GradientDrawable();
+        ring.setStroke(ringWidth, ContextCompat.getColor(getContext(), R.color.card_focus_ring));
+        ring.setCornerRadius(Math.max(0, cornerRadius - ringWidth / 2f)); // the stroke is centered on its path
+        StateListDrawable selectedRing = new StateListDrawable();
+        selectedRing.addState(new int[] {android.R.attr.state_selected}, ring);
+        findViewById(R.id.focus_ring).setBackground(selectedRing);
     }
 
     public void setPreviewUrlEnabled(boolean enabled) {

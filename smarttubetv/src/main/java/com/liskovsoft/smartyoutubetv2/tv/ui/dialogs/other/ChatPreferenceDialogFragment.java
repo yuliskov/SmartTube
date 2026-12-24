@@ -61,7 +61,7 @@ public class ChatPreferenceDialogFragment extends LeanbackPreferenceDialogFragme
         MessagesListAdapter<ChatItemMessage> adapter = new MessagesListAdapter<>(SENDER_ID, (imageView, url, payload) ->
                 Glide.with(view.getContext())
                     .load(url)
-                    .apply(ViewUtil.glideOptions())
+                    .apply(ViewUtil.glideViewOptions())
                     .circleCrop() // resize image
                     .into(imageView));
         messagesList.setAdapter(adapter);
