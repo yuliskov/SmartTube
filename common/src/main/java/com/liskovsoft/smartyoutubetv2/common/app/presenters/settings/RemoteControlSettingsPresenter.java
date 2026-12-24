@@ -59,7 +59,9 @@ public class RemoteControlSettingsPresenter extends BasePresenter<Void> {
         appendDeviceLinkSwitch(settingsPresenter);
         appendDialSwitch(settingsPresenter);
         appendMusicCoverSwitch(settingsPresenter);
-        appendAddDeviceButton(settingsPresenter);
+        String addDevice = getContext().getString(R.string.dialog_add_device);
+        appendAddDeviceButton(settingsPresenter, addDevice, RemoteControlService.THEME_YOUTUBE);
+        appendAddDeviceButton(settingsPresenter, addDevice + " (YouTube Music)", RemoteControlService.THEME_MUSIC);
         appendRemoveAllDevicesButton(settingsPresenter);
         appendMiscCategory(settingsPresenter);
 
@@ -106,9 +108,9 @@ public class RemoteControlSettingsPresenter extends BasePresenter<Void> {
                 mRemoteControlData.isMusicCoverEnabled()));
     }
 
-    private void appendAddDeviceButton(AppDialogPresenter settingsPresenter) {
+    private void appendAddDeviceButton(AppDialogPresenter settingsPresenter, String title, String theme) {
         settingsPresenter.appendSingleButton(UiOptionItem.from(
-                getContext().getString(R.string.dialog_add_device), option -> {
+                title, option -> {
                     mRemoteControlData.enableDeviceLink(true);
                     Utils.updateRemoteControlService(getContext());
 
@@ -121,13 +123,13 @@ public class RemoteControlSettingsPresenter extends BasePresenter<Void> {
                                     // Service that prevents the app from destroying
                                     if (getContext() instanceof MotherActivity) {
                                         ((MotherActivity) getContext()).addOnResult(
-                                                (request, response, data) -> AddDevicePresenter.instance(getContext()).start()
+                                                (request, response, data) -> AddDevicePresenter.instance(getContext()).start(theme)
                                         );
                                     }
-                                }, () -> AddDevicePresenter.instance(getContext()).start()
+                                }, () -> AddDevicePresenter.instance(getContext()).start(theme)
                         );
                     } else {
-                        AddDevicePresenter.instance(getContext()).start();
+                        AddDevicePresenter.instance(getContext()).start(theme);
                     }
                 }));
     }
