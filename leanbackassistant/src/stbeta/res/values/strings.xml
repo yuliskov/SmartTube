@@ -1,5 +1,5 @@
 <resources>
-    <string name="search_label">SmartTube</string>
-    <string name="settings_description">SmartTube Videos</string>
-    <string translatable="false" name="search_authority">org.smarttube.beta</string>
+    <string name="search_label">WhiteTube</string>
+    <string name="settings_description">WhiteTube Videos</string>
+    <string translatable="false" name="search_authority">io.github.drxen00.whitetube</string>
 </resources>
