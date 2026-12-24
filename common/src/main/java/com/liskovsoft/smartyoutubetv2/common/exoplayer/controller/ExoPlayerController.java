@@ -347,7 +347,8 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     public void selectFormat(FormatItem formatItem) {
         if (formatItem != null && formatItem.getTrack() != null) {
             FormatItem selectedFormatItem = getSelectedFormat(formatItem.getTrack().rendererIndex);
-            if (!formatItem.equals(selectedFormatItem)) {
+            // Video language subs: the picked track depends on the video, so don't skip by the language of the request
+            if (!formatItem.equals(selectedFormatItem) || formatItem.getTrack().isVideoLanguage) {
                 mTrackSelectorManager.selectTrack(formatItem.getTrack());
                 mEventListener.onTrackSelected(formatItem);
             }

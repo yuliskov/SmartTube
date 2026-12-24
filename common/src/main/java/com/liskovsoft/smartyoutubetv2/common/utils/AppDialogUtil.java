@@ -528,6 +528,19 @@ public class AppDialogUtil {
         );
     }
 
+    public static OptionItem createSubtitleVideoLanguageOption(Context context, Runnable onChange) {
+        PlayerData playerData = PlayerData.instance(context);
+        return UiOptionItem.from(context.getString(R.string.subtitle_video_language),
+                optionItem -> {
+                    playerData.setSubtitlesVideoLanguageEnabled(optionItem.isSelected());
+                    if (onChange != null) {
+                        onChange.run();
+                    }
+                },
+                playerData.isSubtitlesVideoLanguageEnabled()
+        );
+    }
+
     @TargetApi(19)
     private static List<OptionItem> createSubtitleStyles(Context context) {
         PlayerData playerData = PlayerData.instance(context);

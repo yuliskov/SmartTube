@@ -93,6 +93,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     private List<FormatItem> mLastSubtitleFormats;
     private List<String> mEnabledSubtitlesPerChannel;
     private boolean mIsSubtitlesPerChannelEnabled;
+    private boolean mIsSubtitlesVideoLanguageEnabled;
     private boolean mIsSpeedPerChannelEnabled;
     private final Map<String, SpeedItem> mSpeeds = new HashMap<>();
     private float mPitch;
@@ -450,6 +451,15 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
 
     public void setSubtitlesPerChannelEnabled(boolean enable) {
         mIsSubtitlesPerChannelEnabled = enable;
+        persistState();
+    }
+
+    public boolean isSubtitlesVideoLanguageEnabled() {
+        return mIsSubtitlesVideoLanguageEnabled;
+    }
+
+    public void setSubtitlesVideoLanguageEnabled(boolean enable) {
+        mIsSubtitlesVideoLanguageEnabled = enable;
         persistState();
     }
 
@@ -847,6 +857,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         mLastAudioLanguages = Helpers.parseStrList(split, 60);
         mIsVideoFlipEnabled = Helpers.parseBoolean(split, 61, false);
         mIsAudioDelayEnabled = Helpers.parseBoolean(split, 62, false);
+        mIsSubtitlesVideoLanguageEnabled = Helpers.parseBoolean(split, 63, false);
 
         if (speeds != null) {
             for (String speedSpec : speeds) {
@@ -884,7 +895,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
                 mIsNumberKeySeekEnabled, mIsSkip24RateEnabled, mAfrPauseMs, mIsLiveChatEnabled, mLastSubtitleFormats, mLastSpeed, mRotationAngle,
                 mZoomPercents, mPlaybackMode, mAudioLanguage, mSubtitleLanguage, mEnabledSubtitlesPerChannel, mIsSubtitlesPerChannelEnabled,
                 mIsSpeedPerChannelEnabled, Helpers.mergeArray(mSpeeds.values().toArray()), mPitch, mIsSkipShortsEnabled, mLastAudioLanguages,
-                mIsVideoFlipEnabled, mIsAudioDelayEnabled
+                mIsVideoFlipEnabled, mIsAudioDelayEnabled, mIsSubtitlesVideoLanguageEnabled
         ));
     }
 
