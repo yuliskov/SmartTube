@@ -4,6 +4,8 @@ import android.content.Context;
 import android.os.Build;
 import android.os.Build.VERSION;
 
+import androidx.annotation.Nullable;
+
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.ExoPlaybackException;
 import com.google.android.exoplayer2.Format;
@@ -13,7 +15,10 @@ import com.google.android.exoplayer2.SimpleExoPlayer;
 import com.google.android.exoplayer2.source.MediaSource;
 import com.google.android.exoplayer2.source.MergingMediaSource;
 import com.google.android.exoplayer2.source.TrackGroupArray;
+import com.google.android.exoplayer2.source.dash.manifest.DashManifest;
+import com.google.android.exoplayer2.source.sabr.SabrMediaSource;
 import com.google.android.exoplayer2.source.sabr.manifest.SabrManifest;
+import com.google.android.exoplayer2.source.sabr.manifest.SabrManifestParser;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.trackselection.TrackSelection;
 import com.google.android.exoplayer2.trackselection.TrackSelectionArray;
@@ -21,6 +26,8 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.BuildConfig;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.LiveEdge;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.LiveStateProvider;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.ExoMediaSourceFactory;
@@ -55,6 +62,11 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     private VolumeBooster mVolumeBooster;
     private boolean mIsEnded;
     private Runnable mOnVideoLoaded;
+    /**
+     * Of the SABR source prepared, null for another source: its streams can be fetched again (see refreshSabr)
+     */
+    @Nullable
+    private SabrManifest mSabrManifest;
 
     public ExoPlayerController(Context context, PlayerEventListener eventListener) {
         PlayerTweaksData playerTweaksData = PlayerTweaksData.instance(context);
@@ -66,6 +78,8 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
 
         mMediaSourceFactory.setTrackErrorFixer(new TrackErrorFixer(mTrackSelectorManager));
         mEventListener = eventListener;
+        // A SABR stream's new session, swapped in while it plays: its formats' streams expire later
+        mMediaSourceFactory.setStreamsRefreshListener(mEventListener::onStreamsRefreshed);
         
         applyShield720pFix();
         VideoTrack.sIsAltPresetsEnabled = playerTweaksData.isAltPresetsEnabled();
@@ -82,6 +96,18 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     public void openSabr(MediaItemFormatInfo formatInfo) {
         MediaSource mediaSource = mMediaSourceFactory.fromSabrFormatInfo(formatInfo);
         openMediaSource(mediaSource);
+    }
+
+    /**
+     * The streams of the SABR video playing, fetched again before they expire: the source goes on with them (see
+     * SabrManifestParser#refresh), its buffer plays on
+     *
+     * @return whether they were put in use: not when another source plays, or they don't fit it (e.g. other formats)
+     */
+    public boolean refreshSabr(MediaItemFormatInfo formatInfo) {
+        SabrManifest manifest = mSabrManifest;
+
+        return mPlayer != null && manifest != null && SabrManifestParser.refresh(manifest, formatInfo);
     }
 
     public void openDash(MediaItemFormatInfo formatInfo) {
@@ -121,6 +147,27 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
         openMediaSource(new MergingMediaSource(dashMediaSource, hlsMediaSource));
     }
 
+    public int getProtocol() {
+        if (mPlayer == null) {
+            return PlayerConstants.PROTOCOL_NONE;
+        }
+
+        Object manifest = mPlayer.getCurrentManifest();
+        int protocol;
+
+        if (manifest == null) {
+            protocol = PlayerConstants.PROTOCOL_NONE;
+        } else if (manifest instanceof DashManifest) {
+            protocol = PlayerConstants.PROTOCOL_DASH;
+        } else if (manifest instanceof SabrManifest) {
+            protocol = PlayerConstants.PROTOCOL_SABR;
+        } else {
+            protocol = PlayerConstants.PROTOCOL_HLS;
+        }
+
+        return protocol;
+    }
+
     /**
      * Rewind is forbidden (live stream without DVR)
      */
@@ -151,6 +198,7 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
         mTrackSelectorManager.invalidate();
         mOnSourceChanged = true;
         mEventListener.onSourceChanged(getVideo());
+        mSabrManifest = mediaSource instanceof SabrMediaSource ? ((SabrMediaSource) mediaSource).getManifest() : null;
         mPlayer.prepare(mediaSource);
     }
 
@@ -172,6 +220,20 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
         if (mPlayer != null && positionMs >= 0) {
             mPlayer.seekTo(positionMs);
         }
+    }
+
+    /**
+     * A seek back on a live stream its server plays at one position only (see LiveEdge#isRewindRefused): not made, by this controller
+     * or by the player's controls and the media session, which seek without it (see PlaybackFragment). A SABR source's only: the same
+     * stream's format URLs gave each segment asked for, back to 24 h.
+     *
+     * @param positionMs where to, C.TIME_UNSET for the default position (a live stream's live one)
+     */
+    public boolean isRewindRefused(long positionMs) {
+        SabrManifest manifest = mSabrManifest;
+
+        return mPlayer != null && manifest != null && positionMs != C.TIME_UNSET
+                && LiveEdge.isRewindRefused(manifest.isPinnedToLiveEdge(), positionMs, mPlayer.getCurrentPosition());
     }
 
     public long getDurationMs() {
@@ -535,6 +597,8 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     }
 
     private void releasePlayer() {
+        mSabrManifest = null;
+
         if (mPlayer == null) {
             return;
         }

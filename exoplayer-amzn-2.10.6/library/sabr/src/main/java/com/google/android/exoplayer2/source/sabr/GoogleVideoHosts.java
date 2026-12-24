@@ -6,6 +6,7 @@ import androidx.annotation.VisibleForTesting;
 import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URLDecoder;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -28,8 +29,28 @@ public final class GoogleVideoHosts {
      * requests from the same player response, which would otherwise go to the broken network again (e.g. an ISP-hosted cache node
      * that hangs on cache misses).
      */
-    private static final long FAILED_NETWORK_TTL_MS = 30 * 60 * 1_000;
+    @VisibleForTesting
+    static final long FAILED_NETWORK_TTL_MS = 30 * 60 * 1_000;
+    /**
+     * A network that fails again within this long of its last failure, after its skip ran out, is skipped twice as long as it was then
+     * (see #getNextSkipMs). C07Y4AGE: a network that hung init requests failed again 2 min after its 30 min ran out (start 06:17:52);
+     * W19QGGWQ met a network "failed 2 d ago" and "46 h ago" with the same TLS timeouts on both its slow starts.
+     */
+    @VisibleForTesting
+    static final long REFAIL_MEMORY_MS = 3 * 24 * 60 * 60 * 1_000L;
+    /**
+     * The longest a network is skipped for: the requests go to the URL's other host meanwhile (see #toFallbackUrl), the YouTube app's
+     * own fallback, and a URL whose every host failed asks its first again (see SabrCdnSelector#forgetFailuresIfAllFailed)
+     */
+    @VisibleForTesting
+    static final long MAX_FAILED_NETWORK_TTL_MS = 24 * 60 * 60 * 1_000L;
     private static final Map<String, Long> sFailedNetworks = new HashMap<>();
+    /**
+     * By network, when it was last marked failed and how long it was skipped for then: what its next failure is skipped for (see
+     * #getNextSkipMs). Under sFailedNetworks' lock.
+     */
+    private static final Map<String, Long> sFailedAtMs = new HashMap<>();
+    private static final Map<String, Long> sSkipMs = new HashMap<>();
     /**
      * Keeps the networks marked failed across runs (see #setStore), null for none. Under sFailedNetworks' lock.
      */
@@ -64,6 +85,15 @@ public final class GoogleVideoHosts {
      */
     @VisibleForTesting
     static final long FOLLOWED_TTL_MS = 30_000;
+    /**
+     * How long a network a stall's reload left for its crawl (see #markNetworkAvoided) isn't moved onto for a redirect
+     */
+    @VisibleForTesting
+    static final long AVOIDED_TTL_MS = 5 * 60 * 1_000;
+    /**
+     * By network, when it stops being avoided (see #markNetworkAvoided). Guarded by sRedirects.
+     */
+    private static final Map<String, Long> sAvoidedNetworks = new HashMap<>();
 
     private static final class Followed {
         final Redirected redirected;
@@ -121,10 +151,25 @@ public final class GoogleVideoHosts {
         void onNetworkFailed(String network);
 
         /**
+         * The network was marked failed now, skipped for skipMs (see #getSkipMs): as #onNetworkFailed(String) unless kept
+         */
+        default void onNetworkFailed(String network, long skipMs) {
+            onNetworkFailed(network);
+        }
+
+        /**
          * The networks marked failed by the runs before (and this one), with how long ago each was. Asked once, at the first mark or
          * check, on its thread.
          */
         Map<String, Long> getFailedAgoMs();
+
+        /**
+         * How long each network of #getFailedAgoMs was skipped for at that failure, when it's kept: FAILED_NETWORK_TTL_MS for one
+         * that isn't. Asked with it.
+         */
+        default Map<String, Long> getSkipMs() {
+            return Collections.emptyMap();
+        }
     }
 
     private GoogleVideoHosts() {
@@ -216,9 +261,14 @@ public final class GoogleVideoHosts {
     }
 
     /**
-     * Skips the media network of this URL's host for a while (see FAILED_NETWORK_TTL_MS)
+     * Skips the media network of this URL's host for a while (see FAILED_NETWORK_TTL_MS, #getNextSkipMs)
      */
     public static void markNetworkFailed(@Nullable String url) {
+        markNetworkFailed(url, nowMs());
+    }
+
+    @VisibleForTesting
+    static void markNetworkFailed(@Nullable String url, long nowMs) {
         String network = extractNetwork(getHost(url));
 
         if (network == null) {
@@ -226,15 +276,60 @@ public final class GoogleVideoHosts {
         }
 
         Store store;
+        long skipMs;
 
         synchronized (sFailedNetworks) {
             restoreIfNeeded();
-            sFailedNetworks.put(network, nowMs() + FAILED_NETWORK_TTL_MS);
+            skipMs = getNextSkipMs(network, nowMs);
+            sFailedNetworks.put(network, nowMs + skipMs);
+            sFailedAtMs.put(network, nowMs);
+            sSkipMs.put(network, skipMs);
             store = sStore;
         }
 
         if (store != null) {
-            store.onNetworkFailed(network);
+            store.onNetworkFailed(network, skipMs);
+        }
+    }
+
+    /**
+     * How long the network is skipped for at a failure now: FAILED_NETWORK_TTL_MS; twice its last skip, up to MAX_FAILED_NETWORK_TTL_MS,
+     * when that one ran out and came within REFAIL_MEMORY_MS of now (the network fails again and again, e.g. an ISP's cache node that
+     * hangs); its last skip again while it's still skipped (asked anyway, e.g. its URL's other host failed too). Under sFailedNetworks'
+     * lock.
+     */
+    private static long getNextSkipMs(String network, long nowMs) {
+        Long lastAtMs = sFailedAtMs.get(network);
+        Long lastSkipMs = sSkipMs.get(network);
+
+        if (lastAtMs == null || lastSkipMs == null) {
+            return FAILED_NETWORK_TTL_MS;
+        }
+
+        Long expiresAt = sFailedNetworks.get(network);
+
+        if (expiresAt != null && expiresAt > nowMs) {
+            return lastSkipMs;
+        }
+
+        if (nowMs - lastAtMs > REFAIL_MEMORY_MS) {
+            return FAILED_NETWORK_TTL_MS;
+        }
+
+        return Math.min(lastSkipMs * 2, MAX_FAILED_NETWORK_TTL_MS);
+    }
+
+    /**
+     * How long the network of this URL's host was skipped for at its last failure, -1 for none known
+     */
+    @VisibleForTesting
+    static long getSkipMs(@Nullable String url) {
+        String network = extractNetwork(getHost(url));
+
+        synchronized (sFailedNetworks) {
+            Long skipMs = network != null ? sSkipMs.get(network) : null;
+
+            return skipMs != null ? skipMs : -1;
         }
     }
 
@@ -261,13 +356,23 @@ public final class GoogleVideoHosts {
 
         sIsRestored = true;
         long now = nowMs();
+        Map<String, Long> skips = store.getSkipMs();
 
         for (Map.Entry<String, Long> failed : store.getFailedAgoMs().entrySet()) {
+            String network = failed.getKey();
             Long agoMs = failed.getValue();
-            long leftMs = agoMs != null ? FAILED_NETWORK_TTL_MS - agoMs : -1;
+            Long keptSkipMs = skips.get(network);
+            long skipMs = keptSkipMs != null && keptSkipMs > 0 ? keptSkipMs : FAILED_NETWORK_TTL_MS;
+            long leftMs = agoMs != null ? skipMs - agoMs : -1;
 
-            if (leftMs > 0 && !sFailedNetworks.containsKey(failed.getKey())) {
-                sFailedNetworks.put(failed.getKey(), now + leftMs);
+            // What its next failure is skipped for, across runs (see #getNextSkipMs)
+            if (agoMs != null && !sFailedAtMs.containsKey(network)) {
+                sFailedAtMs.put(network, now - agoMs);
+                sSkipMs.put(network, skipMs);
+            }
+
+            if (leftMs > 0 && !sFailedNetworks.containsKey(network)) {
+                sFailedNetworks.put(network, now + leftMs);
             }
         }
     }
@@ -316,6 +421,9 @@ public final class GoogleVideoHosts {
         synchronized (sFailedNetworks) {
             restoreIfNeeded();
             sFailedNetworks.remove(network);
+            // Every host failed: its next failure says nothing of a network that fails again and again
+            sFailedAtMs.remove(network);
+            sSkipMs.remove(network);
         }
     }
 
@@ -437,10 +545,86 @@ public final class GoogleVideoHosts {
         }
     }
 
+    /**
+     * A stall's reload left this URL's network for its loads crawling there, with the formats fetched again rather than the network
+     * marked failed (see the app's VideoLoaderController#leaveCrawlingServer: its other host's may be marked already). For
+     * AVOIDED_TTL_MS a stream isn't started on it for a redirect remembered (see SabrCdnSelector#preferRedirectEnd), nor moved onto it by
+     * one whose URL names another network (see #avoidRedirect). PEXQ65WF #18, #19: two Shorts' crawl reloads fetched new formats, and
+     * their streams went straight back to the server that had crawled ("network redirected 0 s ago"): 13.3 s to play, and a start the
+     * user left after 7 s.
+     */
+    public static void markNetworkAvoided(@Nullable String url) {
+        markNetworkAvoided(url, nowMs());
+    }
+
+    @VisibleForTesting
+    static void markNetworkAvoided(@Nullable String url, long nowMs) {
+        String network = extractNetwork(getHost(url));
+
+        if (network == null) {
+            return;
+        }
+
+        synchronized (sRedirects) {
+            sAvoidedNetworks.put(network, nowMs + AVOIDED_TTL_MS);
+        }
+    }
+
+    public static boolean isNetworkAvoided(@Nullable String url) {
+        return isNetworkAvoided(url, nowMs());
+    }
+
+    @VisibleForTesting
+    static boolean isNetworkAvoided(@Nullable String url, long nowMs) {
+        String network = extractNetwork(getHost(url));
+
+        if (network == null) {
+            return false;
+        }
+
+        synchronized (sRedirects) {
+            Long endsAt = sAvoidedNetworks.get(network);
+
+            if (endsAt == null) {
+                return false;
+            }
+
+            if (endsAt <= nowMs) {
+                sAvoidedNetworks.remove(network);
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    /**
+     * Where a SABR stream the server redirects from one URL to another goes: the redirect URL's other host (see #toFallbackUrl) when the
+     * redirect's network is avoided (see #markNetworkAvoided) and the other host's network is neither avoided, failed, nor the one that
+     * redirected (whose server would redirect again); else the redirect URL as it is
+     */
+    public static String avoidRedirect(@Nullable String fromUrl, String toUrl) {
+        if (!isNetworkAvoided(toUrl)) {
+            return toUrl;
+        }
+
+        String otherUrl = toFallbackUrl(toUrl);
+        String otherNetwork = otherUrl != null ? extractNetwork(getHost(otherUrl)) : null;
+
+        if (otherNetwork == null || otherNetwork.equals(extractNetwork(getHost(fromUrl))) || isNetworkAvoided(otherUrl)
+                || isNetworkFailed(otherUrl)) {
+            return toUrl;
+        }
+
+        return otherUrl;
+    }
+
     @VisibleForTesting
     public static void clearFailedNetworks() {
         synchronized (sFailedNetworks) {
             sFailedNetworks.clear();
+            sFailedAtMs.clear();
+            sSkipMs.clear();
             sStore = null;
             sIsRestored = false;
         }
@@ -448,6 +632,7 @@ public final class GoogleVideoHosts {
         synchronized (sRedirects) {
             sRedirects.clear();
             sFollowed.clear();
+            sAvoidedNetworks.clear();
         }
     }
 

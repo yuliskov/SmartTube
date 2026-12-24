@@ -329,6 +329,14 @@ public class VideoLoaderController extends BasePlayerController {
         }
 
         player.showBackground(bgImageUrl); // remove bg (if video playing) or set another bg
+
+        callListener(formatInfo);
+    }
+
+    private void callListener(MediaItemFormatInfo formatInfo) {
+        if (formatInfo != null) {
+            getMainController().onFormatInfo(formatInfo);
+        }
     }
 
     private void reloadVideo(int delayMs) {

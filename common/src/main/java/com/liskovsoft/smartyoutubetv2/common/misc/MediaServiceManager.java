@@ -3,6 +3,8 @@ package com.liskovsoft.smartyoutubetv2.common.misc;
 import android.content.Context;
 import android.util.Pair;
 
+import androidx.annotation.Nullable;
+
 import com.liskovsoft.mediaserviceinterfaces.ContentService;
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.ServiceManager;
@@ -18,6 +20,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.NotificationState;
 import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
+import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
@@ -26,12 +29,15 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AccountsData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
+import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.LoadingManager;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
 import io.reactivex.Observable;
+import io.reactivex.Scheduler;
+import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.disposables.Disposable;
 
 import java.util.HashMap;
@@ -242,6 +248,19 @@ public class MediaServiceManager implements OnAccountChange {
                 item,
                 mediaGroupList -> callback.onMediaGroup(mediaGroupList.get(0))
         );
+    }
+
+    /**
+     * The formats of a video to play. In Child mode they're fetched without the account, so a video only a signed in adult may watch
+     * (18+) isn't played (see ServiceManager#allowRestrictedVideos).
+     */
+    public static Observable<MediaItemFormatInfo> getFormatInfoObserve(String videoId) {
+        ServiceManager service = YouTubeServiceManager.instance();
+        Context context = GlobalPreferences.context();
+
+        service.allowRestrictedVideos(context == null || !GeneralData.instance(context).isChildModeEnabled());
+
+        return service.getMediaItemService().getFormatInfoObserve(videoId);
     }
 
     public void loadFormatInfo(Video item, OnFormatInfo onFormatInfo) {
