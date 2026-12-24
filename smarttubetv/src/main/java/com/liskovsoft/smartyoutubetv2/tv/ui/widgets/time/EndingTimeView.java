@@ -75,6 +75,7 @@ public class EndingTimeView extends TextView implements TickleListener, OnDataCh
     @Override
     public void onDataChange() {
         update();
+        postDelayed(this::update, 500); // the player applies a new speed asynchronously
     }
 
     @Override
@@ -130,7 +131,7 @@ public class EndingTimeView extends TextView implements TickleListener, OnDataCh
     }
 
     private long applySpeedCorrection(long timeMs) {
-        timeMs = (long) (timeMs / mPlayerData.getSpeed());
+        timeMs = (long) (timeMs / PlaybackPresenter.instance(getContext()).getSpeed());
 
         return timeMs >= 0 ? timeMs : 0;
     }
