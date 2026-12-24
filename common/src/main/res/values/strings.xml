@@ -755,6 +755,13 @@
     <string name="prefer_sabr_live_desc">Experimental SABR live streams. Enable only if you have trouble with regular live streams.</string>
     <string name="live_edge">Keep up with live</string>
     <string name="player_quick_skip_chapters">Next chapter with Up button</string>
+    <string name="chat">Chat</string>
+    <string name="comments">Comments</string>
+    <string name="chat_layout">Chat layout</string>
+    <string name="chat_layout_overlay">Overlay (default)</string>
+    <string name="chat_layout_side_panel">Side panel (like comments)</string>
+    <string name="chat_side_panel">Show live chat in side panel</string>
+    <string name="chat_side_panel_desc">Use the same side-panel layout as comments and shrink the video to fit</string>
     <plurals name="hours">
         <item quantity="one">%s hour</item>
         <item quantity="other">%s hours</item>

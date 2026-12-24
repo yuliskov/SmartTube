@@ -10,6 +10,7 @@ import androidx.annotation.Nullable;
 import androidx.preference.DialogPreference;
 import com.bumptech.glide.Glide;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.ChatReceiver;
+import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.preference.LeanbackPreferenceDialogFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.chat.ChatItemMessage;
@@ -65,14 +66,14 @@ public class ChatPreferenceDialogFragment extends LeanbackPreferenceDialogFragme
                     .circleCrop() // resize image
                     .into(imageView));
         messagesList.setAdapter(adapter);
+        messagesList.requestFocus(); // hold focus even when there's no messages
 
         if (mChatReceiver != null) {
             mChatReceiver.setCallback(chatItem -> adapter.addToStart(ChatItemMessage.from(chatItem), true));
         }
 
-        if (mIsTransparent) {
-            ViewUtil.enableTransparentDialog(getActivity(), view);
-        }
+        CommentsPreferenceDialogFragment.applyDialogLayout(this, view, container, mIsTransparent,
+                PlayerTweaksData.instance(getActivity()).isChatPlacedLeft());
 
         return view;
     }

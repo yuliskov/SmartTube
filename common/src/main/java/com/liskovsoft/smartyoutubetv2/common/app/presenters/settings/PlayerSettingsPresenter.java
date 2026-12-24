@@ -398,6 +398,11 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerTweaksData.setChatPlacedLeft(option.isSelected()),
                 mPlayerTweaksData.isChatPlacedLeft()));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.chat_side_panel),
+                getContext().getString(R.string.chat_side_panel_desc),
+                option -> mPlayerTweaksData.setChatSidePanelEnabled(option.isSelected()),
+                mPlayerTweaksData.isChatSidePanelEnabled()));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.place_comments_left),
                 option -> mPlayerTweaksData.setCommentsPlacedLeft(option.isSelected()),
                 mPlayerTweaksData.isCommentsPlacedLeft()));
