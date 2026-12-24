@@ -54,14 +54,14 @@ public class TrackSelectorUtil {
             trackName = joinWithSeparator(joinWithSeparator(joinWithSeparator(joinWithSeparator(joinWithSeparator(buildResolutionShortString(format),
                     buildFPSString(format)), buildBitrateString(format)), extractCodec(format)), buildHDRString(format)), buildHighBitrateMark(format));
         } else if (MimeTypes.isAudio(format.sampleMimeType)) {
-            trackName = joinWithSeparator(joinWithSeparator(joinWithSeparator(joinWithSeparator(joinWithSeparator(buildLanguageString(format),
-                    buildAudioPropertyString(format)), buildBitrateString(format)), extractCodec(format)), buildChannels(format)), buildDrcMark(format));
+            trackName = joinWithSeparator(joinWithSeparator(joinWithSeparator(joinWithSeparator(joinWithSeparator(joinWithSeparator(buildLanguageString(format),
+                    buildAudioPropertyString(format)), buildBitrateString(format)), extractCodec(format)), buildChannels(format)), buildDrcMark(format)), buildVbMark(format));
         } else if (MimeTypes.isText(format.sampleMimeType)) {
             trackName = buildLanguageString(format);
         } else {
             trackName = joinWithSeparator(joinWithSeparator(buildLanguageString(format), buildBitrateString(format)), extractCodec(format));
         }
-        return trackName.length() == 0 ? "unknown" : trackName;
+        return trackName.isEmpty() ? "unknown" : trackName;
     }
 
     /**
@@ -212,8 +212,16 @@ public class TrackSelectorUtil {
         return isDrc(format) ? "DRC" : "";
     }
 
+    public static String buildVbMark(Format format) {
+        return isVb(format) ? "VB" : "";
+    }
+
     public static boolean isDrc(Format format) {
         return format != null && (Helpers.endsWithAny(format.id, "drc") || format.isDrc);
+    }
+
+    public static boolean isVb(Format format) {
+        return format != null && (Helpers.endsWithAny(format.id, "vb") || format.isVb);
     }
 
     public static boolean is51Audio(Format format) {

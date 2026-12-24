@@ -105,7 +105,7 @@ These aren't the root cause, but they're required for the code-level fixes below
 and are easy to accidentally lose after a fresh install:
 
 1. Open SmartTube once, fully.
-2. When/если prompted, allow:
+2. When prompted, allow:
    - **"Display over other apps"** (`SYSTEM_ALERT_WINDOW`)
    - **"Allow background activity" / "Unrestricted battery"** (ignore battery optimizations)
 3. In SmartTube's own settings, make sure **Device Link** (the cast/remote-control toggle,

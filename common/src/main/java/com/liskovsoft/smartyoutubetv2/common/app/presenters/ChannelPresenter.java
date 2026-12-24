@@ -253,16 +253,20 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
 
         Log.d(TAG, "continueGroup: start continue group: " + group.getTitle());
 
-        getView().showProgressBar(true);
-
         MediaGroup mediaGroup = group.getMediaGroup();
+        if (mediaGroup == null || mediaGroup.getNextPageKey() == null) {
+            return;
+        }
 
+        getView().showProgressBar(true);
         mScrollAction = getContentService().continueGroupObserve(mediaGroup)
                 .subscribe(
                         continueMediaGroup -> {
                             VideoGroup newGroup = VideoGroup.from(group, continueMediaGroup);
-                            getView().update(newGroup);
-                            mBrowseProcessor.process(newGroup);
+                            if (!continueMediaGroup.isEmpty()) {
+                                getView().update(newGroup);
+                                mBrowseProcessor.process(newGroup);
+                            }
                         },
                         error -> {
                             Log.e(TAG, "continueGroup error: %s", error.getMessage());

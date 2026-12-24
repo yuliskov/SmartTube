@@ -12,6 +12,7 @@ import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.base.BasePresenter;
@@ -38,14 +39,16 @@ import java.util.List;
 public class SplashPresenter extends BasePresenter<SplashView> {
     private static final String TAG = SplashPresenter.class.getSimpleName();
     private static final long APP_INIT_DELAY_MS = 10_000;
+    private static final long UPDATES_CHECK_DELAY_MS = 20_000;
     @SuppressLint("StaticFieldLeak")
     private static SplashPresenter sInstance;
     private static boolean sRunOnce;
     private boolean mRunPerInstance;
     private final List<IntentProcessor> mIntentChain = new ArrayList<>();
     private String mBridgePackageName;
-    private final Runnable mRunBackgroundTasks = this::runBackgroundTasks;
-    private final Runnable mCheckForUpdates = this::checkForUpdates;
+    private final Runnable mRunAppInitTasks = this::runAppInitTasks;
+    private final Runnable mCheckForUpdatesTask = this::checkForUpdates;
+    private final Runnable mWarmUpCacheTask = () -> YouTubeServiceManager.instance().warmUpCacheIfNeeded();
 
     private interface IntentProcessor {
         boolean process(Intent intent);
@@ -67,7 +70,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
 
     public static void unhold() {
         if (sInstance != null) {
-            Utils.removeCallbacks(sInstance.mRunBackgroundTasks);
+            Utils.removeCallbacks(sInstance.mRunAppInitTasks, sInstance.mCheckForUpdatesTask, sInstance.mWarmUpCacheTask);
         }
         sInstance = null;
     }
@@ -101,13 +104,14 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     private void runPerInstanceTasks() {
         if (!mRunPerInstance) {
             mRunPerInstance = true;
-            Utils.postDelayed(mRunBackgroundTasks, APP_INIT_DELAY_MS);
             initIntentChain();
+            Utils.post(mWarmUpCacheTask);
+            Utils.postDelayed(mRunAppInitTasks, APP_INIT_DELAY_MS);
         }
     }
 
     private void runPerViewTasks() {
-        Utils.postDelayed(mCheckForUpdates, APP_INIT_DELAY_MS);
+        Utils.postDelayed(mCheckForUpdatesTask, UPDATES_CHECK_DELAY_MS);
         Utils.updateRemoteControlService(getContext());
 
         checkMasterPassword(() -> applyNewIntent(getView().getNewIntent()));
@@ -116,8 +120,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         checkAccountPassword();
     }
 
-    private void runBackgroundTasks() {
-        YouTubeServiceManager.instance().refreshCacheIfNeeded(); // warm up player engine
+    private void runAppInitTasks() {
         enableHistoryIfNeeded();
         Utils.updateChannels(getContext());
         GDriveBackupWorker.schedule(getContext());
@@ -182,8 +185,9 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     private void enableHistoryIfNeeded() {
         // Account history might be turned off (common issue).
         GeneralData generalData = GeneralData.instance(getContext());
-        if (generalData.getHistoryState() != GeneralData.HISTORY_AUTO) {
-            MediaServiceManager.instance().enableHistory(generalData.isHistoryEnabled());
+        int historyState = generalData.getHistoryState();
+        if (historyState != GeneralData.HISTORY_AUTO) {
+            MediaServiceManager.instance().enableHistory(historyState != GeneralData.HISTORY_DISABLED);
         }
     }
 
@@ -262,6 +266,13 @@ public class SplashPresenter extends BasePresenter<SplashView> {
             if (videoId != null) {
                 long timeMs = IntentExtractor.extractVideoTimeMs(intent);
                 PlaybackPresenter playbackPresenter = PlaybackPresenter.instance(getContext());
+
+                // Something is playing (or paused) in the player: queue it instead of replacing it
+                if (IntentExtractor.isAddToQueueIntent(intent) && playbackPresenter.getView() != null && playbackPresenter.getVideo() != null) {
+                    addToPlaybackQueue(videoId, timeMs);
+                    return true;
+                }
+
                 boolean finishOnEnded = IntentExtractor.hasFinishOnEndedFlag(intent);
                 boolean incognito = IntentExtractor.isIncognitoIntent(intent);
                 playbackPresenter.openVideo(videoId, finishOnEnded, timeMs, incognito);
@@ -354,6 +365,29 @@ public class SplashPresenter extends BasePresenter<SplashView> {
                     () -> getView().finishView() // critical part, fix black screen on app exit
             );
         }
+    }
+
+    /**
+     * Appends the video to the playback queue. Title and author are fetched in the background so the queue dialog can show them.
+     */
+    private void addToPlaybackQueue(String videoId, long timeMs) {
+        Video video = Video.from(videoId);
+        video.fromQueue = true;
+        video.pendingPosMs = timeMs;
+        Playlist.instance().add(video);
+
+        Context context = getContext();
+        String added = context.getString(R.string.added_to_playback_queue);
+
+        RxHelper.execute(
+                YouTubeServiceManager.instance().getMediaItemService().getMetadataObserve(videoId),
+                metadata -> {
+                    video.title = metadata.getTitle();
+                    video.author = metadata.getAuthor();
+                    MessageHelpers.showMessage(context, String.format("%s: %s", video.getTitle(), added));
+                },
+                error -> MessageHelpers.showMessage(context, added)
+        );
     }
 
     private void enablePlayerOnlyModeIfNeeded(Intent intent) {
