@@ -60,6 +60,7 @@
     <string name="dialog_account_none">Žádný</string>
     <string name="dialog_remove_account">Odstranit účet</string>
     <string name="dialog_add_account">Přidat účet</string>
+    <string name="default_option">Výchozí</string>
     <string name="default_lang">Výchozí</string>
     <string name="original_lang">Originál</string>
     <string name="dialog_select_language">Jazyk aplikace</string>
@@ -648,6 +649,7 @@
     <string name="hide_unwanted_content">Skrýt obsah</string>
     <string name="hide_watched_from_home">Skrýt zhlédnutá videa ze sekce Domů</string>
     <string name="hide_watched_from_watch_later">Odstranit zhlédnutá videa ze seznamu Přehrát později</string>
+    <string name="remote_control_dial">Zobrazit v seznamu zařízení pro přenos YouTube (DIAL)</string>
     <string name="remote_control_permission">Dálkové ovládání na pozadí vyžaduje oprávnění pro překrytí přes okna</string>
     <string name="login_from_browser">Přihlášení přes prohlížeč</string>
     <string name="disable_remote_history">Zazázat historii při používání dálkového ovládání</string>
@@ -678,6 +680,7 @@
     <string name="fullscreen_mode">Režim celé obrazovky (bez systémových lišt)</string>
     <string name="player_only_mode">Zobrazit pouze přehrávač, pokud je video otevřeno mimo aplikaci</string>
     <string name="pinned_channel_rows">Zobrazit připnutý kanál jako řádky</string>
+    <string name="preferred_dns">Preferovaná DNS</string>
     <string name="prefer_google_dns">Preferovat DNS od Google</string>
     <string name="prefer_ipv4">Preferovat IPv4 DNS</string>
     <string name="prefer_ipv4_desc">Může vyřešit situace, kdy aplikace vůbec nefunguje\nPozn. Může způsobit zamrznutí a pády (především na zařízeních s Android 8 nebo Dune HD)</string>
@@ -748,13 +751,10 @@
     <string name="enable_conscrypt_desc">Vylepšuje HTTPS, TLS, and VPN kompatibilitu na některých zařízeních, ale občas může způsobit problémy s přehráváním nebo pomalejší výkon sítě</string>
     <string name="network_settings">Nastavení sítě</string>
     <string name="comments_disabled">Pro toto video jsou komentáře vypnuté</string>
-    <string name="default_option">Výchozí</string>
-    <string name="preferred_dns">Preferovaný DNS</string>
     <string name="prefer_sabr_live">Živá vysílání SABR</string>
     <string name="prefer_sabr_live_desc">Experimentální živá vysílání SABR. Povolte, pouze pokud máte potíže s běžnými živými vysíláními.</string>
-    <string name="remote_control_dial">Zobrazit v seznamu zařízení pro přenos YouTube (DIAL)</string>
     <string name="live_edge">Nezaostávat za živým vysíláním</string>
-    <string name="player_quick_skip_chapters">Další epizoda tlačítkem Nahoru</string>
+    <string name="player_quick_skip_chapters">Další kapitola tlačítkem Nahoru</string>
     <plurals name="hours">
         <item quantity="one">%s hodina</item>
         <item quantity="other">%s hodin</item>
