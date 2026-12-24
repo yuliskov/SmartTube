@@ -35,6 +35,7 @@ public class VideoStateController extends BasePlayerController {
     private boolean mIsPlayBlocked;
     private int mTickleCount;
     private boolean mIncognito;
+    private boolean mIsVideoDisabled;
     private final Runnable mUpdateHistory = this::saveState;
     private long mNewVideoTimeMs;
     @Nullable
@@ -189,6 +190,8 @@ public class VideoStateController extends BasePlayerController {
             restoreSubtitleFormat();
         }
 
+        updateMusicCover(); // the title is known now
+
         // Need to contain channel id
         restoreSpeedAndPositionIfNeeded();
 
@@ -234,6 +237,7 @@ public class VideoStateController extends BasePlayerController {
     public void onPlay() {
         setPlayEnabled(true);
         showHideScreensaver(false);
+        updateMusicCover();
         // throttle seeking calls
         Utils.removeCallbacks(mUpdateHistory);
 
@@ -246,6 +250,7 @@ public class VideoStateController extends BasePlayerController {
     public void onPause() {
         setPlayEnabled(false);
         showHideScreensaver(true);
+        updateMusicCover();
         // throttle seeking calls
         Utils.postDelayed(mUpdateHistory, 10_000);
     }
@@ -275,6 +280,7 @@ public class VideoStateController extends BasePlayerController {
     @Override
     public void onPlayEnd() {
         saveState();
+        updateMusicCover(false); // stop the record if there is no next track
 
         // Don't enable screensaver here, or you'll brake 'screen off' logic.
         showHideScreensaver(true);
@@ -461,7 +467,13 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
-        if (getPlayerData().getTempVideoFormat() != null) {
+        // The setting may change while playing. Keep the cover in sync with the actual format.
+        mIsVideoDisabled = getVideo() != null && getVideo().isMusicCast && getRemoteControlData().isMusicCoverEnabled();
+        updateMusicCover();
+
+        if (mIsVideoDisabled) {
+            getPlayer().setFormat(FormatItem.NO_VIDEO);
+        } else if (getPlayerData().getTempVideoFormat() != null) {
             getPlayer().setFormat(getPlayerData().getTempVideoFormat());
         } else {
             getPlayer().setFormat(getPlayerData().getFormat(FormatItem.TYPE_VIDEO));
@@ -725,12 +737,32 @@ public class VideoStateController extends BasePlayerController {
      * The music speed is stored separately. Keep the speed that the user set for the same regular video.
      */
     private float getStateSpeed(Video video) {
-        if (!video.belongsToMusic()) {
+        if (!video.isMusic()) {
             return getPlayer().getSpeed();
         }
 
         State state = getStateService().getByVideoId(video.videoId);
         return state != null ? state.speed : 1.0f;
+    }
+
+    public boolean isMusicCoverShown() {
+        return mIsVideoDisabled;
+    }
+
+    public void enableMusicCover(boolean enable) {
+        getRemoteControlData().enableMusicCover(enable);
+        restoreVideoFormat();
+    }
+
+    private void updateMusicCover() {
+        updateMusicCover(getPlayer() != null && getPlayer().getPlayWhenReady());
+    }
+
+    private void updateMusicCover(boolean isPlaying) {
+        if (getPlayer() != null) {
+            boolean isShown = mIsVideoDisabled && getVideo() != null && getVideo().isMusicCast;
+            getPlayer().showMusicCover(isShown ? getVideo() : null, isPlaying);
+        }
     }
 
     private boolean isMusicVideo() {
@@ -739,7 +771,7 @@ public class VideoStateController extends BasePlayerController {
         }
 
         Video item = getVideo();
-        return item.belongsToMusic();
+        return item.isMusic();
     }
 
     //private void setPositionMs(long positionMs) {

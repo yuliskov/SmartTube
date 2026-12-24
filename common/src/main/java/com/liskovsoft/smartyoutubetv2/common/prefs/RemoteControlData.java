@@ -22,6 +22,7 @@ public class RemoteControlData extends DataChangeBase {
     private boolean mIsConnectedBefore;
     private boolean mIsDialEnabled;
     private String mDialUdn;
+    private boolean mIsMusicCoverEnabled;
 
     private RemoteControlData(Context context) {
         mContext = context;
@@ -110,6 +111,15 @@ public class RemoteControlData extends DataChangeBase {
         return mDialUdn;
     }
 
+    public void enableMusicCover(boolean enable) {
+        mIsMusicCoverEnabled = enable;
+        persistState();
+    }
+
+    public boolean isMusicCoverEnabled() {
+        return mIsMusicCoverEnabled;
+    }
+
     public void setConnectedBefore(boolean connected) {
         mIsConnectedBefore = connected;
         persistState();
@@ -134,12 +144,13 @@ public class RemoteControlData extends DataChangeBase {
         mIsConnectedBefore = Helpers.parseBoolean(split, 7, false);
         mIsDialEnabled = Helpers.parseBoolean(split, 8, false);
         mDialUdn = Helpers.parseStr(split, 9);
+        mIsMusicCoverEnabled = Helpers.parseBoolean(split, 10, false);
     }
 
     private void persistState() {
         mAppPrefs.setData(DEVICE_LINK_DATA, Helpers.mergeData(
                 null, null, mIsDeviceLinkEnabled, mIsFinishOnDisconnectEnabled, mIsConnectMessagesEnabled,
-                mIsRemoteHistoryDisabled, mLastVideo, mIsConnectedBefore, mIsDialEnabled, mDialUdn
+                mIsRemoteHistoryDisabled, mLastVideo, mIsConnectedBefore, mIsDialEnabled, mDialUdn, mIsMusicCoverEnabled
         ));
 
         onDataChange();

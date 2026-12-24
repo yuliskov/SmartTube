@@ -85,6 +85,7 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.playback.other.VideoPlayerGlue.OnAct
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.previewtimebar.StoryboardSeekDataProvider;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.chat.LiveChatView;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.time.DateTimeView;
+import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.cover.MusicCoverView;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.time.EndingTimeView;
 import com.liskovsoft.googlecommon.common.helpers.YouTubeHelper;
 
@@ -931,6 +932,14 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (getView() != null) {
             EndingTimeView endingTime = getView().findViewById(R.id.global_ending_time);
             endingTime.update();
+        }
+    }
+
+    @Override
+    public void showMusicCover(Video video, boolean isPlaying) {
+        if (getView() != null) {
+            MusicCoverView cover = getView().findViewById(R.id.music_cover);
+            cover.update(video, isPlaying);
         }
     }
 

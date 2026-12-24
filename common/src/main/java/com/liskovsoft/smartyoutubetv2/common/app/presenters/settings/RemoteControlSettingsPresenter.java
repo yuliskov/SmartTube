@@ -58,6 +58,7 @@ public class RemoteControlSettingsPresenter extends BasePresenter<Void> {
 
         appendDeviceLinkSwitch(settingsPresenter);
         appendDialSwitch(settingsPresenter);
+        appendMusicCoverSwitch(settingsPresenter);
         appendAddDeviceButton(settingsPresenter);
         appendRemoveAllDevicesButton(settingsPresenter);
         appendMiscCategory(settingsPresenter);
@@ -97,6 +98,12 @@ public class RemoteControlSettingsPresenter extends BasePresenter<Void> {
                 );
             }
         }, mRemoteControlData.isDialEnabled()));
+    }
+
+    private void appendMusicCoverSwitch(AppDialogPresenter settingsPresenter) {
+        settingsPresenter.appendSingleSwitch(UiOptionItem.from(getContext().getString(R.string.remote_control_music_cover),
+                optionItem -> mRemoteControlData.enableMusicCover(optionItem.isSelected()),
+                mRemoteControlData.isMusicCoverEnabled()));
     }
 
     private void appendAddDeviceButton(AppDialogPresenter settingsPresenter) {

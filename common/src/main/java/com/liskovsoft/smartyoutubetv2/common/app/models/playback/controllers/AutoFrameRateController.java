@@ -168,7 +168,7 @@ public class AutoFrameRateController extends BasePlayerController implements Aut
             return;
         }
 
-        if (!skipAfr() && getPlayerData().isAfrEnabled()) {
+        if (!skipAfr() && !isVideoDisabled() && getPlayerData().isAfrEnabled()) {
             FormatItem videoFormat = getPlayer().getVideoFormat();
             applyAfr(videoFormat, false);
             // Send data to AFR daemon via tvQuickActions app
@@ -215,7 +215,7 @@ public class AutoFrameRateController extends BasePlayerController implements Aut
     }
 
     private void savePlayback() {
-        if (!skipAfr() && mAutoFrameRateHelper.isSupported() && getPlayerData().isAfrEnabled() && getPlayerData().getAfrPauseMs() > 0) {
+        if (!skipAfr() && !isVideoDisabled() && mAutoFrameRateHelper.isSupported() && getPlayerData().isAfrEnabled() && getPlayerData().getAfrPauseMs() > 0) {
             mStateController.blockPlay(true);
         }
 
@@ -372,6 +372,14 @@ public class AutoFrameRateController extends BasePlayerController implements Aut
 
         // NOTE: Avoid detecting shorts by Video.isShorts. Because this is working only in certain places (e.g. Shorts section).
         return isEmbedPlayer() || getPlayer().getDurationMs() <= SHORTS_DURATION_MIN_MS || isSkipShortsPrefs();
+    }
+
+    /**
+     * The music cover is shown: no video track, nothing to sync with.<br/>
+     * NOTE: don't check this when restoring the playback. The cover may be enabled during the AFR pause.
+     */
+    private boolean isVideoDisabled() {
+        return getPlayer().getVideo().isMusicCast && getRemoteControlData().isMusicCoverEnabled();
     }
 
     private boolean isSkipShortsPrefs() {
