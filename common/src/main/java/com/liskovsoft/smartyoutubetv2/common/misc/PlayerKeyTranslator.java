@@ -181,8 +181,7 @@ public class PlayerKeyTranslator extends GlobalKeyTranslator {
 
             float speed = newIndex >= 0 && newIndex < speedSteps.length ? speedSteps[newIndex] : speedSteps[currentIndex];
 
-            PlayerData.instance(mContext).setSpeed(speed);
-            playbackPresenter.getView().setSpeed(speed);
+            playbackPresenter.getView().setSpeed(speed); // saved in the onSpeedChanged event
             MessageHelpers.showMessage(mContext, String.format("%sx", speed));
         }
     }
