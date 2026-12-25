@@ -18,6 +18,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMe
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.interfaces.VideoGroupPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelView;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
+import com.liskovsoft.smartyoutubetv2.common.misc.ChannelWatchedFilter;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.utils.LoadingManager;
 import io.reactivex.Observable;
@@ -195,6 +196,10 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
 
         getView().showProgressBar(true);
 
+        if (hideWatched()) {
+            group = group.concatMap(rows -> ChannelWatchedFilter.filterRows(rows, getContentService()::continueGroupObserve));
+        }
+
         mUpdateAction = group
                 .subscribe(
                         this::updateRows,
@@ -234,6 +239,11 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         getView().showProgressBar(false);
     }
 
+    private boolean hideWatched() {
+        return getGeneralData().isHideWatchedFromChannelsEnabled() &&
+                ChannelWatchedFilter.isChannelId(mChannelId != null ? mChannelId : getChannelId());
+    }
+
     private void continueGroup(VideoGroup group) {
         boolean scrollInProgress = mScrollAction != null && !mScrollAction.isDisposed();
 
@@ -259,7 +269,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         }
 
         getView().showProgressBar(true);
-        mScrollAction = getContentService().continueGroupObserve(mediaGroup)
+        mScrollAction = ChannelWatchedFilter.loadMore(mediaGroup, getContentService()::continueGroupObserve, hideWatched())
                 .subscribe(
                         continueMediaGroup -> {
                             VideoGroup newGroup = VideoGroup.from(group, continueMediaGroup);
@@ -368,7 +378,8 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                         final int tempIdx = idx;
                         options.add(UiOptionItem.from(group.getTitle(), item -> {
                             //dialogPresenter.closeDialog();
-                            Observable<MediaGroup> continuation = getContentService().continueGroupObserve(group);
+                            Observable<MediaGroup> continuation = ChannelWatchedFilter.loadMore(
+                                    group, getContentService()::continueGroupObserve, hideWatched());
                             Disposable result2 = continuation.subscribe(mediaGroup -> {
                                 if (getView() == null) {
                                     return;
@@ -394,6 +405,9 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
 
     public boolean onSearchSubmit(String query) {
         Observable<MediaGroup> search = getContentService().getChannelSearchObserve(getChannelId(), query);
+        if (hideWatched()) {
+            search = search.concatMap(page -> ChannelWatchedFilter.filterPage(page, getContentService()::continueGroupObserve));
+        }
         Disposable result = search.subscribe(
                 items -> {
                     if (getView() == null) {

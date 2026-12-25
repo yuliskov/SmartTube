@@ -22,6 +22,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMe
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.interfaces.VideoGroupPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelUploadsView;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
+import com.liskovsoft.smartyoutubetv2.common.misc.ChannelWatchedFilter;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.OnComplete;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.OnError;
@@ -213,7 +214,7 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
         }
 
         getView().showProgressBar(true);
-        mScrollAction = getContentService().continueGroupObserve(mediaGroup)
+        mScrollAction = ChannelWatchedFilter.loadMore(mediaGroup, getContentService()::continueGroupObserve, hideWatched())
                 .subscribe(
                         continueMediaGroup -> {
                             VideoGroup newGroup = VideoGroup.from(group, continueMediaGroup);
@@ -248,6 +249,10 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
 
         getView().showProgressBar(true);
 
+        if (hideWatched()) {
+            group = group.concatMap(page -> ChannelWatchedFilter.filterPage(page, getContentService()::continueGroupObserve));
+        }
+
         mUpdateAction = group
                 .subscribe(
                         this::update,
@@ -275,6 +280,12 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
         update(mBaseGroup);
     }
 
+    private boolean hideWatched() {
+        return getGeneralData().isHideWatchedFromChannelsEnabled() && mChannel != null &&
+                !mChannel.hasPlaylist() && !mChannel.isPlaylistAsChannel() &&
+                (ChannelWatchedFilter.isChannelId(mChannel.channelId) || mChannel.belongsToChannelUploads());
+    }
+
     private void update(VideoGroup group) {
         disposeActions();
 
@@ -286,7 +297,7 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
         mBrowseProcessor.process(group);
 
         // Hide loading as long as first group received
-        if (!group.isEmpty()) {
+        if (!group.isEmpty() || (hideWatched() && group.getNextPageKey() == null)) {
             getView().showProgressBar(false);
         }
     }

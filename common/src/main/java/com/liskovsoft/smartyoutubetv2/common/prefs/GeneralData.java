@@ -75,6 +75,7 @@ public class GeneralData implements ProfileChangeListener {
     private boolean mIsRememberPinnedPositionEnabled;
     private boolean mIsRemapDpadLeftToVolumeEnabled;
     private boolean mIsHideWatchedFromNotificationsEnabled;
+    private boolean mIsHideWatchedFromChannelsEnabled;
     private List<String> mChangelog;
     private Map<String, Integer> mPlaylistOrder;
     private List<Video> mPendingStreams;
@@ -184,6 +185,15 @@ public class GeneralData implements ProfileChangeListener {
 
     public void setHideWatchedFromNotificationsEnabled(boolean enable) {
         mIsHideWatchedFromNotificationsEnabled = enable;
+        persistState();
+    }
+
+    public boolean isHideWatchedFromChannelsEnabled() {
+        return mIsHideWatchedFromChannelsEnabled;
+    }
+
+    public void setHideWatchedFromChannelsEnabled(boolean enable) {
+        mIsHideWatchedFromChannelsEnabled = enable;
         persistState();
     }
 
@@ -656,6 +666,7 @@ public class GeneralData implements ProfileChangeListener {
         mLocalDriveBackupFreqDays = Helpers.parseInt(split, 70, 1);
         //mIsRemapFastForwardToSpeedToggleEnabled = Helpers.parseBoolean(split, 71, false);
         mIsRemapSToSpeedToggleEnabled = Helpers.parseBoolean(split, 72, true);
+        mIsHideWatchedFromChannelsEnabled = Helpers.parseBoolean(split, 73, false);
     }
 
     public void persistNow() {
@@ -681,7 +692,7 @@ public class GeneralData implements ProfileChangeListener {
                 mIsHideWatchedFromNotificationsEnabled, mChangelog, mPlayerExitShortcut, null, mIsFullscreenModeEnabled, null,
                 mIsRememberPinnedPositionEnabled, mSelectedItems, mIsFirstUseTooltipEnabled, mIsDeviceSpecificBackupEnabled, null,
                 null, mSearchExitShortcut, mGDriveBackupFreqDays, mLocalDriveBackupFreqDays, null,
-                mIsRemapSToSpeedToggleEnabled));
+                mIsRemapSToSpeedToggleEnabled, mIsHideWatchedFromChannelsEnabled));
     }
 
     @Override

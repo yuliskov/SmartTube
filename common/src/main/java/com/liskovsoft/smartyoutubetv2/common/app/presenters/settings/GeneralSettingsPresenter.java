@@ -141,6 +141,10 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 option -> mGeneralData.setHideWatchedFromNotificationsEnabled(option.isSelected()),
                 mGeneralData.isHideWatchedFromNotificationsEnabled()));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.hide_watched_from_channels),
+                option -> mGeneralData.setHideWatchedFromChannelsEnabled(option.isSelected()),
+                mGeneralData.isHideWatchedFromChannelsEnabled()));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.hide_shorts),
                 option -> mMediaServiceData.setContentHidden(MediaServiceData.CONTENT_SHORTS_SUBSCRIPTIONS, option.isSelected()),
                 mMediaServiceData.isContentHidden(MediaServiceData.CONTENT_SHORTS_SUBSCRIPTIONS)));
