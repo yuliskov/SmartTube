@@ -217,6 +217,11 @@ public final class SeekBar extends View {
     /**
      * Set color for progress.
      */
+    public void setBackgroundBarColor(int color) {
+        mBackgroundPaint.setColor(color);
+        invalidate();
+    }
+
     public void setProgressColor(int color) {
         mProgressPaint.setColor(color);
     }

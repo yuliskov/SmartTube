@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modern player: channel / like / dislike button above the seek bar (icon + text, white pill when focused) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/modern_player_button_size"
+    android:layout_marginEnd="@dimen/modern_player_info_row_spacing"
+    android:clickable="true"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/modern_player_info_button_padding"
+    android:paddingEnd="@dimen/modern_player_info_button_padding_end">
+
+    <ImageView
+        android:id="@+id/modern_info_icon"
+        android:layout_width="@dimen/modern_player_icon_size"
+        android:layout_height="@dimen/modern_player_icon_size"
+        android:scaleType="fitCenter"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/modern_info_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/modern_player_info_spacing"
+        android:ellipsize="end"
+        android:maxWidth="@dimen/modern_player_info_text_max_width"
+        android:maxLines="1"
+        android:shadowColor="#99000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
+        android:textColor="@color/modern_player_text"
+        android:textSize="@dimen/modern_player_meta_text_size"
+        android:textStyle="bold" />
+</LinearLayout>

@@ -622,6 +622,16 @@ public class PlaybackSupportFragment extends Fragment {
     }
 
     /**
+     * MOD: distance the controls travel while they fade in/out.<br/>
+     * Default: slide from below the screen (major) when the controls row is on top.
+     * Call after {@link #onCreate(Bundle)}.
+     */
+    public void setFadeTranslateY(int majorPx, int minorPx) {
+        mMajorFadeTranslateY = majorPx;
+        mMinorFadeTranslateY = minorPx;
+    }
+
+    /**
      * Show controls overlay.
      *
      * @param runAnimation True to run animation, false otherwise.

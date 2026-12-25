@@ -43,6 +43,7 @@ import com.liskovsoft.sharedutils.helpers.DateHelper;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.SeekBarSegment;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.SeekBar;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tooltips.ControlButtonPresenterSelector;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.ControlBarPresenter.OnControlClickedListener;
@@ -128,6 +129,8 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
 
         // MOD: update quality info
         private WeakReference<TopEdgeFocusListener> mTopEdgeFocusListener = null;
+        // Modern layout, see ModernTransportRow
+        ModernTransportRow mModern;
 
         final PlaybackControlsRow.OnPlaybackProgressCallback mListener =
                 new PlaybackControlsRow.OnPlaybackProgressCallback() {
@@ -562,6 +565,7 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
             mThumbsBar = (ThumbsBar) rootView.findViewById(R.id.thumbs_row);
             mThumbsBarTitle = (TextView) rootView.findViewById(com.liskovsoft.smartyoutubetv2.tv.R.id.thumbs_row_title);
             mThumbsBarWrapper = (ViewGroup) rootView.findViewById(com.liskovsoft.smartyoutubetv2.tv.R.id.thumbs_row_wrapper);
+            mModern = mIsModern ? new ModernTransportRow(this, rootView) : null;
         }
 
         /**
@@ -630,12 +634,15 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                     mControlsVh.view.setVisibility(View.VISIBLE);
                     mSecondaryControlsVh.view.setVisibility(View.VISIBLE);
                     mDescriptionViewHolder.view.setVisibility(View.VISIBLE);
-                    mAdditionalInfo.setVisibility(View.VISIBLE);
+                    mAdditionalInfo.setVisibility(mIsModern ? View.GONE : View.VISIBLE);
                     //mTimeInfo.setVisibility(View.VISIBLE);
                     // Don't set to GONE or carousel will crash (can't properly calculate length)
                     mThumbsBarWrapper.setVisibility(View.INVISIBLE);
                     // MOD: fix old preview image on seek start
                     mThumbsBar.clearThumbBitmaps();
+                    if (mModern != null) {
+                        mModern.onControlsModeChanged(false);
+                    }
                     break;
                 case CONTROLS_MODE_COMPACT:
                     mControlsVh.view.setVisibility(View.GONE);
@@ -645,6 +652,9 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                     mAdditionalInfo.setVisibility(View.GONE);
                     //mTimeInfo.setVisibility(View.GONE);
                     mThumbsBarWrapper.setVisibility(View.VISIBLE);
+                    if (mModern != null) {
+                        mModern.onControlsModeChanged(true);
+                    }
                     break;
             }
         }
@@ -766,7 +776,7 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
         protected void onSetEndingTimeLabel(long remainingTimeMs) {
             remainingTimeMs = applySpeedCorrection(remainingTimeMs);
 
-            if (mEndingTime != null) {
+            if (mEndingTime != null && !mIsModern) { // Modern: shown in the top right corner (see ModernPlayerClock)
                 if (mPlayerData.isRemainingTimeEnabled()) {
                     formatTime(remainingTimeMs, mTempBuilder);
                     mEndingTime.setText(String.format(mRemainingTimeFormat, mTempBuilder.toString()));
@@ -782,7 +792,9 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
         }
 
         void setQualityInfo(String content) {
-            if (content != null) {
+            if (mModern != null) {
+                mModern.setQualityBadges(content, mPlayerData.isQualityInfoEnabled());
+            } else if (content != null) {
                 if (mPlayerData.isQualityInfoEnabled()) {
                     mQualityInfo.setText(content);
                     mQualityInfo.setVisibility(View.VISIBLE);
@@ -792,8 +804,14 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
             }
         }
 
+        void showModernPage(boolean secondary, boolean moveFocus) {
+            if (mModern != null) {
+                mModern.showPage(secondary, moveFocus);
+            }
+        }
+
         void setDateVisibility(boolean isVisible) {
-            if (mPlayerData.isClockEnabled()) {
+            if (mPlayerData.isClockEnabled() && !mIsModern) { // Modern: shown in the top right corner (see ModernPlayerClock)
                 mDateTime.setVisibility(View.VISIBLE);
             } else {
                 mDateTime.setVisibility(View.GONE);
@@ -860,6 +878,8 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
         sb.append(seconds);
     }
 
+    // Modern player controls, see ModernUi
+    final boolean mIsModern = ModernUi.isEnabled();
     float mDefaultSeekIncrement = 0.01f;
     int mProgressColor = Color.TRANSPARENT;
     int mSecondaryProgressColor = Color.TRANSPARENT;
@@ -1037,7 +1057,8 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
 
     @Override
     protected RowPresenter.ViewHolder createRowViewHolder(ViewGroup parent) {
-        View v = LayoutInflater.from(parent.getContext()).inflate(
+        View v = LayoutInflater.from(parent.getContext()).inflate(mIsModern ?
+                com.liskovsoft.smartyoutubetv2.tv.R.layout.modern_playback_transport_controls_row :
                 com.liskovsoft.smartyoutubetv2.tv.R.layout.lb_playback_transport_controls_row, parent, false);
         ViewHolder vh = new ViewHolder(v, mDescriptionPresenter);
         initRow(vh);
@@ -1057,6 +1078,9 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
         vh.mSecondaryControlsVh = (ControlBarPresenter.ViewHolder) mSecondaryControlsPresenter
                 .onCreateViewHolder(vh.mSecondaryControlsDock);
         vh.mSecondaryControlsDock.addView(vh.mSecondaryControlsVh.view);
+        if (vh.mModern != null) {
+            vh.mModern.onRowCreated();
+        }
         ((PlaybackTransportRowView) vh.view.findViewById(R.id.transport_row))
                 .setOnUnhandledKeyListener(new PlaybackTransportRowView.OnUnhandledKeyListener() {
                 @Override
@@ -1084,6 +1108,9 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
             vh.mDescriptionDock.setVisibility(View.VISIBLE);
             if (vh.mDescriptionViewHolder != null) {
                 mDescriptionPresenter.onBindViewHolder(vh.mDescriptionViewHolder, row.getItem());
+                if (vh.mModern != null) {
+                    vh.mModern.onDescriptionBound();
+                }
             }
         }
 
