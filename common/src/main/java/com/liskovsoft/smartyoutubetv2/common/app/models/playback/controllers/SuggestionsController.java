@@ -499,6 +499,10 @@ public class SuggestionsController extends BasePlayerController {
         remoteGroup.removeAllBefore(video);
         remoteGroup.stripPlaylistInfo(); // prefer user queue even when a phone disconnected
 
+        for (Video item : remoteGroup.getVideos()) {
+            item.isMusicCast = video.isMusicCast;
+        }
+
         if (remoteGroup.contains(video)) {
             Playlist playlist = Playlist.instance();
             playlist.removeAllAfterCurrent();

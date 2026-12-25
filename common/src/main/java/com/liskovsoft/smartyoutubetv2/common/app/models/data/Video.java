@@ -77,6 +77,7 @@ public final class Video {
     public boolean isMovie;
     public boolean isSubscribed;
     public boolean isRemote;
+    public boolean isMusicCast; // casted from YouTube Music
     public int groupPosition = -1; // group position in multi-grid fragments
     public String clickTrackingParams;
     public boolean isSynced;
@@ -666,6 +667,10 @@ public final class Video {
 
     public boolean belongsToHistory() {
         return belongsToGroup(MediaGroup.TYPE_HISTORY);
+    }
+
+    public boolean isMusic() {
+        return isMusicCast || belongsToMusic();
     }
 
     public boolean belongsToMusic() {

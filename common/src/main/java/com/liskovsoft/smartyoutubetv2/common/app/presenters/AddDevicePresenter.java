@@ -2,6 +2,7 @@ package com.liskovsoft.smartyoutubetv2.common.app.presenters;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import com.liskovsoft.mediaserviceinterfaces.RemoteControlService;
 import com.liskovsoft.mediaserviceinterfaces.ServiceManager;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.base.BasePresenter;
@@ -16,6 +17,7 @@ public class AddDevicePresenter extends BasePresenter<AddDeviceView> {
     private static AddDevicePresenter sInstance;
     private final ServiceManager mService;
     private Disposable mDeviceCodeAction;
+    private static String sTheme = RemoteControlService.THEME_YOUTUBE; // survives the presenter recreation
 
     private AddDevicePresenter(Context context) {
         super(context);
@@ -56,7 +58,7 @@ public class AddDevicePresenter extends BasePresenter<AddDeviceView> {
     }
 
     private void updateDeviceCode() {
-        mDeviceCodeAction = mService.getRemoteControlService().getPairingCodeObserve()
+        mDeviceCodeAction = mService.getRemoteControlService().getPairingCodeObserve(sTheme)
                 .subscribe(
                         deviceCode -> getView().showCode(deviceCode),
                         error -> {
@@ -68,7 +70,8 @@ public class AddDevicePresenter extends BasePresenter<AddDeviceView> {
                 );
     }
 
-    public void start() {
+    public void start(String theme) {
+        sTheme = theme;
         RxHelper.disposeActions(mDeviceCodeAction);
         getViewManager().startView(AddDeviceView.class);
     }

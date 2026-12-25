@@ -35,6 +35,7 @@ public class VideoStateController extends BasePlayerController {
     private boolean mIsPlayBlocked;
     private int mTickleCount;
     private boolean mIncognito;
+    private boolean mIsVideoDisabled;
     private final Runnable mUpdateHistory = this::saveState;
     private long mNewVideoTimeMs;
     @Nullable
@@ -189,6 +190,8 @@ public class VideoStateController extends BasePlayerController {
             restoreSubtitleFormat();
         }
 
+        updateMusicCover(); // the title is known now
+
         // Need to contain channel id
         restoreSpeedAndPositionIfNeeded();
 
@@ -234,6 +237,7 @@ public class VideoStateController extends BasePlayerController {
     public void onPlay() {
         setPlayEnabled(true);
         showHideScreensaver(false);
+        updateMusicCover();
         // throttle seeking calls
         Utils.removeCallbacks(mUpdateHistory);
 
@@ -246,6 +250,7 @@ public class VideoStateController extends BasePlayerController {
     public void onPause() {
         setPlayEnabled(false);
         showHideScreensaver(true);
+        updateMusicCover();
         // throttle seeking calls
         Utils.postDelayed(mUpdateHistory, 10_000);
     }
@@ -275,6 +280,7 @@ public class VideoStateController extends BasePlayerController {
     @Override
     public void onPlayEnd() {
         saveState();
+        updateMusicCover(false); // stop the record if there is no next track
 
         // Don't enable screensaver here, or you'll brake 'screen off' logic.
         showHideScreensaver(true);
@@ -303,6 +309,13 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
+        if (isMusicVideo()) {
+            if (!isLiveEnd()) { // the speed is forced at the live end
+                getPlayerData().setMusicSpeed(speed);
+            }
+            return;
+        }
+
         getPlayerData().setSpeed(getVideo().channelId, speed);
     }
 
@@ -322,6 +335,11 @@ public class VideoStateController extends BasePlayerController {
 
     private void onSpeedClicked(boolean enabled) {
         if (getPlayer() == null || getVideo() == null) {
+            return;
+        }
+
+        if (isMusicVideo()) {
+            onSpeedLongClicked(enabled); // no toggle, the last speed belongs to the regular videos
             return;
         }
 
@@ -355,7 +373,7 @@ public class VideoStateController extends BasePlayerController {
 
         settingsPresenter.showDialog(getContext().getString(R.string.video_speed), () -> {
             State state = getStateService().getByVideoId(getVideo() != null ? getVideo().videoId : null);
-            if (state != null && getPlayerData().isSpeedPerVideoEnabled()) {
+            if (state != null && getPlayerData().isSpeedPerVideoEnabled() && !isMusicVideo()) {
                 getStateService().save(new State(state.video, state.positionMs, state.durationMs, getPlayerData().getSpeed(getVideo().channelId)));
             }
         });
@@ -449,7 +467,13 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
-        if (getPlayerData().getTempVideoFormat() != null) {
+        // The setting may change while playing. Keep the cover in sync with the actual format.
+        mIsVideoDisabled = getVideo() != null && getVideo().isMusicCast && getRemoteControlData().isMusicCoverEnabled();
+        updateMusicCover();
+
+        if (mIsVideoDisabled) {
+            getPlayer().setFormat(FormatItem.NO_VIDEO);
+        } else if (getPlayerData().getTempVideoFormat() != null) {
             getPlayer().setFormat(getPlayerData().getTempVideoFormat());
         } else {
             getPlayer().setFormat(getPlayerData().getFormat(FormatItem.TYPE_VIDEO));
@@ -533,13 +557,13 @@ public class VideoStateController extends BasePlayerController {
         boolean isPositionActual = remainsMs > 1_000;
         boolean isLiveBroken = video.isLive && durationMs <= 30_000; // live without a history
         if (isPositionActual && !isLiveBroken) { // partially viewed
-            State state = new State(video, positionMs, durationMs, getPlayer().getSpeed());
+            State state = new State(video, positionMs, durationMs, getStateSpeed(video));
             getStateService().save(state);
             // Sync video. You could safely use it later to restore state.
             video.sync(state);
         } else { // fully viewed
             // Mark video as fully viewed. This could help to restore proper progress marker on the video card later.
-            getStateService().save(new State(video, durationMs, durationMs, getPlayer().getSpeed()));
+            getStateService().save(new State(video, durationMs, durationMs, getStateSpeed(video)));
             video.markFullyViewed();
         }
 
@@ -627,8 +651,10 @@ public class VideoStateController extends BasePlayerController {
         }
 
         // Speed
-        if (liveEnd || isMusicVideo()) {
+        if (liveEnd) {
             getPlayer().setSpeed(1.0f);
+        } else if (isMusicVideo()) {
+            getPlayer().setSpeed(getPlayerData().getMusicSpeed());
         } else {
             State state = getStateService().getByVideoId(item.videoId);
             float speed = getPlayerData().getSpeed(item.channelId);
@@ -707,13 +733,45 @@ public class VideoStateController extends BasePlayerController {
         }
     }
 
+    /**
+     * The music speed is stored separately. Keep the speed that the user set for the same regular video.
+     */
+    private float getStateSpeed(Video video) {
+        if (!video.isMusic()) {
+            return getPlayer().getSpeed();
+        }
+
+        State state = getStateService().getByVideoId(video.videoId);
+        return state != null ? state.speed : 1.0f;
+    }
+
+    public boolean isMusicCoverShown() {
+        return mIsVideoDisabled;
+    }
+
+    public void enableMusicCover(boolean enable) {
+        getRemoteControlData().enableMusicCover(enable);
+        restoreVideoFormat();
+    }
+
+    private void updateMusicCover() {
+        updateMusicCover(getPlayer() != null && getPlayer().getPlayWhenReady());
+    }
+
+    private void updateMusicCover(boolean isPlaying) {
+        if (getPlayer() != null) {
+            boolean isShown = mIsVideoDisabled && getVideo() != null && getVideo().isMusicCast;
+            getPlayer().showMusicCover(isShown ? getVideo() : null, isPlaying);
+        }
+    }
+
     private boolean isMusicVideo() {
         if (getVideo() == null) {
             return false;
         }
 
         Video item = getVideo();
-        return item.belongsToMusic();
+        return item.isMusic();
     }
 
     //private void setPositionMs(long positionMs) {

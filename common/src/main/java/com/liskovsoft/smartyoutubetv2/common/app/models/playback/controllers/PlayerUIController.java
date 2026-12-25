@@ -584,6 +584,9 @@ public class PlayerUIController extends BasePlayerController {
         } else if (buttonId == R.id.action_flip) {
             onFlip();
         } else if (buttonId == R.id.action_screen_dimming) {
+            if (getVideo() != null && getVideo().isMusicCast && buttonState == PlayerUI.BUTTON_OFF && !switchMusicScreen()) {
+                return;
+            }
             prepareScreenOff();
             applyScreenOff(buttonState);
             applyScreenOffTimeout(buttonState);
@@ -744,8 +747,10 @@ public class PlayerUIController extends BasePlayerController {
                     return true; // don't show ui
                 case PlayerData.OK_TOGGLE_SPEED:
                     getMainController().onButtonClicked(R.id.action_video_speed, getPlayer().getButtonState(R.id.action_video_speed));
-                    float speed = getPlayerData().getSpeed();
-                    MessageHelpers.showMessage(getContext(), String.format("%sx", speed));
+                    if (getVideo() == null || !getVideo().isMusic()) { // music opens the speed dialog
+                        float speed = getPlayerData().getSpeed();
+                        MessageHelpers.showMessage(getContext(), String.format("%sx", speed));
+                    }
                     return true;
             }
         }
@@ -938,6 +943,26 @@ public class PlayerUIController extends BasePlayerController {
 
     private String getChannelId() {
         return getVideo() != null ? getVideo().channelId : null;
+    }
+
+    /**
+     * Cover -> clip -> cover with dimming -> cover
+     * @return true if the dimming should be enabled
+     */
+    private boolean switchMusicScreen() {
+        VideoStateController controller = getController(VideoStateController.class);
+        boolean isClipShown = !controller.isMusicCoverShown();
+
+        controller.enableMusicCover(isClipShown);
+
+        int timeoutSec = getPlayerTweaksData().getScreenOffTimeoutSec();
+        if (isClipShown && timeoutSec > 0) { // nothing changes on the screen until the timeout
+            String timeout = timeoutSec >= 60 ? getContext().getString(R.string.screen_dimming_timeout_min, timeoutSec / 60) :
+                    getContext().getString(R.string.ui_hide_timeout_sec, timeoutSec);
+            MessageHelpers.showMessage(getContext(), getContext().getString(R.string.screen_dimming) + ": " + timeout);
+        }
+
+        return isClipShown;
     }
 
     private void applyScreenOff(int buttonState) {
