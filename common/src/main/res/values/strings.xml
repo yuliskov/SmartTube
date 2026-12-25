@@ -272,6 +272,8 @@
     <string name="app_backup_restore">Backup/Restore</string>
     <string name="app_backup">Backup app data</string>
     <string name="app_restore">Restore app data</string>
+    <string name="extend_sponsorblock_notifications">Extend SponsorBlock notification duration</string>
+    <string name="extend_sponsorblock_notifications_desc">Uses Android’s long notification duration instead of the default short duration when skipping segments.</string>
     <string name="skip_each_segment_once">Don\'t skip segments again</string>
     <string name="disable_ok_long_press">Disable OK button long press</string>
     <string name="disable_ok_long_press_desc">Intended for buggy controllers where OK button does not function properly</string>
