@@ -1,0 +1,8 @@
+<resources>
+    <string name="search_hint">搜尋影片</string>
+    <string name="settings_description">SmartTube 影片</string>
+    <string name="cant_play_video">無法播放此影片</string>
+    <string name="header_subscriptions">訂閱內容</string>
+    <string name="header_history">觀看紀錄</string>
+    <string name="recommended">推薦</string>
+</resources>
