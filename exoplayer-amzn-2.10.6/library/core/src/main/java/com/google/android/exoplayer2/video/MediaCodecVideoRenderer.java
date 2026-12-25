@@ -727,7 +727,8 @@ public class MediaCodecVideoRenderer extends MediaCodecRenderer {
       return true;
     }
 
-    long earlyUs = bufferPresentationTimeUs - positionUs;
+    // Real time until the release. At speed != 1 media time runs faster or slower than that.
+    long earlyUs = (long) ((bufferPresentationTimeUs - positionUs) / (double) getRendererOperatingRate());
     if (surface == dummySurface) {
       // Skip frames in sync with playback, so we'll be at the right frame if the mode changes.
       if (isBufferLate(earlyUs)) {
