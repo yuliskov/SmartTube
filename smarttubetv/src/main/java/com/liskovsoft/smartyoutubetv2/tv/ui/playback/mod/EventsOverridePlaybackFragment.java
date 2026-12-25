@@ -51,6 +51,11 @@ public class EventsOverridePlaybackFragment extends SurfacePlaybackFragment {
             return true;
         }
 
+        if (controlsHidden && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) && keepSeekHidden()) {
+            return false; // Let the focused seek bar handle the event without tickle().
+        }
+
         switch (keyCode) {
             // Confirm key
             case KeyEvent.KEYCODE_DPAD_CENTER:
@@ -99,6 +104,10 @@ public class EventsOverridePlaybackFragment extends SurfacePlaybackFragment {
                 }
         }
         return consumeEvent;
+    }
+
+    protected boolean keepSeekHidden() {
+        return false;
     }
 
     private View.OnKeyListener getInputEventHandler() {
