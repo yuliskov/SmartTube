@@ -247,6 +247,7 @@
     <string name="settings_language_country">Sprache/Land</string>
     <string name="share_embed_link">Link zum Einbetten teilen</string>
     <string name="card_text_scroll_factor">Scrollgeschwindigkeit des Kartentextes</string>
+    <string name="card_scroll_multiline">Mehrzeiliges Scrollen der Videotitel</string>
     <string name="preferred_update_source">Update-Quelle auswählen</string>
     <string name="hide_shorts">Shorts in Abos ausblenden</string>
     <string name="hide_shorts_channel">Shorts in Kanäle ausblenden</string>
