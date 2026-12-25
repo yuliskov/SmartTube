@@ -25,6 +25,7 @@ public interface PlayerEngine extends PlayerConstants {
     long getPositionMs();
     void setPositionMs(long positionMs);
     long getDurationMs();
+    long getBufferedPositionMs();
     void setPlayWhenReady(boolean play);
     boolean getPlayWhenReady();
     boolean isPlaying();
