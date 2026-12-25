@@ -27,7 +27,7 @@ public class OutputFpsLimiterTest {
     }
 
     private static OutputFpsLimiter steppedDown() {
-        OutputFpsLimiter limiter = new OutputFpsLimiter();
+        OutputFpsLimiter limiter = new OutputFpsLimiter(OutputFpsLimiter.AUTO);
         limiter.setSpeed(2, 0);
         dropForSeconds(limiter, 5_000, 10, 20);
         assertEquals(OutputFpsLimiter.MIN_FPS, limiter.getFps(), 0);
@@ -36,15 +36,15 @@ public class OutputFpsLimiterTest {
 
     @Test
     public void capsAt60() {
-        assertEquals(60, play(new OutputFpsLimiter(), 60, 2), 1);
-        assertEquals(60, play(new OutputFpsLimiter(), 60, 1.5f), 1);
-        assertEquals(60, play(new OutputFpsLimiter(), 60, 1.25f), 1);
+        assertEquals(60, play(new OutputFpsLimiter(OutputFpsLimiter.AUTO), 60, 2), 1);
+        assertEquals(60, play(new OutputFpsLimiter(OutputFpsLimiter.AUTO), 60, 1.5f), 1);
+        assertEquals(60, play(new OutputFpsLimiter(OutputFpsLimiter.AUTO), 60, 1.25f), 1);
     }
 
     @Test
     public void keepsAllFramesBelowCap() {
-        assertEquals(60, play(new OutputFpsLimiter(), 30, 2), 0.1f);
-        assertEquals(60, play(new OutputFpsLimiter(), 60, 1), 0.1f);
+        assertEquals(60, play(new OutputFpsLimiter(OutputFpsLimiter.AUTO), 30, 2), 0.1f);
+        assertEquals(60, play(new OutputFpsLimiter(OutputFpsLimiter.AUTO), 60, 1), 0.1f);
     }
 
     @Test
@@ -54,7 +54,7 @@ public class OutputFpsLimiterTest {
 
     @Test
     public void ignoresStartBurstsAndRareDrops() {
-        OutputFpsLimiter limiter = new OutputFpsLimiter();
+        OutputFpsLimiter limiter = new OutputFpsLimiter(OutputFpsLimiter.AUTO);
         limiter.setSpeed(2, 0);
         dropForSeconds(limiter, 0, 9, 20); // 5 s of them are the start
         limiter.onDropped(100, 20_000);
@@ -87,8 +87,19 @@ public class OutputFpsLimiterTest {
     }
 
     @Test
+    public void fixedAndDisabledCapsIgnoreDrops() {
+        for (int[] pair : new int[][] {{OutputFpsLimiter.OFF, 180}, {120, 120}, {60, 60}, {45, 45}, {30, 30}, {24, 24}}) {
+            OutputFpsLimiter limiter = new OutputFpsLimiter(pair[0]);
+            limiter.setSpeed(3, 0);
+            dropForSeconds(limiter, 5_000, 10, 20);
+            limiter.reset();
+            assertEquals(pair[1], play(limiter, 60, 3), 1);
+        }
+    }
+
+    @Test
     public void seekBackIsNotSkipped() {
-        OutputFpsLimiter limiter = new OutputFpsLimiter();
+        OutputFpsLimiter limiter = new OutputFpsLimiter(OutputFpsLimiter.AUTO);
         limiter.onOutput(60_000_000, 2);
         assertFalse(limiter.shouldSkip(10_000_000, 2));
     }

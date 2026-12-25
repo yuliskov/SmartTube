@@ -19,6 +19,7 @@ import com.google.android.exoplayer2.video.MediaCodecVideoRenderer;
 import com.google.android.exoplayer2.video.VideoRendererEventListener;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.ExoUtils;
+import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 
 import java.nio.ByteBuffer;
 
@@ -26,7 +27,7 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
     private static final String TAG = DebugInfoMediaCodecVideoRenderer.class.getSimpleName();
     private int mFrameIndex;
     private boolean mIsSetOutputSurfaceWorkaroundEnabled;
-    private final OutputFpsLimiter mFpsLimiter = new OutputFpsLimiter();
+    private OutputFpsLimiter mFpsLimiter = new OutputFpsLimiter(OutputFpsLimiter.AUTO);
     private Format mInputFormat;
     private float mDecodeBudget;
 
@@ -199,5 +200,10 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
      */
     public void enableSetOutputSurfaceWorkaround(boolean enable) {
         mIsSetOutputSurfaceWorkaroundEnabled = enable;
+    }
+
+    /** @param fpsLimit see {@link PlayerTweaksData#getSpeedFpsLimit()} */
+    public void setSpeedFpsLimit(int fpsLimit) {
+        mFpsLimiter = new OutputFpsLimiter(fpsLimit);
     }
 }

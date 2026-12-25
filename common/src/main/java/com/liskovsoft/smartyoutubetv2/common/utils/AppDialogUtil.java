@@ -80,6 +80,7 @@ public class AppDialogUtil {
     private static final int PLAYER_ENGINE_ID = 147;
     private static final int IGNORE_DURATION_ID = 148;
     private static final int SLEEP_TIMER_ID = 149;
+    private static final int PLAYER_SPEED_FPS_LIMIT_ID = 150;
     private static final int SUBTITLE_STYLES_ID = 45;
     private static final int SUBTITLE_SIZE_ID = 46;
     private static final int SUBTITLE_POSITION_ID = 47;
@@ -807,6 +808,21 @@ public class AppDialogUtil {
         String title = context.getString(R.string.player_remember_speed);
 
         return OptionCategory.from(PLAYER_REMEMBER_SPEED_ID, OptionCategory.TYPE_RADIO_LIST, title, options);
+    }
+
+    public static OptionCategory createSpeedFpsLimitCategory(Context context) {
+        PlayerTweaksData playerTweaksData = PlayerTweaksData.instance(context);
+        List<OptionItem> options = new ArrayList<>();
+
+        for (int fpsLimit : new int[] {PlayerTweaksData.SPEED_FPS_LIMIT_AUTO, PlayerTweaksData.SPEED_FPS_LIMIT_OFF, 120, 60, 45, 30, 24}) {
+            String title = fpsLimit == PlayerTweaksData.SPEED_FPS_LIMIT_AUTO ? context.getString(R.string.speed_fps_limit_auto) :
+                    fpsLimit == PlayerTweaksData.SPEED_FPS_LIMIT_OFF ? context.getString(R.string.option_disabled) : fpsLimit + " fps";
+            options.add(UiOptionItem.from(title,
+                    optionItem -> playerTweaksData.setSpeedFpsLimit(fpsLimit),
+                    playerTweaksData.getSpeedFpsLimit() == fpsLimit));
+        }
+
+        return OptionCategory.from(PLAYER_SPEED_FPS_LIMIT_ID, OptionCategory.TYPE_RADIO_LIST, context.getString(R.string.speed_fps_limit), options);
     }
 
     public static OptionCategory createSpeedMiscCategory(Context context) {
