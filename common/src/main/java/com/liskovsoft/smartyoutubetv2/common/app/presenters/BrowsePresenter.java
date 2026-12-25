@@ -72,6 +72,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private final AppDataSourceManager mDataSourcePresenter;
     private final BrowseProcessorManager mBrowseProcessor;
     private final List<Disposable> mActions;
+    private VideoGroup mChannelUploadsGroup;
+    private Disposable mChannelUploadsScrollAction;
     private final Runnable mRefreshSection = this::refresh;
     private BrowseSection mCurrentSection;
     private Video mCurrentVideo;
@@ -780,6 +782,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         // Stay on the same group in case of multiple subscribe calls
         VideoGroup baseGroup = VideoGroup.from(section, column);
+        boolean channelUploads = isChannelUploadsColumn(section, column);
+        if (channelUploads) {
+            mChannelUploadsGroup = baseGroup;
+        }
         baseGroup.setAction(VideoGroup.ACTION_REPLACE);
         getView().updateSection(baseGroup);
 
@@ -789,21 +795,20 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
-        if (isChannelUploadsColumn(section, column) && getGeneralData().isHideWatchedFromChannelsEnabled()) {
+        if (channelUploads && getGeneralData().isHideWatchedFromChannelsEnabled()) {
             group = group.concatMap(page -> ChannelWatchedFilter.filterPage(page, getContentService()::continueGroupObserve));
         }
 
         Disposable updateAction = group
                 .subscribe(
                         mediaGroup -> {
-                            getView().showProgressBar(false);
-
                             if (getView() == null) {
                                 Log.e(TAG, "Browse view has been unloaded from the memory. Low RAM?");
                                 getViewManager().startView(BrowseView.class);
                                 return;
                             }
 
+                            getView().showProgressBar(false);
                             VideoGroup videoGroup = VideoGroup.from(baseGroup, mediaGroup);
                             appendLocalHistory(videoGroup);
                             getView().updateSection(videoGroup);
@@ -841,7 +846,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         MediaGroup mediaGroup = group.getMediaGroup();
         boolean channelUploads = isChannelUploadsColumn(group.getSection(), group.getPosition());
-        if (channelUploads && (mediaGroup == null || mediaGroup.getNextPageKey() == null)) {
+        if (channelUploads && (group != mChannelUploadsGroup || mediaGroup == null || mediaGroup.getNextPageKey() == null ||
+                RxHelper.isAnyActionRunning(mChannelUploadsScrollAction))) {
             return;
         }
 
@@ -868,13 +874,18 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         Disposable continueAction = continuation
                 .subscribe(
                         continueGroup -> {
+                            if (getView() == null) {
+                                return;
+                            }
                             getView().showProgressBar(false);
 
                             VideoGroup videoGroup = VideoGroup.from(group, continueGroup);
                             getView().updateSection(videoGroup);
                             mBrowseProcessor.process(videoGroup);
 
-                            continueGroupIfNeeded(videoGroup, showLoading);
+                            if (!channelUploads) {
+                                continueGroupIfNeeded(videoGroup, showLoading);
+                            }
                         },
                         error -> {
                             Log.e(TAG, "continueGroup error: %s", error.getMessage());
@@ -885,10 +896,17 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                         () -> {
                             if (getView() != null) {
                                 getView().showProgressBar(false);
+                                // Wait for the current request to complete before prefilling the uploads column.
+                                if (channelUploads && group.getMediaGroup() != mediaGroup) {
+                                    continueGroupIfNeeded(group, showLoading);
+                                }
                             }
                         }
                 );
 
+        if (channelUploads) {
+            mChannelUploadsScrollAction = continueAction;
+        }
         mActions.add(continueAction);
     }
 
@@ -933,6 +951,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
     private void disposeActions() {
         RxHelper.disposeActions(mActions);
+        mChannelUploadsGroup = null;
+        mChannelUploadsScrollAction = null;
         Utils.removeCallbacks(mRefreshSection);
         mLastUpdateTimeMs = -1;
         mBrowseProcessor.dispose();

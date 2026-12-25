@@ -36,6 +36,8 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     private final List<List<MediaGroup>> mPendingGroups = new ArrayList<>();
     private Disposable mUpdateAction;
     private Disposable mScrollAction;
+    private Disposable mSortOptionsAction;
+    private Disposable mReplaceRowAction;
     private int mSortIdx;
     private Video mChannel;
 
@@ -131,7 +133,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
 
     @Override
     public boolean hasPendingActions() {
-        return RxHelper.isAnyActionRunning(mScrollAction, mUpdateAction);
+        return RxHelper.isAnyActionRunning(mScrollAction, mUpdateAction, mSortOptionsAction, mReplaceRowAction);
     }
 
     public static boolean canOpenChannel(Video item) {
@@ -167,7 +169,10 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public String getChannelId() {
-        return mChannel != null && mChannel.channelId != null ? mChannel.channelId : mChannelId;
+        if (mChannelId != null) {
+            return mChannelId;
+        }
+        return mChannel != null ? mChannel.channelId : null;
     }
 
     public void setChannelId(String channelId) {
@@ -183,10 +188,14 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     private void disposeActions() {
-        RxHelper.disposeActions(mUpdateAction, mScrollAction);
+        disposeViewActions();
         getServiceManager().disposeActions();
         mSortIdx = 0;
         mBrowseProcessor.dispose();
+    }
+
+    private void disposeViewActions() {
+        RxHelper.disposeActions(mUpdateAction, mScrollAction, mSortOptionsAction, mReplaceRowAction);
     }
 
     private void updateRows(Observable<List<MediaGroup>> group) {
@@ -241,13 +250,11 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
 
     private boolean hideWatched() {
         return getGeneralData().isHideWatchedFromChannelsEnabled() &&
-                ChannelWatchedFilter.isChannelId(mChannelId != null ? mChannelId : getChannelId());
+                ChannelWatchedFilter.isChannelId(getChannelId());
     }
 
     private void continueGroup(VideoGroup group) {
-        boolean scrollInProgress = mScrollAction != null && !mScrollAction.isDisposed();
-
-        if (scrollInProgress) {
+        if (RxHelper.isAnyActionRunning(mScrollAction, mReplaceRowAction)) {
             return;
         }
 
@@ -313,6 +320,8 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public void clear() {
+        disposeViewActions();
+        mPendingGroups.clear();
         if (getView() != null) {
             getView().clear();
         }
@@ -368,8 +377,10 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public void onSearchSettingsClicked() {
-        Observable<List<MediaGroup>> sorting = getContentService().getChannelSortingOptionsObserve(getChannelId());
-        Disposable result = sorting.subscribe(
+        RxHelper.disposeActions(mSortOptionsAction);
+        String channelId = getChannelId();
+        Observable<List<MediaGroup>> sorting = getContentService().getChannelSortingOptionsObserve(channelId);
+        mSortOptionsAction = sorting.subscribe(
                 items -> {
                     AppDialogPresenter dialogPresenter = AppDialogPresenter.instance(getContext());
                     List<OptionItem> options = new ArrayList<>();
@@ -377,10 +388,14 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                     for (MediaGroup group : items) {
                         final int tempIdx = idx;
                         options.add(UiOptionItem.from(group.getTitle(), item -> {
-                            //dialogPresenter.closeDialog();
+                            if (getView() == null || !Helpers.equals(channelId, getChannelId())) {
+                                return;
+                            }
+
+                            cancelRowActions();
                             Observable<MediaGroup> continuation = ChannelWatchedFilter.loadMore(
                                     group, getContentService()::continueGroupObserve, hideWatched());
-                            Disposable result2 = continuation.subscribe(mediaGroup -> {
+                            mReplaceRowAction = continuation.subscribe(mediaGroup -> {
                                 if (getView() == null) {
                                     return;
                                 }
@@ -392,7 +407,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                                 getView().update(replace);
                                 //getView().setPosition(1);
                                 mSortIdx = tempIdx;
-                            });
+                            }, error -> Log.e(TAG, "Channel sort error: %s", error.getMessage()));
                         }, mSortIdx == idx));
                         idx++;
                     }
@@ -404,11 +419,13 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public boolean onSearchSubmit(String query) {
+        RxHelper.disposeActions(mSortOptionsAction);
+        cancelRowActions();
         Observable<MediaGroup> search = getContentService().getChannelSearchObserve(getChannelId(), query);
         if (hideWatched()) {
             search = search.concatMap(page -> ChannelWatchedFilter.filterPage(page, getContentService()::continueGroupObserve));
         }
-        Disposable result = search.subscribe(
+        mReplaceRowAction = search.subscribe(
                 items -> {
                     if (getView() == null) {
                         return;
@@ -431,5 +448,13 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         );
 
         return true;
+    }
+
+    private void cancelRowActions() {
+        boolean scrolling = RxHelper.isAnyActionRunning(mScrollAction);
+        RxHelper.disposeActions(mScrollAction, mReplaceRowAction);
+        if (scrolling && getView() != null) {
+            getView().showProgressBar(false);
+        }
     }
 }

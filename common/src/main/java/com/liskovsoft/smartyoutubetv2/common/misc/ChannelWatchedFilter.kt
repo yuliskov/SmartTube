@@ -2,11 +2,14 @@ package com.liskovsoft.smartyoutubetv2.common.misc
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
+import com.liskovsoft.sharedutils.mylogger.Log
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService
 import io.reactivex.Observable
 import io.reactivex.functions.Function
 
 internal object ChannelWatchedFilter {
+    private const val WATCHED_THRESHOLD = 80
+
     @JvmStatic
     fun isChannelId(channelId: String?): Boolean =
         channelId != null && (channelId.startsWith("UC") || channelId.startsWith("@"))
@@ -16,7 +19,12 @@ internal object ChannelWatchedFilter {
         rows: List<MediaGroup>,
         load: Function<MediaGroup, Observable<MediaGroup>>
     ): Observable<List<MediaGroup>> = Observable.fromIterable(rows.filterNotNull())
-        .concatMap { filterPage(it, load) }
+        .concatMapMaybe { row ->
+            filterPage(row, load).firstElement().onErrorComplete { error ->
+                Log.e("ChannelWatchedFilter", "Couldn't load more items for a channel row: %s", error.message)
+                true
+            }
+        }
         .toList()
         .toObservable()
 
@@ -32,6 +40,10 @@ internal object ChannelWatchedFilter {
         load: Function<MediaGroup, Observable<MediaGroup>>,
         hideWatched: Boolean
     ): Observable<MediaGroup> {
+        if (page.nextPageKey == null) {
+            return Observable.empty()
+        }
+
         // The service dispatches continuation requests using the original group's type.
         val source = (page as? FilteredPage)?.source ?: page
         val next = load.apply(source)
@@ -71,11 +83,17 @@ internal object ChannelWatchedFilter {
 
         val watched = item.percentWatched
         if (watched >= 0) {
-            return watched > 80
+            return watched > WATCHED_THRESHOLD
         }
 
-        val state = VideoStateService.instance(null)?.getByVideoId(videoId)
-        return state != null && state.durationMs > 0 && state.positionMs.toDouble() / state.durationMs > 0.8
+        val state = VideoStateService.instance(null)?.getByVideoId(videoId) ?: return false
+        // The Mark as watched action saves the percentage even when the duration is unknown.
+        val localWatched = if (state.durationMs > 0) {
+            state.positionMs.toDouble() * 100 / state.durationMs
+        } else {
+            state.video.percentWatched.toDouble()
+        }
+        return localWatched > WATCHED_THRESHOLD
     }
 
     private class FilteredPage(

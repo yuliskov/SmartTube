@@ -194,7 +194,7 @@ public class GeneralData implements ProfileChangeListener {
 
     public void setHideWatchedFromChannelsEnabled(boolean enable) {
         mIsHideWatchedFromChannelsEnabled = enable;
-        persistState();
+        persistNow();
     }
 
     public boolean isScreensaverDisabled() {

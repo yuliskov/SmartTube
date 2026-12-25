@@ -1,11 +1,22 @@
 package com.liskovsoft.smartyoutubetv2.common.misc;
 
+import android.content.Context;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.State;
 import com.liskovsoft.youtubeapi.service.data.YouTubeMediaGroup;
 import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem;
 import io.reactivex.Observable;
+import io.reactivex.observers.TestObserver;
+import io.reactivex.subjects.PublishSubject;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
 
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,6 +27,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
 public class ChannelWatchedFilterTest {
     @Test
     public void skipsWatchedPagesAndRetainsTheOriginalContinuationSource() {
@@ -72,6 +85,50 @@ public class ChannelWatchedFilterTest {
         assertTrue(filtered.isEmpty());
         assertNull(filtered.getNextPageKey());
         assertFalse(first.isEmpty());
+
+        ChannelWatchedFilter.loadMore(filtered, source -> {
+            throw new AssertionError("An exhausted page cannot be continued");
+        }, false).test().assertResult();
+    }
+
+    @Test
+    public void keepsOtherChannelRowsWhenAContinuationFails() {
+        MediaGroup watched = page("broken", video("watched", 100));
+        MediaGroup visible = page(null, video("unwatched", 0));
+
+        ChannelWatchedFilter.filterRows(Arrays.asList(watched, visible),
+                source -> Observable.error(new IllegalStateException("Test continuation failure")))
+                .test().assertValue(rows -> rows.size() == 1 &&
+                        visible.getMediaItems().equals(rows.get(0).getMediaItems())).assertComplete();
+    }
+
+    @Test
+    public void disposingTheFilterStopsAnInFlightContinuation() {
+        PublishSubject<MediaGroup> next = PublishSubject.create();
+        TestObserver<MediaGroup> observer = ChannelWatchedFilter.filterPage(
+                page("next", video("watched", 100)), source -> next).test();
+
+        assertTrue(next.hasObservers());
+        observer.dispose();
+        assertFalse(next.hasObservers());
+        observer.assertNoValues();
+    }
+
+    @Test
+    public void respectsSavedLocalMarksWhenYouTubeOmitsProgress() {
+        Context context = RuntimeEnvironment.getApplication();
+        GlobalPreferences.instance(context);
+        VideoStateService stateService = VideoStateService.instance(context);
+        Video marked = new Video();
+        marked.videoId = "localMark";
+        marked.markFullyViewed();
+        stateService.save(State.from(new State(marked, marked.getDurationMs()).toString()));
+
+        YouTubeMediaItem remotelyUnwatched = video(marked.videoId, 0);
+        MediaGroup filtered = ChannelWatchedFilter.filterPage(
+                page(null, video(marked.videoId, -1), remotelyUnwatched), source -> Observable.empty()).blockingFirst();
+
+        assertEquals(Arrays.asList(remotelyUnwatched), filtered.getMediaItems());
     }
 
     private static MediaGroup page(String nextKey, MediaItem... items) {
