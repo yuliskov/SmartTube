@@ -75,6 +75,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     private boolean mIsSuggestionsDisabled;
     private boolean mIsAvcOverVp9Preferred;
     private boolean mIsChatPlacedLeft;
+    private boolean mIsChatSidePanelEnabled;
     private boolean mIsCommentsPlacedLeft;
     private boolean mIsRealChannelIconEnabled;
     private float mPixelRatio;
@@ -349,6 +350,15 @@ public class PlayerTweaksData implements ProfileChangeListener {
 
     public void setChatPlacedLeft(boolean left) {
         mIsChatPlacedLeft = left;
+        persistData();
+    }
+
+    public boolean isChatSidePanelEnabled() {
+        return mIsChatSidePanelEnabled;
+    }
+
+    public void setChatSidePanelEnabled(boolean enable) {
+        mIsChatSidePanelEnabled = enable;
         persistData();
     }
 
@@ -790,6 +800,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
         //mIsSabrLiveEnabled = Helpers.parseBoolean(split, 61, false);
         mIsLiveEdgeEnabled = Helpers.parseBoolean(split, 62, false);
         mIsQuickSkipChaptersEnabled = Helpers.parseBoolean(split, 63, false);
+        mIsChatSidePanelEnabled = Helpers.parseBoolean(split, 64, false);
 
         updateDefaultValues();
     }
@@ -818,7 +829,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
                 mIsOculusQuestFixEnabled, null, mIsExtraLongSpeedListEnabled, mIsQuickSkipVideosEnabled, mIsNetworkErrorFixingDisabled, mIsCommentsPlacedLeft,
                 null, mIsAudioFocusEnabled, mIsDontResizeVideoToFitDialogEnabled, mIsSuggestionsHorizontallyScrolled,
                 mIsQuickSkipShortsAltEnabled, mIsQuickSkipVideosAltEnabled, mIsAudioTimeStretchingEnabled, mIsQueueRespectsPlaybackMode, null,
-                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled
+                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled, mIsChatSidePanelEnabled
                 ));
     }
 
