@@ -38,6 +38,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.interfaces.VideoGrou
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 import com.liskovsoft.smartyoutubetv2.common.misc.AppDataSourceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
+import com.liskovsoft.smartyoutubetv2.common.misc.ChannelWatchedFilter;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.AccountChangeListener;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AccountsData;
@@ -788,6 +789,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
+        if (isChannelUploadsColumn(section, column) && getGeneralData().isHideWatchedFromChannelsEnabled()) {
+            group = group.concatMap(page -> ChannelWatchedFilter.filterPage(page, getContentService()::continueGroupObserve));
+        }
+
         Disposable updateAction = group
                 .subscribe(
                         mediaGroup -> {
@@ -834,14 +839,18 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
+        MediaGroup mediaGroup = group.getMediaGroup();
+        boolean channelUploads = isChannelUploadsColumn(group.getSection(), group.getPosition());
+        if (channelUploads && (mediaGroup == null || mediaGroup.getNextPageKey() == null)) {
+            return;
+        }
+
         Log.d(TAG, "continueGroup: start continue group: " + group.getTitle());
 
         // Small amount of items == small load time. Loading bar are useless?
         if (showLoading) {
             getView().showProgressBar(true);
         }
-
-        MediaGroup mediaGroup = group.getMediaGroup();
 
         Observable<MediaGroup> continuation;
 
@@ -851,7 +860,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         //    continuation = getContentService().continueGroupObserve(mediaGroup);
         //}
 
-        continuation = getContentService().continueGroupObserve(mediaGroup);
+        continuation = channelUploads
+                ? ChannelWatchedFilter.loadMore(mediaGroup, getContentService()::continueGroupObserve,
+                        getGeneralData().isHideWatchedFromChannelsEnabled())
+                : getContentService().continueGroupObserve(mediaGroup);
 
         Disposable continueAction = continuation
                 .subscribe(
@@ -932,6 +944,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
 
         updateVideoGrid(mCurrentSection, ChannelUploadsPresenter.instance(getContext()).obtainUploadsObservable(item), 1, false);
+    }
+
+    private static boolean isChannelUploadsColumn(BrowseSection section, int column) {
+        return column == 1 && section != null && section.getId() == MediaGroup.TYPE_CHANNEL_UPLOADS &&
+                section.getType() == BrowseSection.TYPE_MULTI_GRID;
     }
 
     private boolean belongsToChannelUploadsMultiGrid(Video item) {

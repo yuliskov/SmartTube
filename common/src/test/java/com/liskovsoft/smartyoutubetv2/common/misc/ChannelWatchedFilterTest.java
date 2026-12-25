@@ -44,6 +44,21 @@ public class ChannelWatchedFilterTest {
     }
 
     @Test
+    public void skipsWatchedPagesWhenLoadingMoreUploads() {
+        MediaGroup first = page("first", video("visible", 0));
+        MediaGroup second = page("second", video("watched", 100));
+        YouTubeMediaItem unwatched = video("unwatched", 0);
+        MediaGroup third = page(null, unwatched);
+
+        MediaGroup displayed = ChannelWatchedFilter.filterPage(first, source -> Observable.empty()).blockingFirst();
+        MediaGroup more = ChannelWatchedFilter.loadMore(displayed,
+                source -> Observable.just(source == first ? second : third), true).blockingFirst();
+
+        assertEquals(Arrays.asList(unwatched), more.getMediaItems());
+        assertNull(more.getNextPageKey());
+    }
+
+    @Test
     public void stopsWhenTheServiceRepeatsAToken() {
         MediaGroup first = page("repeat", video("watched", 100));
         AtomicInteger requests = new AtomicInteger();
