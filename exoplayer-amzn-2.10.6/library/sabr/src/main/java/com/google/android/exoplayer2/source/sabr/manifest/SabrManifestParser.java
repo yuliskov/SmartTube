@@ -918,7 +918,7 @@ public class SabrManifestParser {
                 .setOsName(clientInfo.getOsName())
                 .setOsVersion(clientInfo.getOsVersion());
 
-        // The device its player request said it runs on (e.g. ANDROID_VR's Pico 4): the stream is asked as the same one
+        // The device its player request said it runs on (e.g. ANDROID_XR's Galaxy XR): the stream is asked as the same one
         if (clientInfo.getDeviceMake() != null) {
             builder.setDeviceMake(clientInfo.getDeviceMake());
         }

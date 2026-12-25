@@ -49,8 +49,9 @@ final class SabrCdnSelector {
         String otherUrl = candidateUrls.get(1);
         GoogleVideoHosts.Redirected redirected = GoogleVideoHosts.getRedirectEnd(firstUrl);
 
+        // Nor onto a network a stall's reload just left for its crawl (see GoogleVideoHosts#markNetworkAvoided): PEXQ65WF #18, #19
         if (redirected == null || !redirected.network.equals(GoogleVideoHosts.getNetwork(GoogleVideoHosts.getHost(otherUrl)))
-                || GoogleVideoHosts.isNetworkFailed(otherUrl)) {
+                || GoogleVideoHosts.isNetworkFailed(otherUrl) || GoogleVideoHosts.isNetworkAvoided(otherUrl)) {
             return;
         }
 
@@ -91,6 +92,56 @@ final class SabrCdnSelector {
 
         selectedIndex++;
         return true;
+    }
+
+    /**
+     * Whether the URL's host is one of the signed URL's (see #maybeAdvance), not one a redirect sent a stream to
+     */
+    public synchronized boolean isCandidate(@Nullable String url) {
+        return findCandidateIndex(url) >= 0;
+    }
+
+    /**
+     * Where a stream goes on from a host a SABR redirect sent it to (none of the signed URL's, see SabrStream#processSabrRedirect) that
+     * failed on its connection. Its network is marked failed and avoided, so that no stream starts there and a redirect back to it goes
+     * to its other host (see GoogleVideoHosts#avoidRedirect). Then the redirect URL's own other host (see GoogleVideoHosts#toFallbackUrl),
+     * when its network is another that isn't failed or avoided; else the signed URL's current host, the next one when the current one is
+     * on the failed network. Before, the stream stayed: #maybeAdvance knows only the signed URL's hosts, and the load was asked again of
+     * the same host. M90SRQ58 #2: five timeouts in 40 s on r6---sn-xguxaxjvh-bvwe, then sabr.no_available_formats; KPPJA1QV #4: six in
+     * 52 s on r3---sn-xguxaxjvh-8v1e, till the stall's reload.
+     *
+     * @return the URL to go on at, null when the failed host is the signed URL's or isn't a media network's
+     */
+    public synchronized @Nullable String leaveRedirectTarget(@Nullable String failedUrl) {
+        String failedNetwork = GoogleVideoHosts.getNetwork(GoogleVideoHosts.getHost(failedUrl));
+
+        if (candidateUrls.isEmpty() || failedNetwork == null || findCandidateIndex(failedUrl) >= 0) {
+            return null;
+        }
+
+        GoogleVideoHosts.markNetworkFailed(failedUrl);
+        GoogleVideoHosts.markNetworkAvoided(failedUrl);
+
+        String fallbackUrl = GoogleVideoHosts.toFallbackUrl(failedUrl);
+
+        if (isOtherUsableNetwork(fallbackUrl, failedNetwork)) {
+            return fallbackUrl;
+        }
+
+        String selectedNetwork = GoogleVideoHosts.getNetwork(GoogleVideoHosts.getHost(candidateUrls.get(selectedIndex)));
+
+        if (failedNetwork.equals(selectedNetwork) && selectedIndex + 1 < candidateUrls.size()) {
+            selectedIndex++;
+        }
+
+        return candidateUrls.get(selectedIndex);
+    }
+
+    private static boolean isOtherUsableNetwork(@Nullable String url, String failedNetwork) {
+        String network = GoogleVideoHosts.getNetwork(GoogleVideoHosts.getHost(url));
+
+        return network != null && !network.equals(failedNetwork) && !GoogleVideoHosts.isNetworkFailed(url)
+                && !GoogleVideoHosts.isNetworkAvoided(url);
     }
 
     private void skipFailedNetworks() {

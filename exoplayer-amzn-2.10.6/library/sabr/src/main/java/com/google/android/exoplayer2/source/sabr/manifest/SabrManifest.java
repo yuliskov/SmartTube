@@ -12,6 +12,7 @@ import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.Format;
 import com.google.android.exoplayer2.offline.FilterableManifest;
 import com.google.android.exoplayer2.offline.StreamKey;
+import com.google.android.exoplayer2.source.sabr.GoogleVideoHosts;
 import com.google.android.exoplayer2.source.sabr.parser.SabrStream;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrStreamError;
 import com.google.android.exoplayer2.source.sabr.parser.misc.EnabledTrackTypes;
@@ -416,7 +417,7 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      */
     public synchronized boolean maybeUseNextCdn(String failedUrl) {
         if (!cdnSelector.maybeAdvance(failedUrl)) {
-            return false;
+            return !cdnSelector.isCandidate(failedUrl) && maybeLeaveRedirectTarget(failedUrl);
         }
 
         String nextUrl = cdnSelector.getCurrentUrl();
@@ -426,6 +427,51 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         }
 
         return true;
+    }
+
+    /**
+     * The failed host is one a redirect sent a stream to: the streams still there go on elsewhere (see
+     * SabrCdnSelector#leaveRedirectTarget). None there any more (the other track's failure moved them, or a redirect): asked again where
+     * its stream is now, as a stale failure of the signed URL's host is (see SabrCdnSelector#maybeAdvance).
+     */
+    private boolean maybeLeaveRedirectTarget(String failedUrl) {
+        String failedHost = GoogleVideoHosts.getHost(failedUrl);
+
+        if (failedHost == null) {
+            return false;
+        }
+
+        List<SabrStream> onFailedHost = new ArrayList<>();
+
+        for (SabrStream sabrStream : sabrStreams.values()) {
+            if (failedHost.equalsIgnoreCase(GoogleVideoHosts.getHost(sabrStream.getUrl()))) {
+                onFailedHost.add(sabrStream);
+            }
+        }
+
+        if (onFailedHost.isEmpty()) {
+            return true;
+        }
+
+        String nextUrl = cdnSelector.leaveRedirectTarget(failedUrl);
+
+        if (nextUrl == null) {
+            return false;
+        }
+
+        Log.w(TAG, "The host a redirect sent the stream to failed, going on at %s", GoogleVideoHosts.getHost(nextUrl));
+        boolean isMoved = false;
+
+        for (SabrStream sabrStream : onFailedHost) {
+            if (sabrStream.acceptsUrl(nextUrl)) {
+                sabrStream.setServerAbrStreamingUrl(nextUrl);
+                isMoved = true;
+            }
+        }
+
+        // None could go there (e.g. a live stream's of another broadcast): the load's error goes to the player's policy, as before, not
+        // asked again at once of the same host
+        return isMoved;
     }
 
     public synchronized void setSessionRefresher(@Nullable SessionRefresher refresher) {
@@ -784,6 +830,11 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
             clientAbrStateBuilder
                     .setStickyResolution(height)
                     .setLastManualSelectedResolution(height);
+        }
+
+        // Voice boost is opt-in. Tell the server when the user has picked it.
+        if (selectedAudioFormat != null && selectedAudioFormat.isVb) {
+            clientAbrStateBuilder.setEnableVoiceBoost(true);
         }
 
         if (trackType == C.TRACK_TYPE_AUDIO
