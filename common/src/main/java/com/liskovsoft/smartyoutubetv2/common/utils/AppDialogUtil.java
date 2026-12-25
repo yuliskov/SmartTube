@@ -429,6 +429,11 @@ public class AppDialogUtil {
                     dialogTitle,
                     Helpers.toString(delaySec),
                     newValue -> {
+                        // accept comma as a decimal separator, e.g. 1,01
+                        if (newValue != null) {
+                            newValue = newValue.replace(',', '.');
+                        }
+
                         if (!Helpers.isNumeric(newValue)) {
                             return false;
                         }
