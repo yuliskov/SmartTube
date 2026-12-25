@@ -2,20 +2,30 @@ package com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer;
 
 /**
  * Caps on-screen fps when playing faster than 1x (e.g. 60fps video at 2x = 120fps).<br/>
- * Starts at {@link #MAX_FPS} (matches 60/120 Hz displays) and steps down to {@link #MIN_FPS} once the device keeps dropping frames.
+ * Starts at {@link #MAX_FPS} (matches 60/120 Hz displays), steps down to {@link #MIN_FPS} while the device keeps dropping frames
+ * and tries {@link #MAX_FPS} again later.
  */
 class OutputFpsLimiter {
     static final float MAX_FPS = 60;
     static final float MIN_FPS = 45; // 60 is borderline on Amlogic S905X4 at 2x
     private static final long WINDOW_MS = 1_000;
     private static final int BAD_WINDOW_DROPS = 6; // 10% of MAX_FPS
-    private static final int MAX_BAD_WINDOWS = 6; // playback start alone gives up to 4 on Amlogic S905X4
+    private static final int MAX_BAD_WINDOWS = 6;
+    private static final long GRACE_MS = 5_000; // drops after start, seek or speed change are normal
+    // Counted in frames, not in time, to not run while paused
+    private static final int RETRY_FRAMES = (int) MIN_FPS * 60; // 1 min
+    private static final int MAX_RETRY_FRAMES = RETRY_FRAMES * 8;
     private static final long TIME_UNSET = Long.MIN_VALUE;
     private float mFps = MAX_FPS;
     private long mNextPtsUs = TIME_UNSET;
     private long mWindowStartMs = TIME_UNSET;
     private int mWindowDrops;
     private int mBadWindows;
+    private long mGraceUntilMs = TIME_UNSET;
+    private float mSpeed;
+    private float mLastFastSpeed;
+    private int mRetryFrames = RETRY_FRAMES;
+    private int mFramesToRetry;
 
     float getFps() {
         return mFps;
@@ -34,9 +44,47 @@ class OutputFpsLimiter {
         // Advance from the schedule, not from the frame. Otherwise 75fps becomes 37.5fps instead of 60fps.
         // A late frame (e.g. after a gap left by the pre-decode dropping) lets the next one through.
         mNextPtsUs = (isReset ? ptsUs : Math.max(mNextPtsUs, ptsUs - intervalUs)) + intervalUs;
+
+        if (speed > 1 && mFps < MAX_FPS && --mFramesToRetry <= 0) {
+            mFps = MAX_FPS;
+            mBadWindows = 0;
+        }
+    }
+
+    void reset() {
+        mFps = MAX_FPS;
+        mRetryFrames = RETRY_FRAMES;
+        mBadWindows = 0;
+    }
+
+    /** Start or seek. The cap is kept. */
+    void onPositionReset(long nowMs) {
+        mGraceUntilMs = nowMs + GRACE_MS;
+    }
+
+    void setSpeed(float speed, long nowMs) {
+        if (speed == mSpeed) {
+            return;
+        }
+
+        mSpeed = speed;
+
+        // The cap survives 1x: speed is reset for a moment between videos
+        if (speed > 1) {
+            mGraceUntilMs = nowMs + GRACE_MS;
+
+            if (speed != mLastFastSpeed) {
+                mLastFastSpeed = speed;
+                reset();
+            }
+        }
     }
 
     void onDropped(int count, long nowMs) {
+        if (nowMs < mGraceUntilMs || mFps == MIN_FPS) {
+            return;
+        }
+
         if (mWindowStartMs == TIME_UNSET || nowMs - mWindowStartMs >= WINDOW_MS) {
             boolean isPrevBad = mWindowDrops >= BAD_WINDOW_DROPS && nowMs - mWindowStartMs < 2 * WINDOW_MS;
             mBadWindows = isPrevBad ? mBadWindows : 0;
@@ -49,6 +97,8 @@ class OutputFpsLimiter {
 
         if (!wasBad && mWindowDrops >= BAD_WINDOW_DROPS && ++mBadWindows >= MAX_BAD_WINDOWS) {
             mFps = MIN_FPS;
+            mFramesToRetry = mRetryFrames;
+            mRetryFrames = Math.min(mRetryFrames * 2, MAX_RETRY_FRAMES);
         }
     }
 

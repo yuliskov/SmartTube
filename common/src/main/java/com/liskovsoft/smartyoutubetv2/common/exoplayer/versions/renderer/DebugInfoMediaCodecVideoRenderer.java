@@ -87,6 +87,7 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
                                           int bufferFlags, long bufferPresentationTimeUs, boolean isDecodeOnlyBuffer, boolean isLastBuffer,
                                           Format format) throws ExoPlaybackException {
         float speed = getRendererOperatingRate();
+        mFpsLimiter.setSpeed(speed, SystemClock.elapsedRealtime());
         if (!isDecodeOnlyBuffer && !isLastBuffer && mFpsLimiter.shouldSkip(bufferPresentationTimeUs, speed)) {
             skipOutputBuffer(codec, bufferIndex, bufferPresentationTimeUs);
             return true;
@@ -106,7 +107,8 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
     protected void updateDroppedBufferCounters(int droppedBufferCount) {
         super.updateDroppedBufferCounters(droppedBufferCount);
 
-        if (getRendererOperatingRate() > 1) {
+        // A lower cap unloads only the AVC decoder (see shouldSkipInputBuffer). Other codecs would just lose frames.
+        if (getRendererOperatingRate() > 1 && isAvc(mInputFormat)) {
             mFpsLimiter.onDropped(droppedBufferCount, SystemClock.elapsedRealtime());
         }
     }
@@ -115,6 +117,20 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
     protected void onInputFormatChanged(Format newFormat) throws ExoPlaybackException {
         super.onInputFormatChanged(newFormat);
         mInputFormat = newFormat;
+
+        if (!isAvc(newFormat)) {
+            mFpsLimiter.reset();
+        }
+    }
+
+    @Override
+    protected void onPositionReset(long positionUs, boolean joining) throws ExoPlaybackException {
+        super.onPositionReset(positionUs, joining);
+        mFpsLimiter.onPositionReset(SystemClock.elapsedRealtime());
+    }
+
+    private static boolean isAvc(Format format) {
+        return format != null && MimeTypes.VIDEO_H264.equals(format.sampleMimeType);
     }
 
     /**
@@ -127,7 +143,7 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
         float speed = getRendererOperatingRate();
         Format format = mInputFormat;
 
-        if (speed <= 1 || format == null || format.frameRate <= 0 || !MimeTypes.VIDEO_H264.equals(format.sampleMimeType)) {
+        if (speed <= 1 || !isAvc(format) || format.frameRate <= 0) {
             mDecodeBudget = 0;
             return false;
         }

@@ -20,10 +20,18 @@ public class OutputFpsLimiterTest {
         return shown / 10f;
     }
 
-    private static void dropForSeconds(OutputFpsLimiter limiter, int seconds, int dropsPerSecond) {
+    private static void dropForSeconds(OutputFpsLimiter limiter, long startMs, int seconds, int dropsPerSecond) {
         for (int i = 0; i < seconds * dropsPerSecond; i++) {
-            limiter.onDropped(1, i * 1_000L / dropsPerSecond);
+            limiter.onDropped(1, startMs + i * 1_000L / dropsPerSecond);
         }
+    }
+
+    private static OutputFpsLimiter steppedDown() {
+        OutputFpsLimiter limiter = new OutputFpsLimiter();
+        limiter.setSpeed(2, 0);
+        dropForSeconds(limiter, 5_000, 10, 20);
+        assertEquals(OutputFpsLimiter.MIN_FPS, limiter.getFps(), 0);
+        return limiter;
     }
 
     @Test
@@ -41,17 +49,40 @@ public class OutputFpsLimiterTest {
 
     @Test
     public void stepsDownOnSustainedDrops() {
-        OutputFpsLimiter limiter = new OutputFpsLimiter();
-        dropForSeconds(limiter, 10, 20);
-        assertEquals(OutputFpsLimiter.MIN_FPS, limiter.getFps(), 0);
-        assertEquals(45, play(limiter, 60, 2), 1);
+        assertEquals(45, play(steppedDown(), 60, 2), 1);
     }
 
     @Test
-    public void ignoresShortBurstAndRareDrops() {
+    public void ignoresStartBurstsAndRareDrops() {
         OutputFpsLimiter limiter = new OutputFpsLimiter();
-        limiter.onDropped(100, 0);
-        dropForSeconds(limiter, 60, 2);
+        limiter.setSpeed(2, 0);
+        dropForSeconds(limiter, 0, 9, 20); // 5 s of them are the start
+        limiter.onDropped(100, 20_000);
+        dropForSeconds(limiter, 30_000, 60, 2);
+        assertEquals(OutputFpsLimiter.MAX_FPS, limiter.getFps(), 0);
+    }
+
+    @Test
+    public void retriesMaxFpsLaterEachTime() {
+        OutputFpsLimiter limiter = steppedDown();
+        for (int i = 0; i < 5; i++) play(limiter, 60, 2); // 50 s
+        assertEquals(OutputFpsLimiter.MIN_FPS, limiter.getFps(), 0);
+        for (int i = 0; i < 2; i++) play(limiter, 60, 2);
+        assertEquals(OutputFpsLimiter.MAX_FPS, limiter.getFps(), 0);
+
+        dropForSeconds(limiter, 100_000, 10, 20);
+        for (int i = 0; i < 10; i++) play(limiter, 60, 2); // 100 s
+        assertEquals(OutputFpsLimiter.MIN_FPS, limiter.getFps(), 0);
+    }
+
+    @Test
+    public void capSurvivesNextVideoButNotSpeedChange() {
+        OutputFpsLimiter limiter = steppedDown();
+        limiter.setSpeed(1, 20_000);
+        limiter.onPositionReset(20_000);
+        limiter.setSpeed(2, 20_100);
+        assertEquals(OutputFpsLimiter.MIN_FPS, limiter.getFps(), 0);
+        limiter.setSpeed(1.5f, 21_000);
         assertEquals(OutputFpsLimiter.MAX_FPS, limiter.getFps(), 0);
     }
 
