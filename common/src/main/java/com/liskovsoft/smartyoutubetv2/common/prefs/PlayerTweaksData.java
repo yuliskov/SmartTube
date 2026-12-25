@@ -54,6 +54,8 @@ public class PlayerTweaksData implements ProfileChangeListener {
     @SuppressLint("StaticFieldLeak")
     private static PlayerTweaksData sInstance;
     private final AppPrefs mPrefs;
+    public static final int SPEED_FPS_LIMIT_AUTO = 0;
+    public static final int SPEED_FPS_LIMIT_OFF = -1;
     private boolean mIsAmlogicFixEnabled;
     private boolean mIsAmazonFrameDropFixEnabled;
     private boolean mIsSonyFrameDropFixEnabled;
@@ -78,6 +80,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     private boolean mIsCommentsPlacedLeft;
     private boolean mIsRealChannelIconEnabled;
     private float mPixelRatio;
+    private int mSpeedFpsLimit;
     private boolean mIsQualityInfoBitrateEnabled;
     private boolean mIsAudioTimeStretchingEnabled;
     private boolean mIsSpeedButtonOldBehaviorEnabled;
@@ -367,6 +370,16 @@ public class PlayerTweaksData implements ProfileChangeListener {
 
     public void setRealChannelIconEnabled(boolean enable) {
         mIsRealChannelIconEnabled = enable;
+        persistData();
+    }
+
+    /** Max on-screen fps at speed > 1: {@link #SPEED_FPS_LIMIT_AUTO}, {@link #SPEED_FPS_LIMIT_OFF} or a fixed fps */
+    public int getSpeedFpsLimit() {
+        return mSpeedFpsLimit;
+    }
+
+    public void setSpeedFpsLimit(int fpsLimit) {
+        mSpeedFpsLimit = fpsLimit;
         persistData();
     }
 
@@ -790,6 +803,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
         //mIsSabrLiveEnabled = Helpers.parseBoolean(split, 61, false);
         mIsLiveEdgeEnabled = Helpers.parseBoolean(split, 62, false);
         mIsQuickSkipChaptersEnabled = Helpers.parseBoolean(split, 63, false);
+        mSpeedFpsLimit = Helpers.parseInt(split, 64, SPEED_FPS_LIMIT_AUTO);
 
         updateDefaultValues();
     }
@@ -818,7 +832,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
                 mIsOculusQuestFixEnabled, null, mIsExtraLongSpeedListEnabled, mIsQuickSkipVideosEnabled, mIsNetworkErrorFixingDisabled, mIsCommentsPlacedLeft,
                 null, mIsAudioFocusEnabled, mIsDontResizeVideoToFitDialogEnabled, mIsSuggestionsHorizontallyScrolled,
                 mIsQuickSkipShortsAltEnabled, mIsQuickSkipVideosAltEnabled, mIsAudioTimeStretchingEnabled, mIsQueueRespectsPlaybackMode, null,
-                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled
+                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled, mSpeedFpsLimit
                 ));
     }
 

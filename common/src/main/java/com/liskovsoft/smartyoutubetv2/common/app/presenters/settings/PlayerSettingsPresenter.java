@@ -186,6 +186,7 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
             AppDialogPresenter settingsPresenter2 = AppDialogPresenter.instance(getContext());
             settingsPresenter2.appendCategory(AppDialogUtil.createSpeedListCategory(getContext(), null));
             settingsPresenter2.appendCategory(AppDialogUtil.createRememberSpeedCategory(getContext()));
+            settingsPresenter2.appendCategory(AppDialogUtil.createSpeedFpsLimitCategory(getContext()));
             settingsPresenter2.appendCategory(AppDialogUtil.createSpeedMiscCategory(getContext()));
             settingsPresenter2.showDialog(getContext().getString(R.string.video_speed));
         }));

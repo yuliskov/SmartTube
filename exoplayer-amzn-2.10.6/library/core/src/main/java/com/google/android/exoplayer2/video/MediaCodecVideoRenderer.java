@@ -727,7 +727,8 @@ public class MediaCodecVideoRenderer extends MediaCodecRenderer {
       return true;
     }
 
-    long earlyUs = bufferPresentationTimeUs - positionUs;
+    // Real time until the release. At speed != 1 media time runs faster or slower than that.
+    long earlyUs = (long) ((bufferPresentationTimeUs - positionUs) / (double) getRendererOperatingRate());
     if (surface == dummySurface) {
       // Skip frames in sync with playback, so we'll be at the right frame if the mode changes.
       if (isBufferLate(earlyUs)) {
@@ -766,8 +767,10 @@ public class MediaCodecVideoRenderer extends MediaCodecRenderer {
     long unadjustedFrameReleaseTimeNs = systemTimeNs + (earlyUs * 1000);
 
     // Apply a timestamp adjustment, if there is one.
+    // The helper compares frame times with real time, so convert them from media time. Otherwise it
+    // resyncs all the time at speed != 1 and two frames often target the same vsync.
     long adjustedReleaseTimeNs = frameReleaseTimeHelper.adjustReleaseTime(
-        bufferPresentationTimeUs, unadjustedFrameReleaseTimeNs);
+        (long) (bufferPresentationTimeUs / (double) getRendererOperatingRate()), unadjustedFrameReleaseTimeNs);
     earlyUs = (adjustedReleaseTimeNs - systemTimeNs) / 1000;
 
     if (shouldDropBuffersToKeyframe(earlyUs, elapsedRealtimeUs, isLastBuffer)
