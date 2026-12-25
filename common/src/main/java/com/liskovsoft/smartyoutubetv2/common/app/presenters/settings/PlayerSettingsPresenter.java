@@ -462,6 +462,10 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerTweaksData.setUIAnimationsEnabled(option.isSelected()),
                 mPlayerTweaksData.isUIAnimationsEnabled()));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.disable_player_controls_dimming),
+                option -> mPlayerTweaksData.setPlayerControlsDimmingDisabled(option.isSelected()),
+                mPlayerTweaksData.isPlayerControlsDimmingDisabled()));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.player_likes_count),
                 option -> mPlayerTweaksData.setLikesCounterEnabled(option.isSelected()),
                 mPlayerTweaksData.isLikesCounterEnabled()));

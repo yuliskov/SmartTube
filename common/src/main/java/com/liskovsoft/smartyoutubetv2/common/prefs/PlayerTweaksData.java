@@ -12,6 +12,7 @@ import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
 
 public class PlayerTweaksData implements ProfileChangeListener {
     private static final String VIDEO_PLAYER_TWEAKS_DATA = "video_player_tweaks_data";
+    private static final String PLAYER_CONTROLS_DIMMING_DISABLED = "disable_player_controls_dimming";
     public static final int PLAYER_DATA_SOURCE_DEFAULT = 0;
     public static final int PLAYER_DATA_SOURCE_OKHTTP = 1;
     public static final int PLAYER_DATA_SOURCE_CRONET = 2;
@@ -93,6 +94,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     private int mScreenOffTimeoutSec;
     private int mScreenOffDimmingPercents;
     private boolean mIsUIAnimationsEnabled;
+    private boolean mIsPlayerControlsDimmingDisabled;
     private boolean mIsLikesCounterEnabled;
     private boolean mIsChapterNotificationEnabled;
     private boolean mIsPlayerUiOnNextEnabled;
@@ -517,6 +519,15 @@ public class PlayerTweaksData implements ProfileChangeListener {
         persistData();
     }
 
+    public boolean isPlayerControlsDimmingDisabled() {
+        return mIsPlayerControlsDimmingDisabled;
+    }
+
+    public void setPlayerControlsDimmingDisabled(boolean disabled) {
+        mIsPlayerControlsDimmingDisabled = disabled;
+        mPrefs.setProfileData(PLAYER_CONTROLS_DIMMING_DISABLED, String.valueOf(disabled));
+    }
+
     public boolean isLikesCounterEnabled() {
         return mIsLikesCounterEnabled;
     }
@@ -717,6 +728,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
 
     private void restoreData() {
         String data = mPrefs.getProfileData(VIDEO_PLAYER_TWEAKS_DATA);
+        mIsPlayerControlsDimmingDisabled = Boolean.parseBoolean(mPrefs.getProfileData(PLAYER_CONTROLS_DIMMING_DISABLED));
 
         String[] split = Helpers.splitData(data);
 
