@@ -1076,6 +1076,7 @@ public class PlayerUIController extends BasePlayerController {
 
         getPlayerData().setPlaybackMode(nextMode);
         getPlayer().setButtonState(R.id.action_repeat, nextMode);
+        getController(VideoLoaderController.class).onPlaybackModeChanged();
     }
 
     private void showPlaybackModeDialog() {
@@ -1086,6 +1087,7 @@ public class PlayerUIController extends BasePlayerController {
         OptionCategory category = AppDialogUtil.createPlaybackModeCategory(
                 getContext(), () -> {
                     getPlayer().setButtonState(R.id.action_repeat, getPlayerData().getPlaybackMode());
+                    getController(VideoLoaderController.class).onPlaybackModeChanged();
                 });
 
         AppDialogPresenter settingsPresenter = getAppDialogPresenter();
