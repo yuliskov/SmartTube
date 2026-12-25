@@ -42,6 +42,7 @@ import java.util.Map;
 
 public abstract class MultipleRowsFragment extends RowsSupportFragment implements VideoSection {
     private static final String TAG = MultipleRowsFragment.class.getSimpleName();
+    private static final int MAX_VIDEO_ROWS = 30;
     private UriBackgroundManager mBackgroundManager;
     private ArrayObjectAdapter mRowsAdapter;
     private ListRowPresenter mRowPresenter;
@@ -119,6 +120,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         }
 
         if (mVideoGroupAdapters != null) {
+            VideoGroupObjectAdapter.releaseAll(mVideoGroupAdapters.values());
             mVideoGroupAdapters.clear();
         }
 
@@ -132,6 +134,32 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
             mRowsAdapter.remove(row);
             VideoGroupObjectAdapter group = (VideoGroupObjectAdapter) row.getAdapter();
             mVideoGroupAdapters.values().remove(group);
+            group.release();
+        }
+    }
+
+    private void trimVideoRows() {
+        if (mRowsAdapter == null || mVideoGroupAdapters == null) {
+            return;
+        }
+
+        int videoRows = 0;
+        for (int i = 0; i < mRowsAdapter.size(); i++) {
+            Object row = mRowsAdapter.get(i);
+            if (row instanceof ListRow && ((ListRow) row).getAdapter() instanceof VideoGroupObjectAdapter) {
+                videoRows++;
+            }
+        }
+
+        for (int i = mRowsAdapter.size() - 1; i >= 0 && videoRows > MAX_VIDEO_ROWS; i--) {
+            Object row = mRowsAdapter.get(i);
+            if (row instanceof ListRow && ((ListRow) row).getAdapter() instanceof VideoGroupObjectAdapter) {
+                VideoGroupObjectAdapter adapter = (VideoGroupObjectAdapter) ((ListRow) row).getAdapter();
+                mVideoGroupAdapters.values().remove(adapter);
+                adapter.release();
+                mRowsAdapter.remove(row);
+                videoRows--;
+            }
         }
     }
 
@@ -146,6 +174,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
                     if (adapter == needed) {
                         mRowsAdapter.remove(row);
                         mVideoGroupAdapters.remove(id);
+                        adapter.release();
                     }
                 }
             }
@@ -206,6 +235,12 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
     @Override
     public void update(VideoGroup group) {
         if (isComputingLayout(group)) {
+            // Never drop the update: ACTION_REPLACE carries the only full clear. Dropping
+            // it made a fresh feed append into the old, already oversized adapters.
+            RecyclerView view = getVerticalGridView();
+            if (view != null) {
+                view.post(() -> update(group));
+            }
             return;
         }
 
@@ -264,6 +299,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
             } else {
                 mRowsAdapter.add(group.getPosition(), row);
             }
+            trimVideoRows();
         } else {
             Log.d(TAG, "Continue row %s %s", group.getTitle(), System.currentTimeMillis());
 
