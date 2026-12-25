@@ -32,6 +32,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     private VideoLoaderController mVideoLoaderController;
     private String mSabrErrorFixVideoId;
     private int mSabrErrorFixAttempts;
+    private FormatItem mTemporarilyDisabledSubtitleFormat;
 
     @Override
     public void onInit() {
@@ -75,8 +76,12 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             // Reloading here restarts the video from 0 (position near the end is treated as 'watched').
             getMainController().onPlayEnd();
         } else if (isOfflineVideo() && isSubtitlesEnabled()) {
-            // Long loading subtitles cause hangs
-            disableSubtitles();
+            // Long loading subtitles can cause hangs, but long buffering alone
+            // (e.g. limited bandwidth) is not evidence that subtitles are at
+            // fault. Disable them only for this reload and restore the user's
+            // selection once playback resumes, instead of turning subtitles
+            // off permanently (including per-channel) on every slow network.
+            temporarilyDisableSubtitles();
             mVideoLoaderController.reloadVideo();
         } else if (isOfflineVideo() && !mBufferingDetector.isPlayable()) {
             int requiredEngine = PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP;
@@ -131,6 +136,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     public void onPlay() {
         mBufferingDetector.onStopBuffering();
         mSabrErrorFixAttempts = 0;
+        restoreTemporarilyDisabledSubtitles();
     }
 
     @Override
@@ -447,8 +453,29 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     }
 
     private void disableSubtitles() {
+        mTemporarilyDisabledSubtitleFormat = null;
         getPlayerData().setSubtitlesPerChannelEnabled(false); // Important!
         getPlayerData().setFormat(FormatItem.SUBTITLE_NONE);
+    }
+
+    private void temporarilyDisableSubtitles() {
+        if (mTemporarilyDisabledSubtitleFormat == null) {
+            mTemporarilyDisabledSubtitleFormat = getPlayerData().getFormat(FormatItem.TYPE_SUBTITLE);
+        }
+        getPlayerData().setFormat(FormatItem.SUBTITLE_NONE);
+    }
+
+    private void restoreTemporarilyDisabledSubtitles() {
+        if (mTemporarilyDisabledSubtitleFormat == null) {
+            return;
+        }
+
+        FormatItem format = mTemporarilyDisabledSubtitleFormat;
+        mTemporarilyDisabledSubtitleFormat = null;
+        getPlayerData().setFormat(format);
+        if (getPlayer() != null) {
+            getPlayer().setFormat(format);
+        }
     }
 
     private boolean isStreamEnded() {
