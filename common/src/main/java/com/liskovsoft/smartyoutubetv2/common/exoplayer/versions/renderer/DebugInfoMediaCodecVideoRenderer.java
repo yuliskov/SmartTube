@@ -4,9 +4,9 @@ import android.content.Context;
 import android.media.MediaCodec;
 import android.os.Build.VERSION;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.view.Surface;
 import androidx.annotation.Nullable;
-import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.ExoPlaybackException;
 import com.google.android.exoplayer2.Format;
 import com.google.android.exoplayer2.decoder.DecoderInputBuffer;
@@ -26,8 +26,7 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
     private static final String TAG = DebugInfoMediaCodecVideoRenderer.class.getSimpleName();
     private int mFrameIndex;
     private boolean mIsSetOutputSurfaceWorkaroundEnabled;
-    private static final float MAX_OUTPUT_FPS = 45; // 60 still drops frames on Amlogic S905X4 at 2x
-    private long mLastOutputPtsUs = C.TIME_UNSET;
+    private final OutputFpsLimiter mFpsLimiter = new OutputFpsLimiter();
     private Format mInputFormat;
     private float mDecodeBudget;
 
@@ -80,7 +79,7 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
     //}
 
     /**
-     * Cap on-screen fps at {@link #MAX_OUTPUT_FPS} when playing faster than 1x (e.g. 60fps video at 2x = 120fps -> lags on weak boxes).<br/>
+     * Cap on-screen fps (see {@link OutputFpsLimiter}) when playing faster than 1x (e.g. 60fps video at 2x = 120fps -> lags on weak boxes).<br/>
      * Extra frames are skipped without rendering, so the resolution stays the same.
      */
     @Override
@@ -88,10 +87,7 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
                                           int bufferFlags, long bufferPresentationTimeUs, boolean isDecodeOnlyBuffer, boolean isLastBuffer,
                                           Format format) throws ExoPlaybackException {
         float speed = getRendererOperatingRate();
-        long gapUs = bufferPresentationTimeUs - mLastOutputPtsUs;
-        // 0.9: tolerate timestamp jitter near the limit
-        if (speed > 1 && !isDecodeOnlyBuffer && !isLastBuffer && mLastOutputPtsUs != C.TIME_UNSET
-                && gapUs >= 0 && gapUs < 0.9f * 1_000_000 * speed / MAX_OUTPUT_FPS) {
+        if (!isDecodeOnlyBuffer && !isLastBuffer && mFpsLimiter.shouldSkip(bufferPresentationTimeUs, speed)) {
             skipOutputBuffer(codec, bufferIndex, bufferPresentationTimeUs);
             return true;
         }
@@ -100,10 +96,19 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
                 bufferPresentationTimeUs, isDecodeOnlyBuffer, isLastBuffer, format);
 
         if (processed) {
-            mLastOutputPtsUs = bufferPresentationTimeUs;
+            mFpsLimiter.onOutput(bufferPresentationTimeUs, speed);
         }
 
         return processed;
+    }
+
+    @Override
+    protected void updateDroppedBufferCounters(int droppedBufferCount) {
+        super.updateDroppedBufferCounters(droppedBufferCount);
+
+        if (getRendererOperatingRate() > 1) {
+            mFpsLimiter.onDropped(droppedBufferCount, SystemClock.elapsedRealtime());
+        }
     }
 
     @Override
@@ -114,7 +119,7 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
 
     /**
      * Weak decoders can't do 60fps at 2x (120 decoded fps). For AVC, drop non-reference frames (nal_ref_idc == 0)
-     * before decoding, just enough to keep the decode rate near {@link #MAX_OUTPUT_FPS}. Resolution stays the same.<br/>
+     * before decoding, just enough to keep the decode rate near the output fps cap. Resolution stays the same.<br/>
      * VP9/AV1 from YouTube have no such frames, so they aren't affected.
      */
     @Override
@@ -128,7 +133,7 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
         }
 
         // Fraction of frames we can afford to decode, accumulated per frame (decode order)
-        mDecodeBudget = Math.min(mDecodeBudget + MAX_OUTPUT_FPS / (format.frameRate * speed), 1);
+        mDecodeBudget = Math.min(mDecodeBudget + mFpsLimiter.getFps() / (format.frameRate * speed), 2); // 2: keep the remainder
 
         if (mDecodeBudget >= 1 || buffer.isKeyFrame() || !isNonReferenceAvcFrame(buffer)) {
             mDecodeBudget = Math.max(mDecodeBudget - 1, -1);
