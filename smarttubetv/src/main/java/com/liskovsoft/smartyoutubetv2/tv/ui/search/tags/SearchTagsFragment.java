@@ -8,6 +8,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.leanback.widget.HeaderItem;
 import androidx.leanback.widget.ListRow;
+import androidx.leanback.widget.ListRowPresenter;
+import androidx.leanback.widget.RowPresenter;
+import androidx.leanback.widget.VerticalGridView;
 import androidx.leanback.widget.ObjectAdapter;
 import androidx.leanback.widget.Presenter;
 import androidx.recyclerview.widget.RecyclerView;
@@ -39,6 +42,10 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
     private Map<Integer, VideoGroupObjectAdapter> mSearchGroupAdapters;
     private String mSearchQuery;
     private String mNewQuery;
+    private String mHistoryQuery;
+    private boolean mFocusFirstVideo;
+    private int mFocusGeneration;
+    private Integer mOriginalOffset;
     private VideoCardPresenter mCardPresenter;
     private ShortsCardPresenter mShortsPresenter;
     private SearchData mSearchData;
@@ -121,6 +128,7 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
         update(group);
 
         freeze(false);
+        focusHistoryResult();
     }
 
     @Override
@@ -186,6 +194,11 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
 
     @Override
     public boolean onQueryTextChange(String newQuery) {
+        // The click handler already requested suggestions for this value.
+        if (mHistoryQuery != null && TextUtils.equals(mHistoryQuery, newQuery)) {
+            return false;
+        }
+        resetHistorySelection();
         loadSearchTags(newQuery);
 
         // Commit on voice input.
@@ -199,13 +212,22 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
 
     @Override
     public boolean onQueryTextSubmit(String query) {
+        if (mHistoryQuery == null) {
+            ensureSuggestions(query, false);
+        }
         loadSearchResult(query);
         return true;
     }
 
     @Override
     protected void focusOnResults() {
+        if (mHistoryQuery != null) {
+            return; // Wait for the first populated video row instead of focusing the tags.
+        }
         if (mSearchData.isFocusOnResultsEnabled() && !TextUtils.isEmpty(mNewQuery)) {
+            if (mSearchData.isMultilineSearchHistoryEnabled() && findResultsIndex() < 0) {
+                return;
+            }
             super.focusOnResults();
             if (getRowsSupportFragment() != null) {
                 // Move selection to the videos (second row)
@@ -239,7 +261,17 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
         if (item instanceof Video) {
             mSearchPresenter.onVideoItemClicked((Video) item);
         } else if (item instanceof Tag) {
-            startSearch(((Tag) item).tag, false);
+            String query = ((Tag) item).tag;
+            if (hasHistoryFlow() && !TextUtils.isEmpty(query)) {
+                mFocusGeneration++;
+                mHistoryQuery = query;
+                mFocusFirstVideo = mSearchData.isFocusOnResultsEnabled();
+                ensureSuggestions(query, true);
+                setSearchQuery(query, true);
+                focusHistoryResult();
+            } else {
+                startSearch(query, false);
+            }
         }
     }
 
@@ -263,6 +295,63 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
     @Override
     public void onSearchSettingsClicked() {
         mSearchPresenter.onSearchSettingsClicked();
+    }
+
+    private void resetHistorySelection() {
+        mFocusGeneration++;
+        mHistoryQuery = null;
+        mFocusFirstVideo = false;
+        restoreTagAlignment();
+    }
+
+    @Override
+    protected void restoreTagAlignment() {
+        if (mOriginalOffset != null && getRowsSupportFragment() != null) {
+            VerticalGridView grid = getRowsSupportFragment().getVerticalGridView();
+            if (grid != null) {
+                grid.setWindowAlignmentOffset(mOriginalOffset);
+                grid.requestLayout();
+            }
+        }
+        mOriginalOffset = null;
+    }
+
+    private void focusHistoryResult() {
+        if (!mFocusFirstVideo || getView() == null || findResultsIndex() < 0) {
+            return;
+        }
+        final int generation = mFocusGeneration;
+        mFocusFirstVideo = false;
+        getView().post(() -> {
+            if (generation != mFocusGeneration || !isResumed() || getRowsSupportFragment() == null) {
+                return;
+            }
+            int position = findResultsIndex();
+            VerticalGridView grid = getRowsSupportFragment().getVerticalGridView();
+            if (position < 0 || grid == null) {
+                return;
+            }
+            RowPresenter.ViewHolder history = getRowsSupportFragment().getRowViewHolder(0);
+            if (history != null && hasHistoryFlow()) {
+                // Leave room above the first video for the flow and the video row header.
+                if (mOriginalOffset == null) {
+                    mOriginalOffset = grid.getWindowAlignmentOffset();
+                }
+                int header = Math.round(48 * getResources().getDisplayMetrics().density);
+                grid.setWindowAlignmentOffset(Math.max(mOriginalOffset, history.view.getHeight() + header));
+            }
+            ListRowPresenter.SelectItemViewHolderTask first = new ListRowPresenter.SelectItemViewHolderTask(0);
+            first.setSmoothScroll(false);
+            first.setItemTask(new Presenter.ViewHolderTask() {
+                @Override
+                public void run(Presenter.ViewHolder holder) {
+                    if (generation == mFocusGeneration && isResumed() && holder != null) {
+                        holder.view.requestFocus();
+                    }
+                }
+            });
+            getRowsSupportFragment().setSelectedPosition(position, false, first);
+        });
     }
 
     private void checkScrollEnd(Video item) {
@@ -293,6 +382,7 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
     }
 
     private void startSearch(String searchText, boolean enableRecognition) {
+        resetHistorySelection();
         mNewQuery = null;
 
         if (searchText != null) {
