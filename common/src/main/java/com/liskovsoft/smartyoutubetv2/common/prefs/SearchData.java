@@ -24,6 +24,7 @@ public class SearchData {
     private boolean mIsPopularSearchesDisabled;
     private boolean mIsKeyboardFixEnabled;
     private boolean mIsTypingCorrectionDisabled;
+    private boolean mIsVoiceSearchDisabled;
 
     private SearchData(Context context) {
         mAppPrefs = AppPrefs.instance(context);
@@ -89,6 +90,15 @@ public class SearchData {
 
     public void setTypingCorrectionDisabled(boolean disabled) {
         mIsTypingCorrectionDisabled = disabled;
+        persistData();
+    }
+
+    public boolean isVoiceSearchDisabled() {
+        return mIsVoiceSearchDisabled;
+    }
+
+    public void setVoiceSearchDisabled(boolean disabled) {
+        mIsVoiceSearchDisabled = disabled;
         persistData();
     }
 
@@ -165,6 +175,7 @@ public class SearchData {
         mIsPopularSearchesDisabled = Helpers.parseBoolean(split, 9, false);
         mIsKeyboardFixEnabled = Helpers.parseBoolean(split, 10, false);
         mIsTypingCorrectionDisabled = Helpers.parseBoolean(split, 11, false);
+        mIsVoiceSearchDisabled = Helpers.parseBoolean(split, 12, false);
     }
 
     private void persistData() {
@@ -172,6 +183,6 @@ public class SearchData {
                 Helpers.mergeData(mIsInstantVoiceSearchEnabled, mSearchOptions, mIsFocusOnResultsEnabled,
                         mIsKeyboardAutoShowEnabled, mIsTempBackgroundModeEnabled, null, mSpeechRecognizerType,
                         mIsTrendingSearchesEnabled, mIsSearchHistoryDisabled, mIsPopularSearchesDisabled,
-                        mIsKeyboardFixEnabled, mIsTypingCorrectionDisabled));
+                        mIsKeyboardFixEnabled, mIsTypingCorrectionDisabled, mIsVoiceSearchDisabled));
     }
 }
