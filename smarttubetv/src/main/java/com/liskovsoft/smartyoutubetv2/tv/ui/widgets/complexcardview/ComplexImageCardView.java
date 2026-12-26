@@ -84,6 +84,13 @@ public class ComplexImageCardView extends ImageCardView {
     }
 
     /**
+     * @see ComplexImageView#setShape(int, float)
+     */
+    public void setImageShape(int plateColor, float cornerRadius) {
+        mComplexImageView.setShape(plateColor, cornerRadius);
+    }
+
+    /**
      * Sets the progress.
      */
     public void setProgress(int percent) {

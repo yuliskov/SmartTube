@@ -11,6 +11,7 @@ import androidx.leanback.widget.GuidanceStylist;
 import androidx.leanback.widget.GuidedAction;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.DataSource;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.load.engine.GlideException;
 import com.bumptech.glide.request.RequestListener;
 import com.bumptech.glide.request.target.Target;
@@ -74,6 +75,7 @@ public class SignInFragment extends GuidedStepSupportFragment implements SignInV
                 .load(Utils.toQrCodeLink(mFullSignInUrl))
                 .placeholder(R.drawable.activate_account_qrcode)
                 .apply(ViewUtil.glideOptions())
+                .diskCacheStrategy(DiskCacheStrategy.NONE) // the QR code contains a one-time sign in code
                 .error(R.drawable.activate_account_qrcode)
                 .listener(mErrorListener)
                 .into(getGuidanceStylist().getIconView());
