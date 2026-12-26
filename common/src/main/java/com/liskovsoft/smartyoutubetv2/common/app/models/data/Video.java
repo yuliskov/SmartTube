@@ -806,7 +806,10 @@ public final class Video {
             return;
         }
 
-        metadataTitle = formatInfo.getPlayabilityReason(); // null if has media formats
+        // A playable video may still carry a playability reason (e.g. "OK"), which is a
+        // status code, not a title. Only surface the reason as the metadata title when
+        // the video is actually unplayable, otherwise it leaks into getTitleFull().
+        metadataTitle = formatInfo.isUnplayable() ? formatInfo.getPlayabilityReason() : null;
 
         isLive = formatInfo.isLive();
         if (isLive) {
