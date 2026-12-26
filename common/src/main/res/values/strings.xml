@@ -763,4 +763,5 @@
         <item quantity="one">%s second</item>
         <item quantity="other">%s seconds</item>
     </plurals>
+    <string name="player_seek_preview_size">Seek preview size</string>
 </resources>
