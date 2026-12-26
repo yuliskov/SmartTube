@@ -213,10 +213,10 @@ public class MediaServiceManager implements OnAccountChange {
     }
 
     private void loadChannelRows(Video item, OnMediaGroupList onMediaGroupList) {
-        loadChannelRows(item, onMediaGroupList, null, null);
+        loadChannelRows(item, false, onMediaGroupList, null, null);
     }
 
-    private void loadChannelRows(Video item, OnMediaGroupList onMediaGroupList, OnError onError, OnComplete onComplete) {
+    private void loadChannelRows(Video item, boolean hideWatched, OnMediaGroupList onMediaGroupList, OnError onError, OnComplete onComplete) {
         if (item == null) {
             return;
         }
@@ -225,6 +225,10 @@ public class MediaServiceManager implements OnAccountChange {
 
         Observable<List<MediaGroup>> observable = item.mediaItem != null ?
                 mContentService.getChannelObserve(item.mediaItem) : mContentService.getChannelObserve(item.channelId);
+
+        if (hideWatched) {
+            observable = observable.concatMap(rows -> ChannelWatchedFilter.filterRows(rows, mContentService::continueGroupObserve));
+        }
 
         mRowsAction = observable
                 .subscribe(
@@ -499,7 +503,10 @@ public class MediaServiceManager implements OnAccountChange {
 
         AtomicInteger atomicIndex = new AtomicInteger(-1);
 
-        MediaServiceManager.instance().loadChannelRows(item, groups -> {
+        boolean hideWatched = GeneralData.instance(context).isHideWatchedFromChannelsEnabled() &&
+                !item.hasPlaylist() && !item.isPlaylistAsChannel() &&
+                ChannelWatchedFilter.isChannelId(item.channelId);
+        MediaServiceManager.instance().loadChannelRows(item, hideWatched, groups -> {
             LoadingManager.showLoading(context, false);
 
             if (groups == null || groups.isEmpty()) {

@@ -18,6 +18,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMe
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.interfaces.VideoGroupPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelView;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
+import com.liskovsoft.smartyoutubetv2.common.misc.ChannelWatchedFilter;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.utils.LoadingManager;
 import io.reactivex.Observable;
@@ -35,6 +36,8 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     private final List<List<MediaGroup>> mPendingGroups = new ArrayList<>();
     private Disposable mUpdateAction;
     private Disposable mScrollAction;
+    private Disposable mSortOptionsAction;
+    private Disposable mReplaceRowAction;
     private int mSortIdx;
     private Video mChannel;
 
@@ -130,7 +133,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
 
     @Override
     public boolean hasPendingActions() {
-        return RxHelper.isAnyActionRunning(mScrollAction, mUpdateAction);
+        return RxHelper.isAnyActionRunning(mScrollAction, mUpdateAction, mSortOptionsAction, mReplaceRowAction);
     }
 
     public static boolean canOpenChannel(Video item) {
@@ -166,7 +169,10 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public String getChannelId() {
-        return mChannel != null && mChannel.channelId != null ? mChannel.channelId : mChannelId;
+        if (mChannelId != null) {
+            return mChannelId;
+        }
+        return mChannel != null ? mChannel.channelId : null;
     }
 
     public void setChannelId(String channelId) {
@@ -182,10 +188,14 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     private void disposeActions() {
-        RxHelper.disposeActions(mUpdateAction, mScrollAction);
+        disposeViewActions();
         getServiceManager().disposeActions();
         mSortIdx = 0;
         mBrowseProcessor.dispose();
+    }
+
+    private void disposeViewActions() {
+        RxHelper.disposeActions(mUpdateAction, mScrollAction, mSortOptionsAction, mReplaceRowAction);
     }
 
     private void updateRows(Observable<List<MediaGroup>> group) {
@@ -194,6 +204,10 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         disposeActions();
 
         getView().showProgressBar(true);
+
+        if (hideWatched()) {
+            group = group.concatMap(rows -> ChannelWatchedFilter.filterRows(rows, getContentService()::continueGroupObserve));
+        }
 
         mUpdateAction = group
                 .subscribe(
@@ -234,10 +248,13 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         getView().showProgressBar(false);
     }
 
-    private void continueGroup(VideoGroup group) {
-        boolean scrollInProgress = mScrollAction != null && !mScrollAction.isDisposed();
+    private boolean hideWatched() {
+        return getGeneralData().isHideWatchedFromChannelsEnabled() &&
+                ChannelWatchedFilter.isChannelId(getChannelId());
+    }
 
-        if (scrollInProgress) {
+    private void continueGroup(VideoGroup group) {
+        if (RxHelper.isAnyActionRunning(mScrollAction, mReplaceRowAction)) {
             return;
         }
 
@@ -259,7 +276,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         }
 
         getView().showProgressBar(true);
-        mScrollAction = getContentService().continueGroupObserve(mediaGroup)
+        mScrollAction = ChannelWatchedFilter.loadMore(mediaGroup, getContentService()::continueGroupObserve, hideWatched())
                 .subscribe(
                         continueMediaGroup -> {
                             VideoGroup newGroup = VideoGroup.from(group, continueMediaGroup);
@@ -303,6 +320,8 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public void clear() {
+        disposeViewActions();
+        mPendingGroups.clear();
         if (getView() != null) {
             getView().clear();
         }
@@ -358,8 +377,10 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public void onSearchSettingsClicked() {
-        Observable<List<MediaGroup>> sorting = getContentService().getChannelSortingOptionsObserve(getChannelId());
-        Disposable result = sorting.subscribe(
+        RxHelper.disposeActions(mSortOptionsAction);
+        String channelId = getChannelId();
+        Observable<List<MediaGroup>> sorting = getContentService().getChannelSortingOptionsObserve(channelId);
+        mSortOptionsAction = sorting.subscribe(
                 items -> {
                     AppDialogPresenter dialogPresenter = AppDialogPresenter.instance(getContext());
                     List<OptionItem> options = new ArrayList<>();
@@ -367,9 +388,14 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                     for (MediaGroup group : items) {
                         final int tempIdx = idx;
                         options.add(UiOptionItem.from(group.getTitle(), item -> {
-                            //dialogPresenter.closeDialog();
-                            Observable<MediaGroup> continuation = getContentService().continueGroupObserve(group);
-                            Disposable result2 = continuation.subscribe(mediaGroup -> {
+                            if (getView() == null || !Helpers.equals(channelId, getChannelId())) {
+                                return;
+                            }
+
+                            cancelRowActions();
+                            Observable<MediaGroup> continuation = ChannelWatchedFilter.loadMore(
+                                    group, getContentService()::continueGroupObserve, hideWatched());
+                            mReplaceRowAction = continuation.subscribe(mediaGroup -> {
                                 if (getView() == null) {
                                     return;
                                 }
@@ -381,7 +407,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                                 getView().update(replace);
                                 //getView().setPosition(1);
                                 mSortIdx = tempIdx;
-                            });
+                            }, error -> Log.e(TAG, "Channel sort error: %s", error.getMessage()));
                         }, mSortIdx == idx));
                         idx++;
                     }
@@ -393,8 +419,13 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public boolean onSearchSubmit(String query) {
+        RxHelper.disposeActions(mSortOptionsAction);
+        cancelRowActions();
         Observable<MediaGroup> search = getContentService().getChannelSearchObserve(getChannelId(), query);
-        Disposable result = search.subscribe(
+        if (hideWatched()) {
+            search = search.concatMap(page -> ChannelWatchedFilter.filterPage(page, getContentService()::continueGroupObserve));
+        }
+        mReplaceRowAction = search.subscribe(
                 items -> {
                     if (getView() == null) {
                         return;
@@ -417,5 +448,13 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         );
 
         return true;
+    }
+
+    private void cancelRowActions() {
+        boolean scrolling = RxHelper.isAnyActionRunning(mScrollAction);
+        RxHelper.disposeActions(mScrollAction, mReplaceRowAction);
+        if (scrolling && getView() != null) {
+            getView().showProgressBar(false);
+        }
     }
 }
