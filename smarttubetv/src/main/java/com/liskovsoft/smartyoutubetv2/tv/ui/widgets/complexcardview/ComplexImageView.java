@@ -13,6 +13,7 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import com.bumptech.glide.Glide;
+import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.tv.R;
@@ -22,6 +23,7 @@ import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
 import java.lang.ref.WeakReference;
 
 public class ComplexImageView extends RelativeLayout {
+    private static final String TAG = ComplexImageView.class.getSimpleName();
     private static final long PLAYER_START_DELAY_MS = 2_000;
     private ImageView mMainImage;
     private ImageView mPreviewImage;
@@ -228,6 +230,36 @@ public class ComplexImageView extends RelativeLayout {
                 mPreviewPlayer = null;
             }
         }
+    }
+
+    /**
+     * True only while this card owns a live inline VIDEO preview
+     * (not the animated-thumbnail mode, not the 2s start delay, not a preview skipped because
+     * the fullscreen player owns the engine).
+     */
+    public boolean isPreviewPlayerActive() {
+        return !mIsPreviewUrlEnabled && mPreviewPlayer != null
+                && mPreviewPlayer.isEngineInitialized() && mPreviewPlayer.containsMedia();
+    }
+
+    /**
+     * Seeks the inline video preview by deltaMs (clamped, see {@link PreviewSeekHelper}).
+     * @return false when there is no active preview (caller should keep default key handling)
+     */
+    public boolean seekPreviewBy(long deltaMs) {
+        if (!isPreviewPlayerActive()) {
+            return false;
+        }
+
+        long positionMs = mPreviewPlayer.getPositionMs();
+        long durationMs = mPreviewPlayer.getDurationMs();
+        long target = PreviewSeekHelper.computeTarget(positionMs, durationMs, deltaMs);
+        if (target != PreviewSeekHelper.NO_SEEK) {
+            mPreviewPlayer.setPositionMs(target);
+        }
+        Log.d(TAG, "Card preview seek: delta=%s pos=%s dur=%s target=%s", deltaMs, positionMs, durationMs, target);
+
+        return true;
     }
 
     public void setMainImageAdjustViewBounds(boolean adjustViewBounds) {
