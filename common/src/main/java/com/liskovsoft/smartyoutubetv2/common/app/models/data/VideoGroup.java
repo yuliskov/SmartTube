@@ -466,11 +466,19 @@ public class VideoGroup {
         video.groupPosition = mPosition;
         video.setGroup(this);
 
+        // Restore the latest local playback position from current session.
         VideoStateService stateService = VideoStateService.instance(null);
-        // Keep remote completion when an older local playback position exists.
-        if (stateService != null && video.percentWatched == -1) {
-            State state = stateService.getByVideoId(video.videoId);
-            video.sync(state);
+
+        if (stateService != null && video.videoId != null) {
+            State state = stateService.findLatestSessionState(video.videoId);
+
+            if (state == null && video.percentWatched == -1) {
+                state = stateService.getByVideoId(video.videoId);
+            }
+
+            if (state != null) {
+                video.sync(state);
+            }
         }
 
         mVideos.add(idx, video);

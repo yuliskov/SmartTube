@@ -73,6 +73,22 @@ public class VideoStateService implements ProfileChangeListener {
         return null;
     }
 
+    public State findLatestSessionState(String videoId) {
+        long sessionStart = getSessionStartTimeMs();
+        State latest = null;
+
+        for (State state : getStates()) {
+            if (state.video != null
+                    && state.timestamp >= sessionStart
+                    && Helpers.equals(videoId, state.video.videoId)
+                    && (latest == null || state.timestamp > latest.timestamp)) {
+                latest = state;
+            }
+        }
+
+        return latest;
+    }
+
     public void removeByVideoId(String videoId) {
         Helpers.removeIf(mStates, state -> Helpers.equals(state.video.videoId, videoId));
         persistState();
