@@ -90,7 +90,7 @@ public class SabrProcessor {
      */
     private final Map<Integer, MediaHeader> responseFirstHeaders = new java.util.concurrent.ConcurrentHashMap<>();
     private final FormatSelector emptySelector;
-    private SabrStreamError unthrownError;
+    private volatile SabrStreamError unthrownError;
 
     public SabrProcessor(
             @NonNull String videoPlaybackUstreamerConfig,

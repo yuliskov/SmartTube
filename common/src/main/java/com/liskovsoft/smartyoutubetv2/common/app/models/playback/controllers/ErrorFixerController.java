@@ -28,10 +28,12 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     private static final long STREAM_END_THRESHOLD_MS = 180_000;
     private static final long VIDEO_END_THRESHOLD_MS = 3_000;
     private static final int MAX_SABR_ERROR_FIX_ATTEMPTS = 1;
+    private static final long SABR_ERROR_FIX_RESET_WINDOW_MS = 60_000;
     private final BufferingDetector mBufferingDetector = new BufferingDetector(this);
     private VideoLoaderController mVideoLoaderController;
     private String mSabrErrorFixVideoId;
     private int mSabrErrorFixAttempts;
+    private long mSabrErrorFixTimeMs;
 
     @Override
     public void onInit() {
@@ -130,7 +132,6 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     @Override
     public void onPlay() {
         mBufferingDetector.onStopBuffering();
-        mSabrErrorFixAttempts = 0;
     }
 
     @Override
@@ -207,10 +208,14 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     }
 
     private boolean checkAttempts(Video video) {
-        if (!Helpers.equals(video.videoId, mSabrErrorFixVideoId)) {
+        long nowMs = System.currentTimeMillis();
+        if (!Helpers.equals(video.videoId, mSabrErrorFixVideoId)
+                || (nowMs - mSabrErrorFixTimeMs) > SABR_ERROR_FIX_RESET_WINDOW_MS) {
             mSabrErrorFixVideoId = video.videoId;
             mSabrErrorFixAttempts = 0;
         }
+
+        mSabrErrorFixTimeMs = nowMs;
 
         // Reload doesn't help. Fallback to the common error handling (switch the client).
         return ++mSabrErrorFixAttempts > MAX_SABR_ERROR_FIX_ATTEMPTS;
