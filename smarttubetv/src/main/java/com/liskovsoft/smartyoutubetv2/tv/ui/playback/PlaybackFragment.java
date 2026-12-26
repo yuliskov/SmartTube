@@ -11,7 +11,9 @@ import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.Gravity;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.view.ViewStub;
 
 import androidx.annotation.NonNull;
@@ -84,6 +86,7 @@ import com.liskovsoft.smartyoutubetv2.tv.ui.playback.other.VideoPlayerGlue;
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.other.VideoPlayerGlue.OnActionClickedListener;
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.previewtimebar.StoryboardSeekDataProvider;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.chat.LiveChatView;
+import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.seekbar.MiniChapterSeekBar;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.time.DateTimeView;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.time.EndingTimeView;
 import com.liskovsoft.googlecommon.common.helpers.YouTubeHelper;
@@ -125,6 +128,24 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     private Boolean mIsControlsShownPreviously;
     private Video mPendingFocus;
     private String mSelectedVideoId;
+    private MiniChapterSeekBar mMiniSeekBar;
+    private boolean mIsMiniSeekActive;
+    private View mCachedBgView;
+    private boolean mBgViewSearched;
+    private final java.util.Set<View> mHiddenRowViews = new java.util.HashSet<>();
+    private final PlaybackTransportRowPresenter.MiniSeekModeListener mMiniSeekListener = new PlaybackTransportRowPresenter.MiniSeekModeListener() {
+        @Override
+        public void onCompactSeekModeChanged(boolean enabled, long currentTimeMs, long totalTimeMs) {
+            setMiniSeekVisuals(enabled, currentTimeMs, totalTimeMs);
+        }
+
+        @Override
+        public void onMiniSeekProgressChanged(long currentTimeMs, long totalTimeMs) {
+            if (mIsMiniSeekActive && mMiniSeekBar != null) {
+                mMiniSeekBar.setProgress(currentTimeMs, totalTimeMs);
+            }
+        }
+    };
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -171,6 +192,15 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         // We should use internal progress manager because it's used in many places like Exo engine etc.
         // ProgressBar.setRootView already called at this moment.
         ProgressBarManager.setup(getProgressBarManager(), (ViewGroup) root);
+        if (root instanceof ViewGroup) {
+            mMiniSeekBar = new MiniChapterSeekBar(requireContext());
+            int h = Math.max(1, (int) (getPlayerTweaksData().getMiniSeekBarHeightDp() * getResources().getDisplayMetrics().density));
+            mMiniSeekBar.setVisibility(View.GONE);
+            int gravity = (getPlayerTweaksData().getMiniSeekBarPosition() == PlayerTweaksData.MINI_SEEK_POS_TOP)
+                    ? Gravity.TOP : Gravity.BOTTOM;
+            ((ViewGroup) root).addView(mMiniSeekBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h, gravity));
+        }
+        PlaybackTransportRowPresenter.setMiniSeekModeListener(mMiniSeekListener);
 
         return root;
     }
@@ -214,7 +244,19 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
      * Not called when using PIP or Dialogs on API >= 24
      */
     @Override
+    public void onDestroyView() {
+        resetMiniSeekState();
+        mHiddenRowViews.clear();
+        PlaybackTransportRowPresenter.clearMiniSeekModeListener(mMiniSeekListener);
+        mMiniSeekBar = null;
+        mCachedBgView = null;
+        mBgViewSearched = false;
+        super.onDestroyView();
+    }
+
+    @Override
     public void onStop() {
+        resetMiniSeekState();
         super.onStop();
 
         if (Util.SDK_INT > 23) {
@@ -302,6 +344,76 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     @Override
     protected void onSeekPositionChanged(long positionMs) {
         mPlaybackPresenter.onSeekPositionChanged(positionMs);
+    }
+
+    private View getLeanbackBackgroundView() {
+        if (!mBgViewSearched) {
+            mBgViewSearched = true;
+            Object bg = Helpers.getField(this, "mBackgroundView");
+            if (bg instanceof View) {
+                mCachedBgView = (View) bg;
+            }
+        }
+        return mCachedBgView;
+    }
+
+    private void resetMiniSeekState() {
+        PlaybackTransportRowPresenter.resetMiniSeekFlags();
+        if (mIsMiniSeekActive) {
+            setMiniSeekVisuals(false, 0L, 0L);
+        }
+    }
+
+    private void setMiniSeekVisuals(boolean active, long curMs, long totalMs) {
+        mIsMiniSeekActive = active;
+        PlaybackTransportRowPresenter.setMiniSeekShowing(active);
+        View bgView = getLeanbackBackgroundView();
+        if (bgView != null) {
+            bgView.setAlpha(active ? 0f : 1f);
+        }
+        if (mRowsSupportFragment != null && mRowsSupportFragment.getVerticalGridView() != null) {
+            ViewGroup vg = mRowsSupportFragment.getVerticalGridView();
+            if (active) {
+                for (int i = 1; i < vg.getChildCount(); i++) {
+                    View child = vg.getChildAt(i);
+                    if (child != null && child.getVisibility() == View.VISIBLE) {
+                        child.setVisibility(View.INVISIBLE);
+                        mHiddenRowViews.add(child);
+                    }
+                }
+            } else {
+                for (View child : mHiddenRowViews) {
+                    if (child != null) {
+                        child.setVisibility(View.VISIBLE);
+                    }
+                }
+                mHiddenRowViews.clear();
+            }
+        } else if (!active) {
+            mHiddenRowViews.clear();
+        }
+        if (mMiniSeekBar != null) {
+            if (active) {
+                int h = Math.max(1, (int) (getPlayerTweaksData().getMiniSeekBarHeightDp() * getResources().getDisplayMetrics().density));
+                int gravity = (getPlayerTweaksData().getMiniSeekBarPosition() == PlayerTweaksData.MINI_SEEK_POS_TOP)
+                        ? Gravity.TOP : Gravity.BOTTOM;
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mMiniSeekBar.getLayoutParams();
+                if (lp != null && (lp.height != h || lp.gravity != gravity)) {
+                    lp.height = h;
+                    lp.gravity = gravity;
+                    mMiniSeekBar.setLayoutParams(lp);
+                }
+                if (totalMs <= 0 && mPlayer != null) {
+                    totalMs = mPlayer.getDuration();
+                }
+                if (curMs < 0 && mPlayer != null) {
+                    curMs = mPlayer.getCurrentPosition();
+                }
+                mMiniSeekBar.setDuration(totalMs);
+                mMiniSeekBar.setPosition(curMs);
+            }
+            mMiniSeekBar.setVisibility(active ? View.VISIBLE : View.GONE);
+        }
     }
 
     public void skipToNext() {
@@ -924,6 +1036,9 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setSeekBarSegments(segments);
         }
+        if (mMiniSeekBar != null) {
+            mMiniSeekBar.setSegments(segments);
+        }
     }
 
     @Override
@@ -1240,6 +1355,9 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
     @Override
     public void showControlsOverlay(boolean runAnimation) {
+        if (!isControlsOverlayVisible() && !isInSeek() && !mIsSeekKeyAction) {
+            PlaybackTransportRowPresenter.setStartedInFullMode(true);
+        }
         super.showControlsOverlay(mIsUIAnimationsEnabled);
 
         // Do throttle. Called so many times. Rely on boxing because initial state is unknown.
@@ -1262,6 +1380,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
     @Override
     public void hideControlsOverlay(boolean runAnimation) {
+        resetMiniSeekState();
         super.hideControlsOverlay(mIsUIAnimationsEnabled);
 
         // Do throttle. Called so many times. Rely on boxing because initial state is unknown.

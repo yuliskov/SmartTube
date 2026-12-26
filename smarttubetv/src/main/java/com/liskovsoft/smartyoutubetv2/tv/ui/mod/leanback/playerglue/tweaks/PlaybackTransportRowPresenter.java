@@ -67,6 +67,20 @@ import java.util.List;
  * </p>
  */
 public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
+    public interface MiniSeekModeListener {
+        void onCompactSeekModeChanged(boolean enabled, long currentTimeMs, long totalTimeMs);
+        void onMiniSeekProgressChanged(long currentTimeMs, long totalTimeMs);
+    }
+    private static java.lang.ref.WeakReference<MiniSeekModeListener> mMiniSeekModeListenerRef;
+    private static boolean mIsMiniSeekShowing;
+    private static boolean mStartedInFullMode;
+    public static void setMiniSeekModeListener(MiniSeekModeListener l) { mMiniSeekModeListenerRef = (l != null) ? new java.lang.ref.WeakReference<>(l) : null; }
+    public static void clearMiniSeekModeListener(MiniSeekModeListener l) { if (mMiniSeekModeListenerRef != null) { MiniSeekModeListener c = mMiniSeekModeListenerRef.get(); if (c == null || c == l) mMiniSeekModeListenerRef = null; } }
+    public static void setMiniSeekShowing(boolean s) { mIsMiniSeekShowing = s; }
+    public static void setStartedInFullMode(boolean f) { mStartedInFullMode = f; }
+    public static void resetMiniSeekFlags() { mIsMiniSeekShowing = false; mStartedInFullMode = false; }
+    private static void notifyMiniSeekModeChanged(boolean e, long c, long t) { MiniSeekModeListener l = (mMiniSeekModeListenerRef != null) ? mMiniSeekModeListenerRef.get() : null; if (l != null) l.onCompactSeekModeChanged(e, c, t); }
+    private static void notifyMiniSeekProgress(long c, long t) { MiniSeekModeListener l = (mMiniSeekModeListenerRef != null) ? mMiniSeekModeListenerRef.get() : null; if (l != null) l.onMiniSeekProgressChanged(c, t); }
     static class BoundData extends PlaybackControlsPresenter.BoundData {
         ViewHolder mRowViewHolder;
     }
@@ -396,6 +410,12 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                 return false;
             }
 
+            PlayerTweaksData fwdTweaks = PlayerTweaksData.instance(mTimeInfo.getContext());
+            if (fwdTweaks != null && fwdTweaks.isMiniSeekBarEnabled() && !mStartedInFullMode
+                    && fwdTweaks.isMiniSeekBarPreviewEnabled() && mThumbsBarWrapper.getVisibility() != View.VISIBLE) {
+                mThumbsBarWrapper.setVisibility(View.VISIBLE);
+            }
+
             switch (mPlayerData.getSeekPreviewMode()) {
                 case PlayerData.SEEK_PREVIEW_CAROUSEL_SLOW:
                     // Calculate thumbs size based on width
@@ -468,6 +488,8 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                         case KeyEvent.KEYCODE_DPAD_UP:
                         case KeyEvent.KEYCODE_DPAD_DOWN:
                             if (!mInSeek) {
+                                mStartedInFullMode = true;
+                                mIsMiniSeekShowing = false;
                                 setControlsMode(CONTROLS_MODE_FULL);
                             }
 
@@ -631,21 +653,129 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                     mSecondaryControlsVh.view.setVisibility(View.VISIBLE);
                     mDescriptionViewHolder.view.setVisibility(View.VISIBLE);
                     mAdditionalInfo.setVisibility(View.VISIBLE);
-                    //mTimeInfo.setVisibility(View.VISIBLE);
-                    // Don't set to GONE or carousel will crash (can't properly calculate length)
+                    mTimeInfo.setVisibility(View.VISIBLE);
+                    mProgressBar.setAlpha(1f);
+                    resetMiniSeekOverlayOffsets();
                     mThumbsBarWrapper.setVisibility(View.INVISIBLE);
-                    // MOD: fix old preview image on seek start
                     mThumbsBar.clearThumbBitmaps();
+                    notifyMiniSeekModeChanged(false, mCurrentTimeInMs, mTotalTimeInMs);
                     break;
                 case CONTROLS_MODE_COMPACT:
                     mControlsVh.view.setVisibility(View.GONE);
-                    // MOD: use GONE to move previews closer to seek bar
                     mSecondaryControlsVh.view.setVisibility(View.GONE);
                     mDescriptionViewHolder.view.setVisibility(View.GONE);
                     mAdditionalInfo.setVisibility(View.GONE);
-                    //mTimeInfo.setVisibility(View.GONE);
-                    mThumbsBarWrapper.setVisibility(View.VISIBLE);
+                    PlayerTweaksData tweaks = PlayerTweaksData.instance(mTimeInfo.getContext());
+                    boolean miniEnabled = tweaks != null && tweaks.isMiniSeekBarEnabled() && !mStartedInFullMode;
+                    mTimeInfo.setVisibility((miniEnabled && !tweaks.isMiniSeekBarTimeEnabled()) ? View.GONE : View.VISIBLE);
+                    mProgressBar.setAlpha(miniEnabled ? 0f : 1f);
+                    if (miniEnabled) {
+                        boolean miniPreview = tweaks.isMiniSeekBarPreviewEnabled();
+                        mThumbsBarWrapper.setVisibility(miniPreview ? View.VISIBLE : View.INVISIBLE);
+                        updateMiniSeekOverlayOffsets(tweaks);
+                    } else {
+                        resetMiniSeekOverlayOffsets();
+                        mThumbsBarWrapper.setVisibility(View.VISIBLE);
+                    }
+                    notifyMiniSeekModeChanged(miniEnabled, mCurrentTimeInMs, mTotalTimeInMs);
                     break;
+            }
+        }
+
+        private void resetMiniSeekOverlayOffsets() {
+            mThumbsBarWrapper.setTranslationX(0f);
+            mThumbsBarWrapper.setTranslationY(0f);
+            mTimeInfo.setTranslationX(0f);
+            mTimeInfo.setTranslationY(0f);
+            if (mThumbsBar != null) {
+                mThumbsBar.clearThumbBitmaps();
+            }
+            mThumbHeroIndex = -1;
+        }
+
+        private void disableParentClipping(View view) {
+            android.view.ViewParent parent = view.getParent();
+            for (int d = 0; parent instanceof ViewGroup && d < 5; d++) {
+                ViewGroup vg = (ViewGroup) parent;
+                vg.setClipChildren(false);
+                vg.setClipToPadding(false);
+                parent = vg.getParent();
+            }
+        }
+
+        private android.view.ViewTreeObserver.OnPreDrawListener mMiniSeekPreDrawListener;
+
+        private void updateMiniSeekOverlayOffsets(PlayerTweaksData tweaks) {
+            disableParentClipping(mThumbsBarWrapper);
+            if (mMiniSeekPreDrawListener == null) {
+                mMiniSeekPreDrawListener = () -> {
+                    if (mControlsVh.view.getVisibility() == View.GONE && mThumbsBarWrapper.getVisibility() == View.VISIBLE) {
+                        PlayerTweaksData currentTweaks = PlayerTweaksData.instance(mTimeInfo.getContext());
+                        if (currentTweaks != null && currentTweaks.isMiniSeekBarEnabled() && !mStartedInFullMode) {
+                            applyMiniSeekOverlayOffsets(currentTweaks);
+                        }
+                    }
+                    return true;
+                };
+                mThumbsBarWrapper.getViewTreeObserver().addOnPreDrawListener(mMiniSeekPreDrawListener);
+            }
+            applyMiniSeekOverlayOffsets(tweaks);
+        }
+
+        private void applyMiniSeekOverlayOffsets(PlayerTweaksData tweaks) {
+            if (mControlsVh.view.getVisibility() != View.GONE) {
+                resetMiniSeekOverlayOffsets();
+                return;
+            }
+            mTimeInfo.setTranslationX(0f);
+            mTimeInfo.setTranslationY(0f);
+            if (mThumbsBarWrapper.getVisibility() != View.VISIBLE) {
+                mThumbsBarWrapper.setTranslationX(0f);
+                mThumbsBarWrapper.setTranslationY(0f);
+                return;
+            }
+            View rootView = mThumbsBarWrapper.getRootView();
+            if (rootView == null || rootView.getHeight() <= 0 || rootView.getWidth() <= 0) return;
+
+            int[] rootLoc = new int[2];
+            rootView.getLocationOnScreen(rootLoc);
+            float rootTop = rootLoc[1];
+            float rootW = rootView.getWidth();
+            float rootH = rootView.getHeight();
+
+            float density = mThumbsBarWrapper.getResources().getDisplayMetrics().density;
+            float barH = tweaks.getMiniSeekBarHeightDp() * density;
+            float pctY = Math.max(0f, Math.min(100f, tweaks.getMiniSeekBarPreviewOffsetY())) / 100f;
+            float pctX = Math.max(-100f, Math.min(100f, tweaks.getMiniSeekBarPreviewOffsetX())) / 100f;
+            boolean isTop = tweaks.getMiniSeekBarPosition() == PlayerTweaksData.MINI_SEEK_POS_TOP;
+
+            View target = (mThumbsBar != null && mThumbsBar.getHeight() > 0) ? mThumbsBar : mThumbsBarWrapper;
+            int[] tLoc = new int[2];
+            target.getLocationOnScreen(tLoc);
+            float baseTop = tLoc[1] - mThumbsBarWrapper.getTranslationY();
+            float targetH = target.getHeight();
+
+            float targetW = mThumbsBarWrapper.getResources().getDimensionPixelSize(
+                    R.dimen.lb_playback_transport_hero_thumbs_width);
+            if (mThumbsBar != null) {
+                for (int i = 0; i < mThumbsBar.getChildCount(); i++) {
+                    View child = mThumbsBar.getChildAt(i);
+                    if (child != null && child.getVisibility() == View.VISIBLE && child.getWidth() > 0) {
+                        targetW = Math.max(targetW, child.getWidth());
+                    }
+                }
+            }
+
+            float maxTravelX = Math.max(0f, (rootW - targetW) / 2f);
+            mThumbsBarWrapper.setTranslationX(maxTravelX * pctX);
+
+            float maxTravelY = Math.max(0f, rootH - barH - targetH);
+            if (isTop) {
+                float minTop = rootTop + barH;
+                mThumbsBarWrapper.setTranslationY((minTop + maxTravelY * pctY) - baseTop);
+            } else {
+                float maxTop = rootTop + rootH - barH - targetH;
+                mThumbsBarWrapper.setTranslationY((maxTop - maxTravelY * pctY) - baseTop);
             }
         }
 
@@ -705,6 +835,7 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
         void setTotalTime(long totalTimeMs) {
             if (mTotalTimeInMs != totalTimeMs) {
                 mTotalTimeInMs = totalTimeMs;
+                if (mIsMiniSeekShowing) notifyMiniSeekProgress(mCurrentTimeInMs, mTotalTimeInMs);
                 onSetDurationLabel(totalTimeMs);
             }
         }
@@ -733,6 +864,7 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
         void setCurrentPosition(long currentTimeMs) {
             if (currentTimeMs != mCurrentTimeInMs) {
                 mCurrentTimeInMs = currentTimeMs;
+                if (mIsMiniSeekShowing) notifyMiniSeekProgress(mCurrentTimeInMs, mTotalTimeInMs);
                 onSetCurrentPositionLabel(currentTimeMs);
             }
             if (!mInSeek) {
@@ -811,6 +943,10 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
 
         void setSeekBarSegments(List<SeekBarSegment> segments) {
             mProgressBar.setSegments(segments);
+            if (mThumbsBar != null) {
+                mThumbsBar.clearThumbBitmaps();
+            }
+            mThumbHeroIndex = -1;
         }
 
         void setPlay(boolean play) {

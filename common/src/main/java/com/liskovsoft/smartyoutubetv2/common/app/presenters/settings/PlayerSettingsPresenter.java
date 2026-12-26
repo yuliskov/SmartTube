@@ -73,6 +73,7 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
         appendUIAutoHideCategory(settingsPresenter);
         appendSeekTypeCategory(settingsPresenter);
         appendSeekingPreviewCategory(settingsPresenter);
+        appendMiniSeekBarCategory(settingsPresenter);
         AppDialogUtil.appendSeekIntervalDialogItems(getContext(), settingsPresenter, mPlayerData, false);
         //appendRememberSpeedCategory(settingsPresenter);
         //appendScreenOffTimeoutCategory(settingsPresenter);
@@ -176,6 +177,89 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
         }
 
         settingsPresenter.appendRadioCategory(getContext().getString(R.string.player_seek_preview), options);
+    }
+
+    private void appendMiniSeekBarCategory(AppDialogPresenter settingsPresenter) {
+        String title = getContext().getString(R.string.mini_seek_bar_title);
+        settingsPresenter.appendSingleButton(UiOptionItem.from(title, optionItem -> showMiniSeekBarDialog(title)));
+    }
+
+    private void showMiniSeekBarDialog(String title) {
+        AppDialogPresenter subPresenter = AppDialogPresenter.instance(getContext());
+
+        List<OptionItem> toggleOptions = new ArrayList<>();
+        toggleOptions.add(UiOptionItem.from(getContext().getString(R.string.mini_seek_bar_enable),
+                opt -> mPlayerTweaksData.setMiniSeekBarEnabled(opt.isSelected()),
+                mPlayerTweaksData.isMiniSeekBarEnabled()));
+        toggleOptions.add(UiOptionItem.from(getContext().getString(R.string.mini_seek_bar_preview),
+                opt -> mPlayerTweaksData.setMiniSeekBarPreviewEnabled(opt.isSelected()),
+                mPlayerTweaksData.isMiniSeekBarPreviewEnabled()));
+        toggleOptions.add(UiOptionItem.from(getContext().getString(R.string.mini_seek_bar_time),
+                opt -> mPlayerTweaksData.setMiniSeekBarTimeEnabled(opt.isSelected()),
+                mPlayerTweaksData.isMiniSeekBarTimeEnabled()));
+        subPresenter.appendCheckedCategory(getContext().getString(R.string.mini_seek_bar_options), toggleOptions);
+
+        float curH = mPlayerTweaksData.getMiniSeekBarHeightDp();
+        List<OptionItem> heightOptions = new ArrayList<>();
+        for (float dp : new float[]{1f, 2f, 3f, 3.5f, 4f, 5f, 6f, 7f, 8f, 10f, 12f, 15f, 20f, 25f, 30f}) {
+            String label = formatHeightDp(dp);
+            heightOptions.add(UiOptionItem.from(label,
+                    opt -> {
+                        mPlayerTweaksData.setMiniSeekBarHeightDp(dp);
+                        subPresenter.closeDialog();
+                        showMiniSeekBarDialog(title);
+                    },
+                    isSameHeight(curH, dp)));
+        }
+        subPresenter.appendRadioCategory(
+                getContext().getString(R.string.mini_seek_bar_height, formatHeightDp(curH)),
+                heightOptions);
+
+        int curY = mPlayerTweaksData.getMiniSeekBarPreviewOffsetY();
+        List<OptionItem> offsetYOptions = new ArrayList<>();
+        for (int pct : new int[]{0, 2, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100}) {
+            String label = pct + "%";
+            offsetYOptions.add(UiOptionItem.from(label,
+                    opt -> {
+                        mPlayerTweaksData.setMiniSeekBarPreviewOffsetY(pct);
+                        subPresenter.closeDialog();
+                        showMiniSeekBarDialog(title);
+                    },
+                    curY == pct));
+        }
+        subPresenter.appendRadioCategory(
+                getContext().getString(R.string.mini_seek_bar_gap, curY + "%"),
+                offsetYOptions);
+
+        int curX = mPlayerTweaksData.getMiniSeekBarPreviewOffsetX();
+        List<OptionItem> offsetXOptions = new ArrayList<>();
+        for (int pct : new int[]{-100, -80, -60, -50, -40, -30, -20, -10, -5, 0, 5, 10, 20, 30, 40, 50, 60, 80, 100}) {
+            String label = formatSignedPct(pct);
+            offsetXOptions.add(UiOptionItem.from(label,
+                    opt -> {
+                        mPlayerTweaksData.setMiniSeekBarPreviewOffsetX(pct);
+                        subPresenter.closeDialog();
+                        showMiniSeekBarDialog(title);
+                    },
+                    curX == pct));
+        }
+        subPresenter.appendRadioCategory(
+                getContext().getString(R.string.mini_seek_bar_inner_gap, formatSignedPct(curX)),
+                offsetXOptions);
+
+        subPresenter.showDialog(title);
+    }
+
+    private String formatSignedPct(int pct) {
+        return pct > 0 ? ("+" + pct + "%") : (pct + "%");
+    }
+
+    private boolean isSameHeight(float a, float b) {
+        return Math.abs(a - b) < 0.01f;
+    }
+
+    private String formatHeightDp(float dp) {
+        return (Math.abs(dp - Math.round(dp)) < 0.01f) ? (Math.round(dp) + "dp") : (dp + "dp");
     }
 
     private void appendRememberSpeedCategory(AppDialogPresenter settingsPresenter) {
