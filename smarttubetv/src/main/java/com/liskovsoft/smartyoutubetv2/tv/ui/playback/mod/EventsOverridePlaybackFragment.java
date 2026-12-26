@@ -7,6 +7,7 @@ import android.view.View;
 import androidx.leanback.app.PlaybackSupportFragment;
 import androidx.leanback.widget.VerticalGridView;
 import com.liskovsoft.sharedutils.helpers.Helpers;
+import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.PlaybackTransportRowPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.mod.surface.SurfacePlaybackFragment;
 
 /**
@@ -41,6 +42,11 @@ public class EventsOverridePlaybackFragment extends SurfacePlaybackFragment {
         if (event instanceof KeyEvent) {
             keyCode = ((KeyEvent) event).getKeyCode();
             keyAction = ((KeyEvent) event).getAction();
+            mIsSeekKeyAction = (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT);
+            if (mIsSeekKeyAction && controlsHidden) {
+                PlaybackTransportRowPresenter.setStartedInFullMode(false);
+            }
+
             if (getInputEventHandler() != null) {
                 // VideoPlayerGlue handler
                 consumeEvent = getInputEventHandler().onKey(getView(), keyCode, (KeyEvent) event);
@@ -48,9 +54,9 @@ public class EventsOverridePlaybackFragment extends SurfacePlaybackFragment {
         }
 
         if (consumeEvent) {
+            mIsSeekKeyAction = false;
             return true;
         }
-
         switch (keyCode) {
             // Confirm key
             case KeyEvent.KEYCODE_DPAD_CENTER:
@@ -98,15 +104,19 @@ public class EventsOverridePlaybackFragment extends SurfacePlaybackFragment {
                     }
                 }
         }
+        mIsSeekKeyAction = false;
         return consumeEvent;
+    }
+
+    protected boolean mIsSeekKeyAction;
+
+    protected boolean isInSeek() {
+        Object mInSeek = Helpers.getField(this, "mInSeek");
+        return mInSeek != null && (boolean) mInSeek;
     }
 
     private View.OnKeyListener getInputEventHandler() {
         return (View.OnKeyListener) Helpers.getField(this, "mInputEventHandler");
     }
 
-    private boolean isInSeek() {
-        Object mInSeek = Helpers.getField(this, "mInSeek");
-        return mInSeek != null && (boolean) mInSeek;
-    }
 }
