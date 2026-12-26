@@ -255,6 +255,10 @@ public class PlaybackActivity extends LeanbackActivity {
      */
     @Override
     public void onUserLeaveHint() {
+        // Focus may move to the other pane while the player remains visible.
+        if (android.os.Build.VERSION.SDK_INT >= 24 && isInMultiWindowMode() && !isInPictureInPictureMode()) {
+            return;
+        }
         // Check that user not open dialog/search activity instead of really leaving the activity
         // Activity may be overlapped by the dialog, back is pressed or new view started
         if (isBackPressed() || isFinishing() || getViewManager().isNewViewPending() || getGeneralData().getBackgroundPlaybackShortcut() == GeneralData.BACKGROUND_PLAYBACK_SHORTCUT_BACK) {
