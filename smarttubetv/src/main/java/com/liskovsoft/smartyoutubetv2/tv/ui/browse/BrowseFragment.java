@@ -263,12 +263,14 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
         Fragment mainFragment = getMainFragment();
 
         if (mainFragment != null && fragment != null && mainFragment != fragment) {
+            boolean hasFocus = hasFocus(); // the new fragment has no view yet
+
             Helpers.setField(this, "mMainFragment", fragment);
 
             FragmentTransaction ft = getChildFragmentManager().beginTransaction();
             ft.replace(R.id.scale_frame, fragment);
             //mFocusOnContent = !isShowingHeaders(); // Fix focus lost when error fragment shown and sidebar is hidden
-            mFocusOnContent = hasFocus(); // Maintain focus
+            mFocusOnContent = hasFocus; // Maintain focus
             ft.runOnCommit(this::focusOnContentIfNeeded);
             ft.commitAllowingStateLoss(); // FIX: "Can not perform this action after onSaveInstanceState"
         }
@@ -308,7 +310,12 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
 
     @Override
     public void updateSection(VideoGroup group) {
-        restoreMainFragment();
+        boolean hasNewContent = !group.isEmpty() && group.getAction() != VideoGroup.ACTION_SYNC;
+
+        // A sync from the player or an empty page shouldn't hide the error
+        if (hasNewContent || group.getAction() == VideoGroup.ACTION_REPLACE) {
+            restoreMainFragment();
+        }
 
         mSectionFragmentFactory.updateCurrentFragment(group);
 
