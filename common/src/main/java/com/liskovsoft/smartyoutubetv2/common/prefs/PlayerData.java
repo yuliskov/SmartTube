@@ -889,6 +889,13 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     }
 
     @Override
+    public void onProfileChanging() {
+        // Persist pending changes with the old profile key
+        Utils.removeCallbacks(mPersistStateInt);
+        persistStateInt();
+    }
+
+    @Override
     public void onProfileChanged() {
         Utils.removeCallbacks(mPersistStateInt);
 

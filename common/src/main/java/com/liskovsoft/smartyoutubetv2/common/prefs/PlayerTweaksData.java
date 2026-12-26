@@ -831,6 +831,13 @@ public class PlayerTweaksData implements ProfileChangeListener {
     }
 
     @Override
+    public void onProfileChanging() {
+        // Persist pending changes with the old profile key
+        Utils.removeCallbacks(mPersistDataInt);
+        persistDataInt();
+    }
+
+    @Override
     public void onProfileChanged() {
         Utils.removeCallbacks(mPersistDataInt);
         restoreData();

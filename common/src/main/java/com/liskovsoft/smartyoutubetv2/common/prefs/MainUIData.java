@@ -537,7 +537,15 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     }
 
     @Override
+    public void onProfileChanging() {
+        // Persist pending changes with the old profile key
+        Utils.removeCallbacks(mPersistStateInt);
+        persistStateInt();
+    }
+
+    @Override
     public void onProfileChanged() {
+        Utils.removeCallbacks(mPersistStateInt);
         restoreState();
         onDataChange();
     }

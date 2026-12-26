@@ -3,8 +3,9 @@ package com.liskovsoft.smartyoutubetv2.common.prefs;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import com.liskovsoft.sharedutils.helpers.Helpers;
+import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs.ProfileChangeListener;
 
-public class SearchData {
+public class SearchData implements ProfileChangeListener {
     public static final int SPEECH_RECOGNIZER_SYSTEM = 0;
     public static final int SPEECH_RECOGNIZER_INTENT = 1;
     public static final int SPEECH_RECOGNIZER_GOTEV = 2;
@@ -27,6 +28,7 @@ public class SearchData {
 
     private SearchData(Context context) {
         mAppPrefs = AppPrefs.instance(context);
+        mAppPrefs.addListener(this);
         restoreData();
     }
 
@@ -146,7 +148,7 @@ public class SearchData {
     }
 
     private void restoreData() {
-        String data = mAppPrefs.getData(SEARCH_DATA);
+        String data = mAppPrefs.getProfileData(SEARCH_DATA);
 
         String[] split = Helpers.splitData(data);
 
@@ -168,10 +170,15 @@ public class SearchData {
     }
 
     private void persistData() {
-        mAppPrefs.setData(SEARCH_DATA,
+        mAppPrefs.setProfileData(SEARCH_DATA,
                 Helpers.mergeData(mIsInstantVoiceSearchEnabled, mSearchOptions, mIsFocusOnResultsEnabled,
                         mIsKeyboardAutoShowEnabled, mIsTempBackgroundModeEnabled, null, mSpeechRecognizerType,
                         mIsTrendingSearchesEnabled, mIsSearchHistoryDisabled, mIsPopularSearchesDisabled,
                         mIsKeyboardFixEnabled, mIsTypingCorrectionDisabled));
+    }
+
+    @Override
+    public void onProfileChanged() {
+        restoreData();
     }
 }
