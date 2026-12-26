@@ -11,10 +11,12 @@ import androidx.preference.CheckBoxPreference;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionCategory;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.ui.dialogs.other.ChatPreference;
 import com.liskovsoft.smartyoutubetv2.tv.ui.dialogs.other.CommentsPreference;
+import com.liskovsoft.smartyoutubetv2.tv.ui.dialogs.other.StepperPreference;
 import com.liskovsoft.smartyoutubetv2.tv.ui.dialogs.other.StringListPreference;
 
 import java.util.HashSet;
@@ -66,6 +68,8 @@ public class AppPreferenceManager {
                 return createChatPreference(category);
             case OptionCategory.TYPE_COMMENTS:
                 return createCommentsPreference(category);
+            case OptionCategory.TYPE_STEPPER:
+                return createStepperPreference(category);
         }
 
         throw  new IllegalStateException("Can't find matched preference for type: " + category.type);
@@ -107,6 +111,21 @@ public class AppPreferenceManager {
         pref.setCommentsReceiver(optionItem.getCommentsReceiver());
 
         initDialogPreference(category, pref);
+
+        return pref;
+    }
+
+    private Preference createStepperPreference(OptionCategory category) {
+        StepperPreference pref = new StepperPreference(mContext, category.stepper);
+
+        pref.setPersistent(false);
+        pref.setTitle(category.title);
+        pref.setOnPreferenceClickListener(preference -> {
+            if (!pref.toggle()) { // the value is already applied, nothing to confirm
+                AppDialogPresenter.instance(mContext).closeDialog();
+            }
+            return true;
+        });
 
         return pref;
     }

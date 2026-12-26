@@ -258,11 +258,12 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
             mVideoGroupAdapters.put(videoGroupId, videoGroupAdapter);
 
             ListRow row = new ListRow(rowHeader, videoGroupAdapter);
+            row.setId(group.getPosition()); // the position of the group is reset when its video is opened
 
-            if (group.getPosition() == -1 || group.getPosition() > mRowsAdapter.size()) {
+            if (group.getPosition() == -1) {
                 mRowsAdapter.add(row);
             } else {
-                mRowsAdapter.add(group.getPosition(), row);
+                addRow(findRowIndex(group), row);
             }
         } else {
             Log.d(TAG, "Continue row %s %s", group.getTitle(), System.currentTimeMillis());
@@ -275,6 +276,32 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         }
 
         restorePosition();
+    }
+
+    private void addRow(int index, ListRow row) {
+        boolean keepOnTop = index == 0 && mRowsAdapter.size() > 0 && getSelectedPosition() == 0 &&
+                getVerticalGridView() != null && !getVerticalGridView().hasFocus();
+
+        mRowsAdapter.add(index, row);
+
+        if (keepOnTop) {
+            // The selection moves along with the old first row. Selecting the same position again has no effect.
+            setSelectedPosition(1, false);
+            setSelectedPosition(0, false);
+        }
+    }
+
+    /**
+     * NOTE: the filtered rows can be missing or appear later than the next ones
+     */
+    private int findRowIndex(VideoGroup group) {
+        int index = Math.min(group.getPosition(), mRowsAdapter.size());
+
+        while (index > 0 && ((Row) mRowsAdapter.get(index - 1)).getId() > group.getPosition()) {
+            index--;
+        }
+
+        return index;
     }
 
     private void restorePosition() {
