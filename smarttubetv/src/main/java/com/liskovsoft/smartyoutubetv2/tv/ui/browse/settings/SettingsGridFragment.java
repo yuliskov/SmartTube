@@ -133,10 +133,10 @@ public class SettingsGridFragment extends GridFragment implements SettingsSectio
                 if (password == null) {
                     ((SettingsItem) item).onClick.run();
                 } else {
-                    SimpleEditDialog.showPassword(
+                    SimpleEditDialog.checkPassword(
                             getContext(),
                             getContext().getString(R.string.enter_settings_password),
-                            null,
+                            password,
                             newValue -> {
                                 if (Utils.passwordMatch(password, newValue)) {
                                     ((SettingsItem) item).onClick.run();
