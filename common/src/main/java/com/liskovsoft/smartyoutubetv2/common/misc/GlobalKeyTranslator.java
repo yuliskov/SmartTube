@@ -2,6 +2,8 @@ package com.liskovsoft.smartyoutubetv2.common.misc;
 
 import android.content.Context;
 import android.view.KeyEvent;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
@@ -52,6 +54,7 @@ public class GlobalKeyTranslator extends KeyTranslator {
     @Override
     protected void initActionMapping() {
         addSearchAction();
+        addProgramAction();
     }
 
     private void addSearchAction() {
@@ -64,6 +67,31 @@ public class GlobalKeyTranslator extends KeyTranslator {
         if (getGeneralData().getChannelUpDownAction() == GeneralData.ACTION_SEARCH) {
             actionMapping.put(KeyEvent.KEYCODE_CHANNEL_UP, searchAction);
             actionMapping.put(KeyEvent.KEYCODE_CHANNEL_DOWN, searchAction);
+        }
+    }
+
+    private void addProgramAction() {
+        Map<Integer, Runnable> actionMapping = getActionMapping();
+        int[] colorKeys = {
+                KeyEvent.KEYCODE_PROG_BLUE,
+                KeyEvent.KEYCODE_PROG_RED,
+                KeyEvent.KEYCODE_PROG_GREEN,
+                KeyEvent.KEYCODE_PROG_YELLOW
+        };
+
+        for (int keyCode : colorKeys) {
+            actionMapping.put(keyCode, () -> {
+                GeneralData generalData = getGeneralData();
+                if (!generalData.isColorButtonsRemapEnabled()) {
+                    return;
+                }
+                int targetSection = generalData.getColorButtonAction(keyCode);
+                if (targetSection != MediaGroup.TYPE_UNDEFINED && BrowsePresenter.instance(mContext).getView() != null) {
+                    BrowsePresenter.instance(mContext).selectSection(targetSection);
+                    BrowsePresenter.instance(mContext).getView().focusOnContent();
+                    BrowsePresenter.instance(mContext).refresh();
+                }
+            });
         }
     }
 

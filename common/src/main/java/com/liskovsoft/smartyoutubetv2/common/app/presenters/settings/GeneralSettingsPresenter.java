@@ -83,6 +83,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
         appendBackgroundPlaybackCategory(settingsPresenter);
         appendScreenDimmingCategory(settingsPresenter);
         appendKeyRemappingCategory(settingsPresenter);
+        appendColorButtonsRemapCategory(settingsPresenter);
         appendNetworkCategory(settingsPresenter);
         appendHistoryCategory(settingsPresenter);
         appendMiscCategory(settingsPresenter);
@@ -458,6 +459,97 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 mGeneralData.getChannelUpDownAction() == GeneralData.ACTION_SEARCH));
 
         settingsPresenter.appendCheckedCategory(getContext().getString(R.string.key_remapping), options);
+    }
+
+    private void appendColorButtonsRemapCategory(AppDialogPresenter settingsPresenter) {
+        settingsPresenter.appendSingleButton(UiOptionItem.from(
+                getContext().getString(R.string.color_buttons_remap),
+                optionItem -> showColorButtonsRemapDialog()
+        ));
+    }
+
+    private void showColorButtonsRemapDialog() {
+        AppDialogPresenter dialogPresenter = AppDialogPresenter.instance(getContext());
+        boolean isEnabled = mGeneralData.isColorButtonsRemapEnabled();
+
+        OptionItem enableItem = UiOptionItem.from(
+                getContext().getString(R.string.enable_color_buttons_remap),
+                optionItem -> mGeneralData.setColorButtonsRemapEnabled(optionItem.isSelected()),
+                isEnabled
+        );
+        dialogPresenter.appendSingleSwitch(enableItem);
+
+        int[][] buttons = {
+                {android.view.KeyEvent.KEYCODE_PROG_BLUE, R.string.color_button_blue},
+                {android.view.KeyEvent.KEYCODE_PROG_RED, R.string.color_button_red},
+                {android.view.KeyEvent.KEYCODE_PROG_GREEN, R.string.color_button_green},
+                {android.view.KeyEvent.KEYCODE_PROG_YELLOW, R.string.color_button_yellow}
+        };
+
+        for (int[] btn : buttons) {
+            int keyCode = btn[0];
+            String label = getContext().getString(btn[1]);
+            int currentSectionId = mGeneralData.getColorButtonAction(keyCode);
+            String titleWithVal = String.format("%s (%s)", label, getSectionTitle(currentSectionId));
+
+            OptionItem item = UiOptionItem.from(titleWithVal, opt -> showColorButtonActionDialog(keyCode, label));
+            item.setRequired(enableItem);
+            dialogPresenter.appendSingleButton(item);
+        }
+
+        dialogPresenter.showDialog(getContext().getString(R.string.color_buttons_remap));
+    }
+
+    private void showColorButtonActionDialog(int keyCode, String buttonLabel) {
+        AppDialogPresenter dialogPresenter = AppDialogPresenter.instance(getContext());
+        int currentSectionId = mGeneralData.getColorButtonAction(keyCode);
+        List<OptionItem> options = new ArrayList<>();
+
+        options.add(UiOptionItem.from(
+                getContext().getString(R.string.color_button_action_none),
+                opt -> {
+                    mGeneralData.setColorButtonAction(keyCode, MediaGroup.TYPE_UNDEFINED);
+                    dialogPresenter.closeDialog();
+                    showColorButtonsRemapDialog();
+                },
+                currentSectionId == MediaGroup.TYPE_UNDEFINED
+        ));
+
+        Map<Integer, Integer> sections = mSidebarService.getDefaultSections();
+        for (Entry<Integer, Integer> section : sections.entrySet()) {
+            int sectionResId = section.getKey();
+            int sectionId = section.getValue();
+
+            if (sectionId == MediaGroup.TYPE_SETTINGS) {
+                continue;
+            }
+
+            options.add(UiOptionItem.from(
+                    getContext().getString(sectionResId),
+                    opt -> {
+                        mGeneralData.setColorButtonAction(keyCode, sectionId);
+                        dialogPresenter.closeDialog();
+                        showColorButtonsRemapDialog();
+                    },
+                    currentSectionId == sectionId
+            ));
+        }
+
+        dialogPresenter.appendRadioCategory(buttonLabel, options);
+        dialogPresenter.showDialog(buttonLabel);
+    }
+
+    private String getSectionTitle(int sectionId) {
+        if (sectionId == MediaGroup.TYPE_UNDEFINED) {
+            return getContext().getString(R.string.color_button_action_none);
+        }
+        Map<Integer, Integer> sections = mSidebarService.getDefaultSections();
+        for (Entry<Integer, Integer> section : sections.entrySet()) {
+            if (section.getValue() == sectionId) {
+                return getContext().getString(section.getKey());
+            }
+        }
+        return getContext().getString(R.string.color_button_action_none);
     }
 
     private void appendScreenDimmingCategory(AppDialogPresenter settingsPresenter) {
