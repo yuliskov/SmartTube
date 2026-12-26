@@ -8,6 +8,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.CommentItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
+import com.liskovsoft.sharedutils.locale.LocaleUtility;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
@@ -17,7 +18,12 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.CommentsRece
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.AbstractCommentsReceiver;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
+import java.util.List;
+import java.util.Locale;
+import io.reactivex.Observable;
+import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 
 public class CommentsController extends BasePlayerController {
     private static final String TAG = CommentsController.class.getSimpleName();
@@ -26,6 +32,8 @@ public class CommentsController extends BasePlayerController {
     private String mCommentsKey;
     private String mTitle;
     private Pair<String, Backup> mBackup;
+    private CommentsTranslator mCommentsTranslator;
+    private Boolean mBackupTranslationEnabled;
 
     public CommentsController() {
     }
@@ -43,6 +51,7 @@ public class CommentsController extends BasePlayerController {
         mTitle = metadata != null ? metadata.getTitle() : null;
         if (mBackup != null && !Helpers.equals(mBackup.first, mCommentsKey)) {
             mBackup = null;
+            mBackupTranslationEnabled = null;
         }
     }
 
@@ -75,7 +84,10 @@ public class CommentsController extends BasePlayerController {
 
             @Override
             public void onStart() {
-                if (mBackup != null && Helpers.equals(mBackup.first, mCommentsKey)) {
+                // Backup holds already translated (or original) messages: reuse it
+                // only when the translation setting has not changed since.
+                if (mBackup != null && Helpers.equals(mBackup.first, mCommentsKey)
+                        && Helpers.equals(mBackupTranslationEnabled, isCommentsTranslationEnabled())) {
                     loadBackup(mBackup.second);
                     return;
                 }
@@ -119,6 +131,7 @@ public class CommentsController extends BasePlayerController {
                 super.onFinish(backup);
                 if (Helpers.equals(backupKey, mCommentsKey)) {
                     mBackup = new Pair<>(mCommentsKey, backup);
+                    mBackupTranslationEnabled = isCommentsTranslationEnabled();
                 }
             }
         };
@@ -143,6 +156,7 @@ public class CommentsController extends BasePlayerController {
     public void onEngineReleased() {
         disposeActions();
         mBackup = null;
+        mBackupTranslationEnabled = null;
     }
 
     @Override
@@ -157,7 +171,17 @@ public class CommentsController extends BasePlayerController {
     private void loadComments(CommentsReceiver receiver, String commentsKey) {
         disposeActions();
 
-        mCommentsAction = getCommentsService().getCommentsObserve(commentsKey)
+        Observable<CommentGroup> comments = getCommentsService().getCommentsObserve(commentsKey);
+
+        String targetLanguage = isCommentsTranslationEnabled() ? getTargetLanguage() : null;
+
+        if (targetLanguage != null && !targetLanguage.isEmpty()) {
+            comments = comments
+                    .flatMap(commentGroup -> translateCommentGroup(commentGroup, targetLanguage))
+                    .observeOn(AndroidSchedulers.mainThread());
+        }
+
+        mCommentsAction = comments
                 .subscribe(
                         receiver::addCommentGroup,
                         error -> {
@@ -165,6 +189,56 @@ public class CommentsController extends BasePlayerController {
                             receiver.addCommentGroup(null); // remove loading message
                         }
                 );
+    }
+
+    private boolean isCommentsTranslationEnabled() {
+        return getContext() != null && getPlayerTweaksData().isCommentsTranslationEnabled();
+    }
+
+    private String getTargetLanguage() {
+        try {
+            Locale locale = LocaleUtility.getCurrentLocale(getContext());
+
+            if (locale == null) {
+                return null;
+            }
+
+            // Keep the country so e.g. zh-TW is not treated as zh-CN.
+            String language = locale.getLanguage();
+            String country = locale.getCountry();
+            return CommentsTranslator.normalizeLanguage(
+                    country != null && !country.isEmpty() ? language + "-" + country : language);
+        } catch (Exception e) {
+            Log.e(TAG, "Cannot determine comment translation language: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private Observable<CommentGroup> translateCommentGroup(CommentGroup commentGroup, String targetLanguage) {
+        List<CommentItem> comments = commentGroup != null ? commentGroup.getComments() : null;
+
+        if (comments == null || comments.isEmpty()) {
+            return Observable.just(commentGroup);
+        }
+
+        // Fail-open: any translation problem falls back to the original group.
+        return Observable.fromIterable(comments)
+                .concatMapEager(commentItem -> Observable
+                        .fromCallable(() -> (CommentItem) MyCommentItem.from(commentItem,
+                                getCommentsTranslator().translate(commentItem.getMessage(), targetLanguage)))
+                        .subscribeOn(Schedulers.io()), 4, 4)
+                .toList()
+                .map(translatedComments -> (CommentGroup) new MyCommentGroup(
+                        translatedComments, commentGroup.getNextCommentsKey()))
+                .toObservable()
+                .onErrorReturnItem(commentGroup);
+    }
+
+    private CommentsTranslator getCommentsTranslator() {
+        if (mCommentsTranslator == null) {
+            mCommentsTranslator = new CommentsTranslator();
+        }
+        return mCommentsTranslator;
     }
 
     private void showDialog(CommentsReceiver receiver, String title) {
@@ -281,9 +355,33 @@ public class CommentsController extends BasePlayerController {
         }
 
         public static MyCommentItem from(CommentItem commentItem) {
-            return new MyCommentItem(commentItem.getId(), commentItem.getMessage(), commentItem.getAuthorName(),
+            return from(commentItem, commentItem.getMessage());
+        }
+
+        public static MyCommentItem from(CommentItem commentItem, String message) {
+            return new MyCommentItem(commentItem.getId(), message, commentItem.getAuthorName(),
                     commentItem.getAuthorPhoto(), commentItem.getPublishedDate(), commentItem.getNestedCommentsKey(),
                     commentItem.isLiked(), commentItem.getLikeCount(), commentItem.getReplyCount(), commentItem.isEmpty());
+        }
+    }
+
+    private static final class MyCommentGroup implements CommentGroup {
+        private final List<CommentItem> mComments;
+        private final String mNextCommentsKey;
+
+        private MyCommentGroup(List<CommentItem> comments, String nextCommentsKey) {
+            mComments = comments;
+            mNextCommentsKey = nextCommentsKey;
+        }
+
+        @Override
+        public List<CommentItem> getComments() {
+            return mComments;
+        }
+
+        @Override
+        public String getNextCommentsKey() {
+            return mNextCommentsKey;
         }
     }
 }

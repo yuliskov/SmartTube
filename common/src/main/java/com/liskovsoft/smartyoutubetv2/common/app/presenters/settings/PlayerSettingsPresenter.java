@@ -405,6 +405,11 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerTweaksData.setCommentsPlacedLeft(option.isSelected()),
                 mPlayerTweaksData.isCommentsPlacedLeft()));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.translate_comments_automatically),
+                getContext().getString(R.string.translate_comments_automatically_desc),
+                option -> mPlayerTweaksData.setCommentsTranslationEnabled(option.isSelected()),
+                mPlayerTweaksData.isCommentsTranslationEnabled()));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.player_disable_suggestions),
                 option -> mPlayerTweaksData.setSuggestionsDisabled(option.isSelected()),
                 mPlayerTweaksData.isSuggestionsDisabled()));
