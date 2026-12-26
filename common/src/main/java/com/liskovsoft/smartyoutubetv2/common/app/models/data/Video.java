@@ -36,6 +36,9 @@ import java.util.List;
 public final class Video {
     public static final String PLAYLIST_LIKED_MUSIC = "LM";
     public static final String TERTIARY_TEXT_DELIM = "•";
+    // Newer home/recommended tiles: "Author \u00A0 840K \u00A0 2mo ago" (NBSP separated, no bullet)
+    // (e.g. "Dave's Garage \u00A0 840K \u00A0 2mo ago")
+    private static final String TERTIARY_TEXT_DELIM_2 = "\u00A0";
     public static final long MAX_LIVE_DURATION_MS = 24 * 60 * 60 * 1_000;
     public static final float MIN_WATCHED_PERCENT = 10; // min value for immediately closed videos
     private static final int MAX_AUTHOR_LENGTH_CHARS = 20;
@@ -341,15 +344,12 @@ public final class Video {
     }
 
     private String extractAuthor(String secondTitle) {
-        String result = null;
+        String result = secondTitle;
+        String delim = getDelim(secondTitle);
 
-        if (secondTitle != null) {
-            secondTitle = secondTitle.replace(TERTIARY_TEXT_DELIM + " LIVE", ""); // remove special marks
-            if (!secondTitle.contains(TERTIARY_TEXT_DELIM) && secondTitle.indexOf('\u00A0') > 0) {
-                // Newer home/recommended tiles: "Author \u00A0 840K \u00A0 2mo ago" (NBSP separated, no bullet)
-                secondTitle = secondTitle.replaceAll("\\s*\u00A0\\s*", TERTIARY_TEXT_DELIM);
-            }
-            String[] split = secondTitle.split(TERTIARY_TEXT_DELIM);
+        if (delim != null) {
+            secondTitle = secondTitle.replace(delim + " LIVE", ""); // remove special marks
+            String[] split = secondTitle.split(delim);
 
             if (split.length <= 1) {
                 result = secondTitle;
@@ -363,6 +363,22 @@ public final class Video {
 
         // Skip subtitles starting with number of views (e.g. 1.4M views). Usually found in channel uploads.
         return !TextUtils.isEmpty(result) && (!belongsToChannelUploads() || !Helpers.isNumeric(result.substring(0, 1))) ? result.trim() : null;
+    }
+
+    private String getDelim(String secondTitle) {
+        if (secondTitle == null) {
+            return null;
+        }
+
+        String result = null;
+
+        if (secondTitle.indexOf(TERTIARY_TEXT_DELIM) > 0) {
+            result = TERTIARY_TEXT_DELIM;
+        } else if (secondTitle.indexOf(TERTIARY_TEXT_DELIM_2) > 0) {
+            result = TERTIARY_TEXT_DELIM_2;
+        }
+
+        return result;
     }
 
     public static List<Video> findVideosByAuthor(VideoGroup group, String author) {

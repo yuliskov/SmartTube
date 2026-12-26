@@ -11,13 +11,10 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs.ProfileChangeListene
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 
 public class BlockedChannelData implements ProfileChangeListener {
@@ -28,18 +25,9 @@ public class BlockedChannelData implements ProfileChangeListener {
     private final TreeSet<Channel> mChannels =
             new TreeSet<>((channel1, channel2) -> {
                 int result = Helpers.compareToIgnoreCase(channel1.channelName, channel2.channelName);
-                if (result != 0) {
-                    return result;
-                }
-
-                if (channel1.channelId == null) {
-                    return channel2.channelId == null ? 0 : -1;
-                }
-
-                return channel2.channelId == null ? 1 : channel1.channelId.compareTo(channel2.channelId);
+                // Keep same named channels with different ids
+                return result != 0 ? result : String.valueOf(channel1.channelId).compareTo(String.valueOf(channel2.channelId));
             });
-    private final Map<String, Channel> mChannelsById = new HashMap<>();
-    private final Map<String, Set<Channel>> mChannelsByName = new TreeMap<>(String::compareToIgnoreCase);
     private final Runnable mPersistStateInt = this::persistStateInt;
     private final List<BlockedChannelListener> mListeners = new ArrayList<>();
 
@@ -95,9 +83,7 @@ public class BlockedChannelData implements ProfileChangeListener {
             return;
         }
 
-        Channel channel = new Channel(channelId, channelName);
-        removeMatchingChannels(channel);
-        addStoredChannel(channel);
+        replaceChannel(new Channel(channelId, channelName));
 
         persistState();
         notifyListeners();
@@ -120,38 +106,11 @@ public class BlockedChannelData implements ProfileChangeListener {
     /**
      * Check if a channel is blocked
      */
-    /**
-     * Strip view count / age suffix glued to the author name
-     * (e.g. "Dave's Garage \u00A0 840K \u00A0 2mo ago"). Also cleans up entries stored that way.
-     */
-    static String normalizeName(String name) {
-        if (name == null) {
-            return null;
-        }
-        String result = name.split("\u00A0|\u2022|\\s{2,}")[0].trim();
-        return result.isEmpty() ? name.trim() : result;
-    }
-
     public boolean containsChannel(String channelId, String channelName) {
-        channelName = normalizeName(channelName);
-        if (Helpers.allNulls(channelId, channelName) || mChannels.isEmpty()) {
-            return false;
-        }
+        String name = normalizeName(channelName);
 
-        Channel channel = new Channel(channelId, channelName);
-
-        if (channelId != null && mChannelsById.containsKey(channelId)) {
-            return true;
-        }
-
-        Set<Channel> sameName = channelName == null ? null : mChannelsByName.get(channelName);
-
-        if (sameName == null) {
-            return false;
-        }
-
-        for (Channel item : sameName) {
-            if (channelId == null || item.channelId == null) {
+        for (Channel item : mChannels) {
+            if (matches(item, channelId, name)) {
                 return true;
             }
         }
@@ -159,66 +118,44 @@ public class BlockedChannelData implements ProfileChangeListener {
         return false;
     }
 
+    /**
+     * Ids decide when both sides have one. Otherwise, fall back to the name.
+     */
+    private static boolean matches(Channel item, String channelId, String channelName) {
+        if (channelId != null && item.channelId != null) {
+            return channelId.equals(item.channelId);
+        }
+
+        return channelName != null && channelName.equalsIgnoreCase(item.channelName);
+    }
+
+    /**
+     * Strip view count / age suffix glued to the author name
+     * (e.g. "Dave's Garage \u00A0 840K \u00A0 2mo ago"). Also cleans up entries stored that way.
+     */
+    private static String normalizeName(String name) {
+        if (name == null) {
+            return null;
+        }
+
+        // limit 2: the result is never an empty array, even if the name is a lone delimiter
+        String result = name.split("\u00A0|\u2022", 2)[0].trim();
+        return result.isEmpty() ? name.trim() : result;
+    }
+
     private void removeMatchingChannels(Channel channel) {
-        Set<Channel> matches = new HashSet<>();
+        Iterator<Channel> iterator = mChannels.iterator();
 
-        if (channel.channelId != null) {
-            Channel sameId = mChannelsById.get(channel.channelId);
-            if (sameId != null) {
-                matches.add(sameId);
+        while (iterator.hasNext()) {
+            if (matches(iterator.next(), channel.channelId, channel.channelName)) {
+                iterator.remove();
             }
-        }
-
-        Set<Channel> sameName = channel.channelName == null ? null : mChannelsByName.get(channel.channelName);
-
-        if (sameName != null) {
-            for (Channel item : sameName) {
-                if (channel.channelId == null || item.channelId == null) {
-                    matches.add(item);
-                }
-            }
-        }
-
-        for (Channel item : matches) {
-            removeStoredChannel(item);
         }
     }
 
-    private void addStoredChannel(Channel channel) {
-        if (!mChannels.add(channel)) {
-            return;
-        }
-
-        if (channel.channelId != null) {
-            mChannelsById.put(channel.channelId, channel);
-        }
-
-        if (channel.channelName != null) {
-            Set<Channel> sameName = mChannelsByName.get(channel.channelName);
-            if (sameName == null) {
-                sameName = new HashSet<>();
-                mChannelsByName.put(channel.channelName, sameName);
-            }
-            sameName.add(channel);
-        }
-    }
-
-    private void removeStoredChannel(Channel channel) {
-        mChannels.remove(channel);
-
-        if (channel.channelId != null) {
-            mChannelsById.remove(channel.channelId);
-        }
-
-        if (channel.channelName != null) {
-            Set<Channel> sameName = mChannelsByName.get(channel.channelName);
-            if (sameName != null) {
-                sameName.remove(channel);
-                if (sameName.isEmpty()) {
-                    mChannelsByName.remove(channel.channelName);
-                }
-            }
-        }
+    private void replaceChannel(Channel channel) {
+        removeMatchingChannels(channel);
+        mChannels.add(channel);
     }
 
     /**
@@ -254,8 +191,6 @@ public class BlockedChannelData implements ProfileChangeListener {
      */
     public void clear() {
         mChannels.clear();
-        mChannelsById.clear();
-        mChannelsByName.clear();
         persistState();
     }
 
@@ -265,12 +200,9 @@ public class BlockedChannelData implements ProfileChangeListener {
         String[] split = Helpers.splitData(data);
 
         mChannels.clear();
-        mChannelsById.clear();
-        mChannelsByName.clear();
 
         for (Channel channel : Helpers.parseList(split, 0, Channel::fromString)) {
-            removeMatchingChannels(channel);
-            addStoredChannel(channel);
+            replaceChannel(channel);
         }
         // null
 
@@ -284,7 +216,7 @@ public class BlockedChannelData implements ProfileChangeListener {
             for (Entry<String, String> entry : channelIdsWithNames.entrySet()) {
                 Channel channel = new Channel(entry.getKey(), entry.getValue());
                 if (!containsChannel(channel.channelId, channel.channelName)) {
-                    addStoredChannel(channel);
+                    mChannels.add(channel);
                 }
             }
         }
