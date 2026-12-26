@@ -95,6 +95,14 @@ public class PlayerTweaksData implements ProfileChangeListener {
     private boolean mIsUIAnimationsEnabled;
     private boolean mIsLikesCounterEnabled;
     private boolean mIsChapterNotificationEnabled;
+    public static final int MINI_SEEK_POS_BOTTOM = 0;
+    public static final int MINI_SEEK_POS_TOP = 1;
+    private int mMiniSeekBarPreviewOffsetY = 2;
+    private int mMiniSeekBarPreviewOffsetX = 0;
+    private boolean mIsMiniSeekBarEnabled = false;
+    private boolean mIsMiniSeekBarPreviewEnabled = false;
+    private float mMiniSeekBarHeightDp = 3.5f;
+    private boolean mIsMiniSeekBarTimeEnabled = false;
     private boolean mIsPlayerUiOnNextEnabled;
     private boolean mIsPlayerAutoVolumeEnabled;
     private boolean mIsSyncRowButtonIndexEnabled;
@@ -535,6 +543,64 @@ public class PlayerTweaksData implements ProfileChangeListener {
         persistData();
     }
 
+    public boolean isMiniSeekBarEnabled() {
+        return mIsMiniSeekBarEnabled;
+    }
+
+    public void setMiniSeekBarEnabled(boolean enable) {
+        mIsMiniSeekBarEnabled = enable;
+        persistData();
+    }
+
+    public boolean isMiniSeekBarPreviewEnabled() {
+        return mIsMiniSeekBarPreviewEnabled;
+    }
+
+    public void setMiniSeekBarPreviewEnabled(boolean enable) {
+        mIsMiniSeekBarPreviewEnabled = enable;
+        persistData();
+    }
+
+    public float getMiniSeekBarHeightDp() {
+        return mMiniSeekBarHeightDp;
+    }
+
+    public void setMiniSeekBarHeightDp(float heightDp) {
+        mMiniSeekBarHeightDp = heightDp;
+        persistData();
+    }
+
+    public boolean isMiniSeekBarTimeEnabled() {
+        return mIsMiniSeekBarTimeEnabled;
+    }
+
+    public void setMiniSeekBarTimeEnabled(boolean enable) {
+        mIsMiniSeekBarTimeEnabled = enable;
+        persistData();
+    }
+
+    public int getMiniSeekBarPreviewOffsetY() {
+        return mMiniSeekBarPreviewOffsetY;
+    }
+
+    public void setMiniSeekBarPreviewOffsetY(int offsetY) {
+        mMiniSeekBarPreviewOffsetY = offsetY;
+        persistData();
+    }
+
+    public int getMiniSeekBarPreviewOffsetX() {
+        return mMiniSeekBarPreviewOffsetX;
+    }
+
+    public void setMiniSeekBarPreviewOffsetX(int offsetX) {
+        mMiniSeekBarPreviewOffsetX = offsetX;
+        persistData();
+    }
+
+    public int getMiniSeekBarPosition() {
+        return MINI_SEEK_POS_BOTTOM;
+    }
+
     public boolean isPlayerUiOnNextEnabled() {
         return mIsPlayerUiOnNextEnabled;
     }
@@ -761,6 +827,12 @@ public class PlayerTweaksData implements ProfileChangeListener {
         mIsUIAnimationsEnabled = Helpers.parseBoolean(split, 34, false);
         mIsLikesCounterEnabled = Helpers.parseBoolean(split, 35, true);
         mIsChapterNotificationEnabled = Helpers.parseBoolean(split, 36, false);
+        mIsMiniSeekBarEnabled = Helpers.parseBoolean(split, 64, false);
+        mIsMiniSeekBarPreviewEnabled = Helpers.parseBoolean(split, 65, false);
+        mMiniSeekBarHeightDp = Helpers.parseFloat(split, 66, 3.5f);
+        mIsMiniSeekBarTimeEnabled = Helpers.parseBoolean(split, 67, false);
+        mMiniSeekBarPreviewOffsetY = Helpers.parseInt(split, 68, 2);
+        mMiniSeekBarPreviewOffsetX = Helpers.parseInt(split, 69, 0);
         mScreenOffDimmingPercents = Helpers.parseInt(split, 37, 100);
         mIsBootScreenOffEnabled = Helpers.parseBoolean(split, 38, false);
         mIsPlayerUiOnNextEnabled = Helpers.parseBoolean(split, 39, false);
@@ -818,7 +890,8 @@ public class PlayerTweaksData implements ProfileChangeListener {
                 mIsOculusQuestFixEnabled, null, mIsExtraLongSpeedListEnabled, mIsQuickSkipVideosEnabled, mIsNetworkErrorFixingDisabled, mIsCommentsPlacedLeft,
                 null, mIsAudioFocusEnabled, mIsDontResizeVideoToFitDialogEnabled, mIsSuggestionsHorizontallyScrolled,
                 mIsQuickSkipShortsAltEnabled, mIsQuickSkipVideosAltEnabled, mIsAudioTimeStretchingEnabled, mIsQueueRespectsPlaybackMode, null,
-                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled
+                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled, mIsMiniSeekBarEnabled, mIsMiniSeekBarPreviewEnabled, mMiniSeekBarHeightDp, mIsMiniSeekBarTimeEnabled,
+                mMiniSeekBarPreviewOffsetY, mMiniSeekBarPreviewOffsetX
                 ));
     }
 

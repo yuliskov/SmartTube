@@ -763,4 +763,13 @@
         <item quantity="one">%s second</item>
         <item quantity="other">%s seconds</item>
     </plurals>
+    <!-- Custom: Mini seek bar -->
+    <string name="mini_seek_bar_title">Seek bar style (Mini seek bar)</string>
+    <string name="mini_seek_bar_options">Options</string>
+    <string name="mini_seek_bar_enable">Enable</string>
+    <string name="mini_seek_bar_preview">Seek preview</string>
+    <string name="mini_seek_bar_time">Show time</string>
+    <string name="mini_seek_bar_height">Height (%s)</string>
+    <string name="mini_seek_bar_gap">Preview vertical offset (%s)</string>
+    <string name="mini_seek_bar_inner_gap">Preview horizontal offset (%s)</string>
 </resources>
