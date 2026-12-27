@@ -355,34 +355,49 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                 UiOptionItem.from(getContext().getString(R.string.not_interested), new OptionCallback() {
                     @Override
                     public void onSelect(OptionItem optionItem) {
-                        markAsNotInterested(mVideo.mediaItem.getFeedbackToken());
+                        markAsNotInterested(true);
                     }
 
                     @Override
                     public void onLongPress() {
-                        if (mVideo.mediaItem.getFeedbackEndpoint() == null) {
-                            markAsNotInterested(mVideo.mediaItem.getFeedbackToken());
-                        } else {
-                            mNotInterestedAction = mMediaItemService.getFeedbackTokensObserve(mVideo.mediaItem.getFeedbackEndpoint())
-                                    .subscribe(
-                                            tokens -> {
-                                                if (tokens.size() == 2) {
-                                                    markAsNotInterested(tokens.get(0));
-                                                }
-                                            },
-                                            error -> Log.e(TAG, "Mark as 'not interested' error: %s", error.getMessage())
-                                    );
-                        }
+                        markAsNotInterested(false);
                     }
                 }));
     }
 
-    private void markAsNotInterested(String feedbackToken) {
+    private void markAsNotInterested(boolean skipReasons) {
+        if (mVideo.mediaItem.getFeedbackEndpoint() == null) {
+            markAsNotInterested(mVideo.mediaItem.getFeedbackToken(), skipReasons);
+        } else {
+            mNotInterestedAction = mMediaItemService.getFeedbackTokensObserve(mVideo.mediaItem.getFeedbackEndpoint())
+                    .subscribe(
+                            tokens -> {
+                                if (tokens.size() == 2) {
+                                    markAsNotInterested(tokens.get(0), skipReasons);
+                                }
+                            },
+                            error -> Log.e(TAG, "Mark as 'not interested' error: %s", error.getMessage())
+                    );
+        }
+    }
+
+    private void markAsNotInterested(String feedbackToken, boolean skipReasons) {
+        if (skipReasons) {
+            removeSuggestedItemAndClose();
+        }
+
         mNotInterestedAction = mMediaItemService.getFeedbackReasonsObserve(feedbackToken)
                 .subscribe(
                         reasons -> {
-                            if (reasons.getItems() != null) {
-                                for (FeedbackItem item : reasons.getItems()) {
+                            // Reasons:
+                            // 1) Already watched this video
+                            // 2) Don't like this video
+                            List<FeedbackItem> items = reasons.getItems();
+                            if (skipReasons && items != null && items.size() == 2) {
+                                // Don't like this video as the default action
+                                RxHelper.execute(mMediaItemService.markAsNotInterestedObserve(items.get(1).getToken()));
+                            } else if (items != null) {
+                                for (FeedbackItem item : items) {
                                     mDialogPresenter.appendSingleButton(
                                             UiOptionItem.from(item.getTitle(),
                                                     option -> {

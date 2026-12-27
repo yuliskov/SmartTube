@@ -174,7 +174,7 @@ public class SabrManifestParser {
                 createClientInfo(formatInfo),
                 formatInfo.getVisitorCookie(),
                 formatInfo.isLive() ? getLiveSegmentTargetDurationSec(formatInfo) : SabrManifest.NOT_LIVE,
-                !formatInfo.isLiveDvrEnabled());
+                formatInfo.isLiveDvrDisabled());
     }
 
     /**
