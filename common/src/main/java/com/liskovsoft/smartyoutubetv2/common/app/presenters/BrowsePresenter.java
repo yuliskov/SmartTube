@@ -49,6 +49,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -71,6 +72,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private final AppDataSourceManager mDataSourcePresenter;
     private final BrowseProcessorManager mBrowseProcessor;
     private final List<Disposable> mActions;
+    private final Map<VideoGroup, MediaGroup> mPendingPages = new IdentityHashMap<>();
     private final Runnable mRefreshSection = this::refresh;
     private BrowseSection mCurrentSection;
     private Video mCurrentVideo;
@@ -834,14 +836,19 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
+        // Focus can reach the last few cards several times before the same page arrives.
+        MediaGroup mediaGroup = group.getMediaGroup();
+        if (mediaGroup == null || mPendingPages.get(group) == mediaGroup) {
+            return;
+        }
+        mPendingPages.put(group, mediaGroup);
+
         Log.d(TAG, "continueGroup: start continue group: " + group.getTitle());
 
         // Small amount of items == small load time. Loading bar are useless?
         if (showLoading) {
             getView().showProgressBar(true);
         }
-
-        MediaGroup mediaGroup = group.getMediaGroup();
 
         Observable<MediaGroup> continuation;
 
@@ -854,6 +861,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         continuation = getContentService().continueGroupObserve(mediaGroup);
 
         Disposable continueAction = continuation
+                .doFinally(() -> {
+                    // A short page may have started the next request from onNext.
+                    if (mPendingPages.get(group) == mediaGroup) {
+                        mPendingPages.remove(group);
+                    }
+                })
                 .subscribe(
                         continueGroup -> {
                             getView().showProgressBar(false);
