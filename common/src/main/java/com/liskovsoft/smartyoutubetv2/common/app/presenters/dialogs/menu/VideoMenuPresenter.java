@@ -17,6 +17,8 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.Com
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerUI;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.State;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionCallback;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
@@ -350,19 +352,27 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         RxHelper.disposeActions(mNotInterestedAction);
 
         mDialogPresenter.appendSingleButton(
-                UiOptionItem.from(getContext().getString(R.string.not_interested), optionItem -> {
-                    if (mVideo.mediaItem.getFeedbackEndpoint() == null) {
+                UiOptionItem.from(getContext().getString(R.string.not_interested), new OptionCallback() {
+                    @Override
+                    public void onSelect(OptionItem optionItem) {
                         markAsNotInterested(mVideo.mediaItem.getFeedbackToken());
-                    } else {
-                        mNotInterestedAction = mMediaItemService.getFeedbackTokensObserve(mVideo.mediaItem.getFeedbackEndpoint())
-                                .subscribe(
-                                        tokens -> {
-                                            if (tokens.size() == 2) {
-                                                markAsNotInterested(tokens.get(0));
-                                            }
-                                        },
-                                        error -> Log.e(TAG, "Mark as 'not interested' error: %s", error.getMessage())
-                                );
+                    }
+
+                    @Override
+                    public void onLongPress() {
+                        if (mVideo.mediaItem.getFeedbackEndpoint() == null) {
+                            markAsNotInterested(mVideo.mediaItem.getFeedbackToken());
+                        } else {
+                            mNotInterestedAction = mMediaItemService.getFeedbackTokensObserve(mVideo.mediaItem.getFeedbackEndpoint())
+                                    .subscribe(
+                                            tokens -> {
+                                                if (tokens.size() == 2) {
+                                                    markAsNotInterested(tokens.get(0));
+                                                }
+                                            },
+                                            error -> Log.e(TAG, "Mark as 'not interested' error: %s", error.getMessage())
+                                    );
+                        }
                     }
                 }));
     }
