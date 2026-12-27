@@ -634,6 +634,10 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
             return; // it made no request
         }
 
+        if (livePrefetcher != null) {
+            livePrefetcher.onChunkLoadCompleted();
+        }
+
         if (chunk instanceof InitializationChunk) {
             InitializationChunk initializationChunk = (InitializationChunk) chunk;
             int trackIndex = trackSelection.indexOf(initializationChunk.trackFormat);
