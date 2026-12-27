@@ -116,12 +116,16 @@ final class SabrLivePrefetcher {
         return fetch != null ? new PrefetchedDataSource(fetch, upstream) : upstream;
     }
 
+    interface RequestFactory {
+        DataSpec create();
+    }
+
     /**
      * Asks for the segment ahead, unless it was already
      *
-     * @param dataSpec the request for it (see SabrManifest#createLiveRequestAfter)
+     * @param request builds the request only for a new fetch (see SabrManifest#createLiveRequestAfter)
      */
-    synchronized void prefetch(int itag, long sequenceNumber, DataSpec dataSpec, int maxBytes) {
+    synchronized void prefetch(int itag, long sequenceNumber, RequestFactory request, int maxBytes) {
         if (itag != this.itag) {
             clear();
             this.itag = itag;
@@ -131,6 +135,7 @@ final class SabrLivePrefetcher {
             return;
         }
 
+        DataSpec dataSpec = request.create();
         DataSource dataSource = dataSourceFactory.createDataSource();
 
         if (transferListener != null) {
