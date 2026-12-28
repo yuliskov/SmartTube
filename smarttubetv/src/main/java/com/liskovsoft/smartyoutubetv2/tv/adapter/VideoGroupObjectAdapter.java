@@ -5,19 +5,34 @@ import androidx.leanback.widget.Presenter;
 import androidx.leanback.widget.PresenterSelector;
 
 import com.liskovsoft.sharedutils.helpers.Helpers;
-import com.liskovsoft.sharedutils.misc.WeakHashSet;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class VideoGroupObjectAdapter extends ObjectAdapter {
-    private static final WeakHashSet<VideoGroupObjectAdapter> sAdapterRegistry = new WeakHashSet<>();
+    /**
+     * Hard cap on the data one adapter keeps alive. Without this, every continuation
+     * appends another full page forever and the 384MB Dalvik heap fills up.
+     */
+    private static final int MAX_GROUPS_PER_ADAPTER = 4;
+    private static final int MAX_VIDEOS_PER_GROUP = 200;
+    private static final int MAX_ITEMS_PER_ADAPTER = 400;
+    private static final List<WeakReference<VideoGroupObjectAdapter>> sAdapterRegistry = new ArrayList<>();
+    private static boolean sNotifyingAdapters;
+    private boolean mReleased;
     private final List<Video> mVideoItems = new ArrayList<>();
     // CopyOnWriteArrayList to fix Fatal Exception: java.lang.ArrayIndexOutOfBoundsException: length=10; index=-1
     private final List<VideoGroup> mVideoGroups = new CopyOnWriteArrayList<>(); // keep groups from being garbage collected
+    // Number of videos of each group already present in mVideoItems. Using the total
+    // item count instead caused whole groups to be re-added when a row merged groups.
+    private final Map<VideoGroup, Integer> mGroupCounts = new HashMap<>();
     private static final int TYPE_ADD = 0;
     private static final int TYPE_REMOVE = 1;
     private static final int TYPE_SYNC = 2;
@@ -43,11 +58,49 @@ public class VideoGroupObjectAdapter extends ObjectAdapter {
     }
 
     private void initData(VideoGroup videoGroup) {
-        sAdapterRegistry.add(this);
+        pruneRegistry();
+        sAdapterRegistry.add(new WeakReference<>(this));
 
         if (videoGroup != null) {
             add(videoGroup);
         }
+    }
+
+    private static void pruneRegistry() {
+        int kept = 0;
+        for (int i = 0; i < sAdapterRegistry.size(); i++) {
+            WeakReference<VideoGroupObjectAdapter> reference = sAdapterRegistry.get(i);
+            VideoGroupObjectAdapter adapter = reference.get();
+            if (adapter != null && !adapter.mReleased) {
+                if (kept != i) {
+                    sAdapterRegistry.set(kept, reference);
+                }
+                kept++;
+            }
+        }
+        sAdapterRegistry.subList(kept, sAdapterRegistry.size()).clear();
+    }
+
+    public static void releaseAll(Collection<VideoGroupObjectAdapter> adapters) {
+        if (adapters.isEmpty()) {
+            return;
+        }
+        for (VideoGroupObjectAdapter adapter : adapters) {
+            adapter.releaseContents();
+        }
+        pruneRegistry();
+    }
+
+    public void release() {
+        releaseContents();
+        pruneRegistry();
+    }
+
+    private void releaseContents() {
+        mReleased = true;
+        mVideoItems.clear();
+        mVideoGroups.clear();
+        mGroupCounts.clear();
     }
 
     @Override
@@ -95,36 +148,113 @@ public class VideoGroupObjectAdapter extends ObjectAdapter {
     }
 
     private void prepend(VideoGroup group) {
-        int begin = mVideoItems.size();
-
-        if (mVideoGroups.contains(group)) {
-            mVideoItems.addAll(0, group.getVideos().subList(begin, group.getVideos().size()));
-        } else {
-            mVideoItems.addAll(0, group.getVideos());
-            mVideoGroups.add(0, group);
+        List<Video> videos = group.getVideos();
+        if (videos == null || videos.isEmpty()) {
+            return;
         }
 
-        // Fix double item blinking by specifying exact range
-        notifyItemRangeInserted(0, mVideoItems.size() - begin);
+        Integer known = mGroupCounts.get(group);
+        if (known != null && videos.size() < known) {
+            rebuildItems(true); // group was trimmed externally, resync once
+            return;
+        }
+        if (known != null && videos.size() == known) {
+            return; // nothing new since the last append
+        }
+        if (known == null) {
+            mVideoGroups.add(0, group);
+        }
+        int from = known != null ? known : 0;
+        List<Video> fresh = videos.subList(from, videos.size());
+        mVideoItems.addAll(0, fresh);
+        mGroupCounts.put(group, videos.size());
+        notifyItemRangeInserted(0, fresh.size());
+        trimToLimit(true);
     }
 
     private void append(VideoGroup group) {
-        int begin = mVideoItems.size();
-
-        if (mVideoGroups.contains(group)) {
-            int end = group.getVideos().size();
-            if (begin > end) {
-                mVideoItems.addAll(group.getVideos());
-            } else {
-                mVideoItems.addAll(group.getVideos().subList(begin, end));
-            }
-        } else {
-            mVideoItems.addAll(group.getVideos());
-            mVideoGroups.add(group);
+        List<Video> videos = group.getVideos();
+        if (videos == null || videos.isEmpty()) {
+            return;
         }
 
-        // Fix double item blinking by specifying exact range
-        notifyItemRangeInserted(begin, mVideoItems.size() - begin);
+        Integer known = mGroupCounts.get(group);
+        if (known != null && videos.size() < known) {
+            rebuildItems(false); // group was trimmed externally, resync once
+            return;
+        }
+        if (known != null && videos.size() == known) {
+            return; // nothing new since the last append
+        }
+        if (known == null) {
+            mVideoGroups.add(group);
+        }
+        int from = known != null ? known : 0;
+        int begin = mVideoItems.size();
+        List<Video> fresh = videos.subList(from, videos.size());
+        mVideoItems.addAll(fresh);
+        mGroupCounts.put(group, videos.size());
+        notifyItemRangeInserted(begin, fresh.size());
+        trimToLimit(false);
+    }
+
+    /**
+     * Keep a rolling window instead of rebuilding the whole list on every feed event.
+     * Rebuilding hundreds of items is what made the player hitch for ~1 second when a
+     * continuation or a suggestion row arrived mid-playback.
+     */
+    private void trimToLimit(boolean newestFirst) {
+        while (mVideoGroups.size() > MAX_GROUPS_PER_ADAPTER) {
+            int idx = newestFirst ? mVideoGroups.size() - 1 : 0;
+            VideoGroup dropped = mVideoGroups.remove(idx);
+            mGroupCounts.remove(dropped);
+        }
+
+        int excess = mVideoItems.size() - MAX_ITEMS_PER_ADAPTER;
+        if (excess <= 0) {
+            return;
+        }
+
+        if (newestFirst) {
+            mVideoItems.subList(MAX_ITEMS_PER_ADAPTER, mVideoItems.size()).clear();
+            notifyItemRangeRemoved(MAX_ITEMS_PER_ADAPTER, excess);
+        } else {
+            mVideoItems.subList(0, excess).clear();
+            notifyItemRangeRemoved(0, excess);
+        }
+    }
+
+    /**
+     * Rare resync path: a group was trimmed from outside this adapter. Rebuild once,
+     * using the same hard caps that keep the heap bounded.
+     */
+    private void rebuildItems(boolean newestFirst) {
+        int oldSize = mVideoItems.size();
+
+        while (mVideoGroups.size() > MAX_GROUPS_PER_ADAPTER) {
+            int idx = newestFirst ? mVideoGroups.size() - 1 : 0;
+            VideoGroup dropped = mVideoGroups.remove(idx);
+            mGroupCounts.remove(dropped);
+        }
+
+        mVideoItems.clear();
+        mGroupCounts.clear();
+        for (VideoGroup group : mVideoGroups) {
+            List<Video> videos = group.getVideos();
+            if (videos == null || videos.isEmpty()) {
+                continue;
+            }
+            int from = Math.max(0, videos.size() - MAX_VIDEOS_PER_GROUP);
+            mVideoItems.addAll(videos.subList(from, videos.size()));
+            mGroupCounts.put(group, videos.size());
+        }
+
+        if (oldSize > 0) {
+            notifyItemRangeRemoved(0, oldSize);
+        }
+        if (!mVideoItems.isEmpty()) {
+            notifyItemRangeInserted(0, mVideoItems.size());
+        }
     }
 
     /**
@@ -169,6 +299,7 @@ public class VideoGroupObjectAdapter extends ObjectAdapter {
         int itemCount = mVideoItems.size();
         mVideoItems.clear();
         mVideoGroups.clear();
+        mGroupCounts.clear();
         if (itemCount != 0) {
             // NOTE: Crashes RecycleView IndexOutOfBoundsException when doing add immediately after clear
             notifyItemRangeRemoved(0, itemCount);
@@ -226,34 +357,44 @@ public class VideoGroupObjectAdapter extends ObjectAdapter {
     }
 
     private void notifyOtherAdapters(VideoGroup group, int type) {
-        sAdapterRegistry.forEach(adapter -> {
-            if (adapter == this || adapter.isEmpty()) {
-                return;
+        if (sNotifyingAdapters) {
+            return;
+        }
+
+        for (WeakReference<VideoGroupObjectAdapter> reference : sAdapterRegistry) {
+            VideoGroupObjectAdapter adapter = reference.get();
+            if (adapter == null || adapter == this || adapter.isEmpty()) {
+                continue;
             }
 
             List<VideoGroup> groups = adapter.getAllGroups();
 
             if (groups.isEmpty()) {
-                return;
+                continue;
             }
 
             VideoGroup lastGroup = groups.get(groups.size() - 1);
             boolean adapterFound = lastGroup.getId() == group.getId();
 
             if (adapterFound) {
-                switch (type) {
-                    case TYPE_ADD:
-                        adapter.add(group);
-                        break;
-                    case TYPE_REMOVE:
-                        adapter.remove(group);
-                        break;
-                    case TYPE_SYNC:
-                        adapter.sync(group);
-                        break;
+                sNotifyingAdapters = true;
+                try {
+                    switch (type) {
+                        case TYPE_ADD:
+                            adapter.add(group);
+                            break;
+                        case TYPE_REMOVE:
+                            adapter.remove(group);
+                            break;
+                        case TYPE_SYNC:
+                            adapter.sync(group);
+                            break;
+                    }
+                } finally {
+                    sNotifyingAdapters = false;
                 }
-                sAdapterRegistry.stopForEach();
+                break;
             }
-        });
+        }
     }
 }

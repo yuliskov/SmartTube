@@ -137,6 +137,8 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
 
             // Attempt to fix: IllegalStateException: Cannot call this method while RecyclerView is computing a layout or scrolling
             if ((action == VideoGroup.ACTION_SYNC || action == VideoGroup.ACTION_REPLACE) && getBrowseGrid2() != null && getBrowseGrid2().isComputingLayout()) {
+                // Defer instead of dropping: REPLACE is the only full clear here as well.
+                getBrowseGrid2().post(() -> update(group));
                 return;
             }
 
