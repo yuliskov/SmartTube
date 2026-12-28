@@ -2,12 +2,15 @@ package com.liskovsoft.smartyoutubetv2.tv.ui.dialogs;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.view.View;
 
 import androidx.preference.DialogPreference;
 import androidx.preference.ListPreference;
 import androidx.preference.MultiSelectListPreference;
 import androidx.preference.Preference;
 import androidx.preference.CheckBoxPreference;
+import androidx.preference.PreferenceViewHolder;
+
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionCategory;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem;
@@ -116,7 +119,17 @@ public class AppPreferenceManager {
 
         if (category.options.size() == 1) {
             OptionItem item = category.options.get(0);
-            Preference preference = new Preference(mContext);
+            Preference preference = new Preference(mContext) {
+                @Override
+                public void onBindViewHolder(PreferenceViewHolder holder) {
+                    super.onBindViewHolder(holder);
+                    View itemView = holder.itemView;
+                    itemView.setOnLongClickListener(v -> {
+                        item.onLongPress();
+                        return true;
+                    });
+                }
+            };
             preference.setPersistent(false);
             preference.setTitle(item.getTitle());
             preference.setOnPreferenceClickListener(pref -> {

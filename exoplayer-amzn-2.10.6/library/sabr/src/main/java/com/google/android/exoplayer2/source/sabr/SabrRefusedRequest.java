@@ -4,14 +4,23 @@ import androidx.annotation.Nullable;
 
 import com.google.android.exoplayer2.upstream.HttpDataSource.InvalidResponseCodeException;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * The last request SABR's media server refused with HTTP 401 or 403 (see DefaultSabrChunkSource#onChunkLoadError): what it asked for
+ * The last requests SABR's media server refused with HTTP 401 or 403 (see DefaultSabrChunkSource#onChunkLoadError): what it asked for
  * and how old its session was, kept with the error it came as. A SabrProtocolError carries them itself (see
  * SabrProtocolError#setRequest), a response code can't: the app finds them by the error the player fails with. WVE7ZKDD #1, #2: a 403
  * on a rewind 87 s into the session, and whether the seek or a server change drew it couldn't be told.
  */
 public final class SabrRefusedRequest {
-    @Nullable private static volatile SabrRefusedRequest last;
+    /**
+     * The tracks' refusals come together (SGGRGQBK #3: the video and the audio init 403 within 3 ms): the one the player's error is
+     * of isn't always the last, and the error told nothing of its request. The last few are kept.
+     */
+    private static final int MAX_KEPT = 4;
+    private static final ArrayDeque<SabrRefusedRequest> sKept = new ArrayDeque<>();
 
     private final InvalidResponseCodeException error;
     /**
@@ -36,24 +45,32 @@ public final class SabrRefusedRequest {
         InvalidResponseCodeException refusal = findRefusal(error);
 
         if (refusal != null) {
-            last = new SabrRefusedRequest(refusal, request, sessionAgeMs);
+            synchronized (sKept) {
+                sKept.addLast(new SabrRefusedRequest(refusal, request, sessionAgeMs));
+
+                while (sKept.size() > MAX_KEPT) {
+                    sKept.removeFirst();
+                }
+            }
         }
     }
 
     /**
-     * Of the refusal the error is, or came from: null when it's none, or another than the last one kept
+     * Of the refusal the error is, or came from: null when it's none, or none of the last ones kept
      */
     @Nullable
     public static SabrRefusedRequest of(@Nullable Throwable error) {
-        SabrRefusedRequest refused = last;
+        List<SabrRefusedRequest> kept;
 
-        if (refused == null) {
-            return null;
+        synchronized (sKept) {
+            kept = new ArrayList<>(sKept);
         }
 
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-            if (cause == refused.error) {
-                return refused;
+            for (int i = kept.size() - 1; i >= 0; i--) {
+                if (cause == kept.get(i).error) {
+                    return kept.get(i);
+                }
             }
 
             if (cause.getCause() == cause) {
@@ -84,6 +101,8 @@ public final class SabrRefusedRequest {
      * For the tests: none kept
      */
     public static void resetForTesting() {
-        last = null;
+        synchronized (sKept) {
+            sKept.clear();
+        }
     }
 }

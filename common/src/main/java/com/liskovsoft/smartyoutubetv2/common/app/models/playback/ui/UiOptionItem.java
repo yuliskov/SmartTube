@@ -145,6 +145,13 @@ public class UiOptionItem implements OptionItem {
     }
 
     @Override
+    public void onLongPress() {
+        if (mCallback != null) {
+            mCallback.onLongPress();
+        }
+    }
+
+    @Override
     public Object getData() {
         return mData;
     }

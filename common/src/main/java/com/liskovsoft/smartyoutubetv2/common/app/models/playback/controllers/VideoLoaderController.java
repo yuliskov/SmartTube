@@ -23,9 +23,11 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.VideoActionP
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
+import com.liskovsoft.smartyoutubetv2.common.utils.MainFrontHandlerScheduler;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
+import io.reactivex.Observable;
 import io.reactivex.disposables.Disposable;
 
 public class VideoLoaderController extends BasePlayerController {
@@ -255,10 +257,7 @@ public class VideoLoaderController extends BasePlayerController {
         Utils.post(mShowProgressBar);
         disposeActions();
 
-        ServiceManager service = YouTubeServiceManager.instance();
-        service.allowRestrictedVideos(!getGeneralData().isChildModeEnabled());
-        MediaItemService mediaItemManager = service.getMediaItemService();
-        mFormatInfoAction = mediaItemManager.getFormatInfoObserve(video.videoId)
+        mFormatInfoAction = takeFormatInfoObserve(video)
                 .subscribe(this::processFormatInfo,
                            error -> {
                                getPlayer().showProgressBar(false);
@@ -329,6 +328,14 @@ public class VideoLoaderController extends BasePlayerController {
         }
 
         player.showBackground(bgImageUrl); // remove bg (if video playing) or set another bg
+
+        callListener(formatInfo);
+    }
+
+    private void callListener(MediaItemFormatInfo formatInfo) {
+        if (formatInfo != null) {
+            getMainController().onFormatInfo(formatInfo);
+        }
     }
 
     private void reloadVideo(int delayMs) {
@@ -620,5 +627,20 @@ public class VideoLoaderController extends BasePlayerController {
         if (getPlayer().getDurationMs() - getPlayer().getPositionMs() < 50_000) {
             MediaServiceManager.instance().loadFormatInfo(mSuggestionsController.getNext(), formatInfo -> {});
         }
+    }
+
+    /**
+     * The formats fetched while the engine started, once. A reload of the video fetches them again.
+     */
+    private Observable<MediaItemFormatInfo> takeFormatInfoObserve(Video video) {
+        Observable<MediaItemFormatInfo> formats = MediaServiceManager.getFormatInfoObserveNow(video.videoId, null);
+
+        // Delivered after the load returns, like a fetch: a prefetch that's done (e.g. its formats were cached) would otherwise reach
+        // the player inside onEngineInitialized, before the other controllers have had theirs. At the front of the main thread's
+        // queue: the message going on (the screen's start and resume, the controllers' onEngineInitialized) returns, and they're
+        // next. At the queue's end the ready formats of an open that starts the player screen waited behind the screen's first
+        // frames, 8-13 messages and 120-250 ms after the engine was up, on every device (XZ10DNFN 7 opens, HSF08C05 87). A fetch's,
+        // and a prefetch's still on its way, come straight from the fetch's thread (see fetchFormatInfo), not through the end first.
+        return formats.observeOn(MainFrontHandlerScheduler.instance());
     }
 }

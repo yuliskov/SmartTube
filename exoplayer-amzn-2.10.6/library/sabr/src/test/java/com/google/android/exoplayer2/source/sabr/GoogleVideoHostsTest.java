@@ -8,6 +8,12 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 public class GoogleVideoHostsTest {
     /**
      * As in the player response fixtures: the host's prefix (rr1, the mvi) differs from the fvip
@@ -18,6 +24,118 @@ public class GoogleVideoHostsTest {
     @Before
     public void setUp() {
         GoogleVideoHosts.clearFailedNetworks();
+    }
+
+    /**
+     * A new process: the networks marked failed by the run before are skipped for what's left of their 30 min, and a new mark is told
+     * to the store
+     */
+    @Test
+    public void failedNetworksOfARunBeforeAreSkippedForWhatsLeft() {
+        Map<String, Long> failedAgo = new HashMap<>();
+        failedAgo.put("sn-4gxb5u-qo3l", 6 * 60 * 1_000L);
+        failedAgo.put("sn-3c27sn7y", 31 * 60 * 1_000L);
+        List<String> told = new ArrayList<>();
+        GoogleVideoHosts.setStore(new GoogleVideoHosts.Store() {
+            @Override
+            public void onNetworkFailed(String network) {
+                told.add(network);
+            }
+
+            @Override
+            public Map<String, Long> getFailedAgoMs() {
+                return failedAgo;
+            }
+        });
+
+        assertTrue(GoogleVideoHosts.isNetworkFailed(URL));
+        assertFalse(GoogleVideoHosts.isNetworkFailed("https://r8---sn-3c27sn7y.googlevideo.com/videoplayback?itag=18"));
+
+        GoogleVideoHosts.markNetworkFailed("https://r8---sn-3c27sn7y.googlevideo.com/videoplayback?itag=18");
+
+        assertEquals(Collections.singletonList("sn-3c27sn7y"), told);
+        assertTrue(GoogleVideoHosts.isNetworkFailed("https://r8---sn-3c27sn7y.googlevideo.com/videoplayback?itag=18"));
+    }
+
+    /**
+     * C07Y4AGE: a network that hung failed again 2 min after its 30 min ran out. Each failure again within REFAIL_MEMORY_MS of the one
+     * before, its skip over, is skipped twice as long, up to MAX_FAILED_NETWORK_TTL_MS; one long after starts again at 30 min.
+     */
+    @Test
+    public void aNetworkThatFailsAgainAfterItsSkipIsSkippedLonger() {
+        long ttl = GoogleVideoHosts.FAILED_NETWORK_TTL_MS;
+        GoogleVideoHosts.markNetworkFailed(URL, 0);
+        assertEquals(ttl, GoogleVideoHosts.getSkipMs(URL));
+
+        // Asked anyway while still skipped (e.g. its other host failed too): the same length
+        GoogleVideoHosts.markNetworkFailed(URL, ttl / 2);
+        assertEquals(ttl, GoogleVideoHosts.getSkipMs(URL));
+
+        long againMs = ttl / 2 + ttl + 2 * 60 * 1_000;
+        GoogleVideoHosts.markNetworkFailed(URL, againMs);
+        assertEquals(2 * ttl, GoogleVideoHosts.getSkipMs(URL));
+
+        long at = againMs;
+
+        for (int i = 0; i < 10; i++) {
+            at += GoogleVideoHosts.getSkipMs(URL) + 1;
+            GoogleVideoHosts.markNetworkFailed(URL, at);
+        }
+
+        assertEquals(GoogleVideoHosts.MAX_FAILED_NETWORK_TTL_MS, GoogleVideoHosts.getSkipMs(URL));
+
+        GoogleVideoHosts.markNetworkFailed(URL, at + GoogleVideoHosts.REFAIL_MEMORY_MS + GoogleVideoHosts.MAX_FAILED_NETWORK_TTL_MS + 1);
+        assertEquals(ttl, GoogleVideoHosts.getSkipMs(URL));
+    }
+
+    /**
+     * Every host of a URL failed and its first is asked again (see SabrCdnSelector#forgetFailuresIfAllFailed): that says nothing of a
+     * network that fails again and again
+     */
+    @Test
+    public void aClearedNetworkStartsAgainAtItsFirstSkip() {
+        GoogleVideoHosts.markNetworkFailed(URL, 0);
+        GoogleVideoHosts.clearNetworkFailed(URL);
+        GoogleVideoHosts.markNetworkFailed(URL, 1_000);
+
+        assertEquals(GoogleVideoHosts.FAILED_NETWORK_TTL_MS, GoogleVideoHosts.getSkipMs(URL));
+    }
+
+    /**
+     * W19QGGWQ: the same network failed two days running. Its skip is kept across runs (see Store#getSkipMs): a new process skips it
+     * for what's left of it, and its next failure for twice as long.
+     */
+    @Test
+    public void aLongerSkipOfARunBeforeIsKept() {
+        long skipMs = 4 * GoogleVideoHosts.FAILED_NETWORK_TTL_MS;
+        Map<String, Long> failedAgo = Collections.singletonMap("sn-4gxb5u-qo3l", 90 * 60 * 1_000L);
+        Map<String, Long> skips = Collections.singletonMap("sn-4gxb5u-qo3l", skipMs);
+        GoogleVideoHosts.setStore(new GoogleVideoHosts.Store() {
+            @Override
+            public void onNetworkFailed(String network) {
+            }
+
+            @Override
+            public Map<String, Long> getFailedAgoMs() {
+                return failedAgo;
+            }
+
+            @Override
+            public Map<String, Long> getSkipMs() {
+                return skips;
+            }
+        });
+
+        // 90 min into a 2 h skip
+        assertTrue(GoogleVideoHosts.isNetworkFailed(URL));
+        assertEquals(skipMs, GoogleVideoHosts.getSkipMs(URL));
+    }
+
+    @Test
+    public void networkOfAHost() {
+        assertEquals("sn-4gxb5u-qo3l", GoogleVideoHosts.getNetwork("rr1---sn-4gxb5u-qo3l.googlevideo.com"));
+        assertNull(GoogleVideoHosts.getNetwork("www.youtube.com"));
+        assertNull(GoogleVideoHosts.getNetwork(null));
     }
 
     @Test
@@ -113,5 +231,140 @@ public class GoogleVideoHostsTest {
 
         assertFalse(GoogleVideoHosts.isNetworkFailed("https://redirector.googlevideo.com/videoplayback"));
         assertFalse(GoogleVideoHosts.isNetworkFailed("https://example.com/videoplayback"));
+    }
+
+    /**
+     * WE0VWJ64: the same network redirected video after video ("network redirected 2 s ago"), and nothing kept where to
+     */
+    @Test
+    public void aNetworkThatRedirectedSaysWhereItsStreamsEndedUp() {
+        assertNull(GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-a"), 1_000));
+
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-a"), url("rr4", "sn-b"), 1_000);
+
+        // Any host of the network, whatever its request's parameters
+        GoogleVideoHosts.Redirected end = GoogleVideoHosts.getRedirectEnd(url("rr7", "sn-a") + "&rn=3", 13_000);
+        assertEquals("sn-a", end.fromNetwork);
+        assertEquals("sn-b", end.network);
+        assertEquals(12_000, end.agoMs);
+        // Where it ended up didn't redirect
+        assertNull(GoogleVideoHosts.getRedirectEnd(url("rr4", "sn-b"), 13_000));
+    }
+
+    /**
+     * Its starts' init requests were redirected one to three times in a row: the last network is where they ended up
+     */
+    @Test
+    public void redirectsInARowEndAtTheLastNetwork() {
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-a"), url("rr1", "sn-b"), 1_000);
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-b"), url("rr1", "sn-c"), 1_500);
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-c"), url("rr1", "sn-d"), 2_000);
+
+        GoogleVideoHosts.Redirected end = GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-a"), 3_000);
+
+        assertEquals("sn-d", end.network);
+        assertEquals(2_000, end.agoMs); // the first network's
+        assertEquals("sn-d", GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-b"), 3_000).network);
+    }
+
+    @Test
+    public void redirectsThatComeBackRoundOrGoOnHaveNoEnd() {
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-a"), url("rr1", "sn-b"), 1_000);
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-b"), url("rr1", "sn-a"), 1_500);
+
+        assertNull(GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-a"), 2_000));
+
+        GoogleVideoHosts.clearFailedNetworks();
+        String[] networks = {"sn-a", "sn-b", "sn-c", "sn-d", "sn-e", "sn-f"};
+
+        for (int i = 0; i + 1 < networks.length; i++) {
+            GoogleVideoHosts.markNetworkRedirected(url("rr1", networks[i]), url("rr1", networks[i + 1]), 1_000);
+        }
+
+        // Five in a row: further than it's followed
+        assertNull(GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-a"), 2_000));
+        assertEquals("sn-f", GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-b"), 2_000).network);
+    }
+
+    @Test
+    public void aRedirectIsForgottenAfterAWhile() {
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-a"), url("rr1", "sn-b"), 1_000);
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-b"), url("rr1", "sn-c"), 1_000 + GoogleVideoHosts.REDIRECT_TTL_MS);
+
+        // Both still hold: through the second
+        assertEquals("sn-c", GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-a"), 1_000 + GoogleVideoHosts.REDIRECT_TTL_MS).network);
+        // The first one's time is up: nothing known of its network. The second's still holds.
+        assertNull(GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-a"), 1_001 + GoogleVideoHosts.REDIRECT_TTL_MS));
+        assertEquals("sn-c", GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-b"), 1_001 + GoogleVideoHosts.REDIRECT_TTL_MS).network);
+    }
+
+    /**
+     * To another server of the same network, or to or from a host that names none: nothing of networks
+     */
+    @Test
+    public void aRedirectWithinANetworkOrWithoutOneIsntKept() {
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-a"), url("rr5", "sn-a"), 1_000);
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-a"), "https://redirector.googlevideo.com/videoplayback", 1_000);
+        GoogleVideoHosts.markNetworkRedirected(null, url("rr1", "sn-b"), 1_000);
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-a"), null, 1_000);
+
+        assertNull(GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-a"), 2_000));
+        assertNull(GoogleVideoHosts.getRedirectEnd("https://www.youtube.com/watch", 2_000));
+        assertNull(GoogleVideoHosts.getRedirectEnd(null, 2_000));
+    }
+
+    /**
+     * A stream started on its other host for a redirect is told once, with its first request to that host
+     */
+    @Test
+    public void aRedirectFollowedIsToldOnceToItsHostsFirstRequest() {
+        GoogleVideoHosts.markNetworkRedirected(url("rr1", "sn-a"), url("rr4", "sn-b"));
+        GoogleVideoHosts.Redirected end = GoogleVideoHosts.getRedirectEnd(url("rr1", "sn-a"));
+
+        GoogleVideoHosts.onRedirectFollowed(url("r8", "sn-b"), end);
+
+        assertNull(GoogleVideoHosts.pollRedirectFollowed(url("rr1", "sn-a")));
+        assertEquals("sn-a", GoogleVideoHosts.pollRedirectFollowed(url("R8", "sn-b") + "&rn=1").fromNetwork);
+        assertNull(GoogleVideoHosts.pollRedirectFollowed(url("r8", "sn-b")));
+    }
+
+    /**
+     * PEXQ65WF #18, #19: a crawl reload's new formats went straight back to the server left. Its network is avoided for a few minutes.
+     */
+    @Test
+    public void aNetworkLeftForItsCrawlIsAvoidedForAFewMinutes() {
+        String left = url("rr1", "sn-a");
+        GoogleVideoHosts.markNetworkAvoided(left, 1_000);
+
+        assertTrue(GoogleVideoHosts.isNetworkAvoided(left, 1_000 + GoogleVideoHosts.AVOIDED_TTL_MS - 1));
+        assertFalse(GoogleVideoHosts.isNetworkAvoided(url("rr1", "sn-b"), 1_000));
+        assertFalse(GoogleVideoHosts.isNetworkAvoided(left, 1_000 + GoogleVideoHosts.AVOIDED_TTL_MS));
+        // Not a failed one: its requests aren't skipped for it
+        assertFalse(GoogleVideoHosts.isNetworkFailed(left));
+    }
+
+    /**
+     * SABR's redirect onto the avoided network goes to the redirect URL's other host, when that's another network than the one that
+     * redirected
+     */
+    @Test
+    public void aRedirectOntoAnAvoidedNetworkGoesToItsOtherHost() {
+        String to = url("rr1", "sn-a");
+
+        assertEquals(to, GoogleVideoHosts.avoidRedirect(url("rr2", "sn-c"), to));
+
+        GoogleVideoHosts.markNetworkAvoided(to);
+
+        assertEquals("r8---sn-b.googlevideo.com", GoogleVideoHosts.getHost(GoogleVideoHosts.avoidRedirect(url("rr2", "sn-c"), to)));
+        // Its other host is the network that redirected: its server would send the stream on again
+        assertEquals(to, GoogleVideoHosts.avoidRedirect(url("rr2", "sn-b"), to));
+
+        // Or one that failed lately
+        GoogleVideoHosts.markNetworkFailed(url("rr3", "sn-b"));
+        assertEquals(to, GoogleVideoHosts.avoidRedirect(url("rr2", "sn-c"), to));
+    }
+
+    private static String url(String server, String network) {
+        return "https://" + server + "---" + network + ".googlevideo.com/videoplayback?mn=sn-a%2Csn-b&fvip=8";
     }
 }

@@ -274,7 +274,7 @@ public class SuggestionsController extends BasePlayerController {
                             // Usual errors here is something with title parsing
                             String message = error.getMessage();
                             Log.e(TAG, "loadSuggestions error: %s", message);
-                            if (!Helpers.containsAny(message, "fromNullable result is null")) {
+                            if (!Helpers.containsAny(message, RxHelper.NULL_RESULT)) {
                                 MessageHelpers.showLongMessage(getContext(), "loadSuggestions error: %s", message);
                             }
                             error.printStackTrace();

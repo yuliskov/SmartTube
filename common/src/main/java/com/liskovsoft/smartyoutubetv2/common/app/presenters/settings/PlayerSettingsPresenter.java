@@ -2,7 +2,10 @@ package com.liskovsoft.smartyoutubetv2.common.app.presenters.settings;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.os.Build.VERSION;
 import android.util.Pair;
+
+import com.liskovsoft.leanbackassistant.channels.UpdateChannelsWorker;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
@@ -433,9 +436,9 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerTweaksData.setRememberPositionOfShortVideosEnabled(option.isSelected()),
                 mPlayerTweaksData.isRememberPositionOfShortVideosEnabled()));
 
-        options.add(UiOptionItem.from(getContext().getString(R.string.player_speed_button_old_behavior),
-                option -> mPlayerTweaksData.setSpeedButtonOldBehaviorEnabled(option.isSelected()),
-                mPlayerTweaksData.isSpeedButtonOldBehaviorEnabled()));
+        options.add(UiOptionItem.from(getContext().getString(R.string.queue_respects_playback_mode),
+                option -> mPlayerTweaksData.setQueueRespectsPlaybackMode(option.isSelected()),
+                mPlayerTweaksData.isQueueRespectsPlaybackMode()));
 
         options.add(UiOptionItem.from(getContext().getString(R.string.player_show_clock),
                 option -> mPlayerData.setClockEnabled(option.isSelected()),
@@ -486,9 +489,9 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerTweaksData.setRealChannelIconEnabled(option.isSelected()),
                 mPlayerTweaksData.isRealChannelIconEnabled()));
 
-        options.add(UiOptionItem.from(getContext().getString(R.string.queue_respects_playback_mode),
-                option -> mPlayerTweaksData.setQueueRespectsPlaybackMode(option.isSelected()),
-                mPlayerTweaksData.isQueueRespectsPlaybackMode()));
+        options.add(UiOptionItem.from(getContext().getString(R.string.player_speed_button_old_behavior),
+                option -> mPlayerTweaksData.setSpeedButtonOldBehaviorEnabled(option.isSelected()),
+                mPlayerTweaksData.isSpeedButtonOldBehaviorEnabled()));
 
         settingsPresenter.appendCheckedCategory(getContext().getString(R.string.player_other), options);
     }
@@ -647,9 +650,18 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerTweaksData.setKeepFinishedActivityEnabled(option.isSelected()),
                 mPlayerTweaksData.isKeepFinishedActivityEnabled()));
 
-        options.add(UiOptionItem.from(getContext().getString(R.string.disable_channels_service),
-                option -> GlobalPreferences.instance(getContext()).setChannelsServiceEnabled(!option.isSelected()),
-                !GlobalPreferences.instance(getContext()).isChannelsServiceEnabled()));
+        if (VERSION.SDK_INT >= 21) {
+            options.add(UiOptionItem.from(getContext().getString(R.string.disable_channels_service),
+                    option -> {
+                        if (!option.isSelected()) {
+                            UpdateChannelsWorker.schedule(getContext());
+                        } else {
+                            UpdateChannelsWorker.cancel(getContext());
+                        }
+                        GlobalPreferences.instance(getContext()).setChannelsServiceEnabled(!option.isSelected());
+                    },
+                    !GlobalPreferences.instance(getContext()).isChannelsServiceEnabled()));
+        }
 
         options.add(UiOptionItem.from(getContext().getString(R.string.hide_settings_section),
                 option -> {

@@ -55,7 +55,10 @@ public class ExoPlayerInitializer {
         //trackSelector.setParameters(trackSelector.buildUponParameters().setTunnelingAudioSessionId(C.generateAudioSessionIdV21(context)));
 
         // Old initializer
-        SimpleExoPlayer player = ExoPlayerFactory.newSimpleInstance(context, renderersFactory, trackSelector, loadControl);
+        TimedLoadControl timedLoadControl = new TimedLoadControl(loadControl, mMaxBufferBytes);
+        SimpleExoPlayer player = ExoPlayerFactory.newSimpleInstance(context, renderersFactory, trackSelector, timedLoadControl);
+        // Told when the player buffers with play asked: a hold is let through then (see TimedLoadControl#isStarvedLoad)
+        player.addListener(timedLoadControl);
 
         // New initializer
         //SimpleExoPlayer player = ExoPlayerFactory.newSimpleInstance(
@@ -112,6 +115,10 @@ public class ExoPlayerInitializer {
         int bufferForPlaybackMs = 2_500;
         int bufferForPlaybackAfterRebufferMs = 5_000;
 
+        // The samples from the keyframe before the position are kept: a resume goes back to it inside the buffer, rather than loading
+        // its segment again (see ExoPlayerController#setResumePositionMs). Up to a keyframe interval of video played.
+        baseBuilder.setBackBuffer(0, true);
+
         switch (mPlayerData.getVideoBufferType()) {
             case PlayerData.BUFFER_HIGHEST:
                 minBufferMs = 50_000;
@@ -141,6 +148,9 @@ public class ExoPlayerInitializer {
 
         baseBuilder
                 .setBufferDurationsMs(minBufferMs, maxBufferMs, bufferForPlaybackMs, bufferForPlaybackAfterRebufferMs);
+
+        // A live stream's start at its head needs a segment more than these (see LiveStartBuffer)
+        LiveStartBuffer.onLimits(bufferForPlaybackMs, bufferForPlaybackAfterRebufferMs);
 
         // Decrease buffer size?
         //baseBuilder.setAllocator(new DefaultAllocator(true, 16 * 1024));

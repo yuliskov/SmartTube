@@ -66,8 +66,26 @@ public class DefaultSabrChunkSourceLiveTest {
         assertTrue(out.chunk instanceof ContainerMediaChunk);
         VideoPlaybackAbrRequest request = VideoPlaybackAbrRequest.parseFrom(out.chunk.dataSpec.httpBody);
         assertEquals((LIVE_POSITION_US + START_SEGMENT_TIME_US) / 1_000, request.getClientAbrState().getPlayerTimeMs());
-        // On the timeline, not the media's: the player's buffered duration is computed from it
-        assertEquals(LIVE_POSITION_US, ((MediaChunk) out.chunk).startTimeUs);
+        // On the timeline, not the media's: the player's buffered duration is computed from it. Just before the position: one at it is
+        // taken by ChunkSampleStream for a reset to a chunk boundary, and the samples before the position aren't decode-only
+        // (SGR8A33E #4: a live start's video from its keyframe rendered late, 275 frames dropped)
+        assertEquals(LIVE_POSITION_US - 1, ((MediaChunk) out.chunk).startTimeUs);
+    }
+
+    /**
+     * No segment of the format received yet (a live init chunk stops at its first sample, see SabrExtractorInput, before the media segment
+     * that tells it): the first media chunk is a segment long. 5 s for 1-2 s segments read 3 s buffered that weren't, and the player
+     * started on them.
+     */
+    @Test
+    public void aLiveStreamsFirstChunkIsASegmentLong() throws Exception {
+        ChunkHolder out = new ChunkHolder();
+
+        source(liveManifest(2, audio()), 0, new FailingDataSource())
+                .getNextChunk(LIVE_POSITION_US, LIVE_POSITION_US, Collections.emptyList(), out);
+
+        assertTrue(out.chunk instanceof ContainerMediaChunk);
+        assertEquals(2_000_000, ((MediaChunk) out.chunk).getDurationUs());
     }
 
     @Test
@@ -168,6 +186,63 @@ public class DefaultSabrChunkSourceLiveTest {
         } catch (InterruptedIOException expected) {
             assertTrue(Thread.interrupted());
         }
+    }
+
+    /**
+     * A live stream's request behind its head comes as fast as the connection goes, and is watched for a crawl as a video's is
+     * (XZ10DNFN #1: 16 s behind the live end, one response at 563 kbps of 2056 for 16.8 s, left uncut)
+     */
+    @Test
+    public void aLiveRequestBehindTheHeadIsFlaggedAtLineSpeed() {
+        int behind = DefaultSabrChunkSource.LIVE_LINE_SPEED_MIN_SEGMENTS_BEHIND;
+
+        assertEquals(DataSpec.FLAG_MEDIA_AT_LINE_SPEED, DefaultSabrChunkSource.getMediaRequestFlags(true, false, 100, 100 + behind));
+        assertEquals(DataSpec.FLAG_MEDIA_AT_LINE_SPEED, DefaultSabrChunkSource.getMediaRequestFlags(true, false, 100, 108));
+    }
+
+    /**
+     * At its head, or within a response's segments of it, the server may hold the request till the segment exists: never watched
+     */
+    @Test
+    public void aLiveRequestAtOrNearTheHeadIsntFlagged() {
+        int behind = DefaultSabrChunkSource.LIVE_LINE_SPEED_MIN_SEGMENTS_BEHIND;
+
+        assertEquals(0, DefaultSabrChunkSource.getMediaRequestFlags(true, false, 100, 100)); // asks for the one after the head
+        assertEquals(0, DefaultSabrChunkSource.getMediaRequestFlags(true, false, 100, 101));
+        assertEquals(0, DefaultSabrChunkSource.getMediaRequestFlags(true, false, 100, 100 + behind - 1));
+        assertEquals(0, DefaultSabrChunkSource.getMediaRequestFlags(true, false, 100, 99)); // a head older than what came
+    }
+
+    /**
+     * Which segment a seek brings isn't known, nor how far a request is behind before the server said its head or a segment came
+     */
+    @Test
+    public void aLiveSeekOrOneWithNoHeadKnownIsntFlagged() {
+        assertEquals(0, DefaultSabrChunkSource.getMediaRequestFlags(true, true, 100, 200));
+        assertEquals(0, DefaultSabrChunkSource.getMediaRequestFlags(true, true, -1, 200));
+        assertEquals(0, DefaultSabrChunkSource.getMediaRequestFlags(true, false, -1, 200));
+        assertEquals(0, DefaultSabrChunkSource.getMediaRequestFlags(true, false, 100, -1));
+    }
+
+    @Test
+    public void aVideosRequestsKeepTheirFlags() {
+        assertEquals(DataSpec.FLAG_MEDIA_AT_LINE_SPEED, DefaultSabrChunkSource.getMediaRequestFlags(false, false, -1, -1));
+        assertEquals(DataSpec.FLAG_MEDIA_AT_LINE_SPEED | DataSpec.FLAG_AFTER_SEEK,
+                DefaultSabrChunkSource.getMediaRequestFlags(false, true, -1, -1));
+    }
+
+    /**
+     * A live stream's first request after a seek is made with no flags: not sent again (see the app's SabrInitRetryDataSource), not
+     * watched for a crawl
+     */
+    @Test
+    public void aLiveSeeksRequestHasNoFlags() {
+        ChunkHolder out = new ChunkHolder();
+
+        source(liveManifest(2, audio()), 0, new FailingDataSource())
+                .getNextChunk(LIVE_POSITION_US, LIVE_POSITION_US, Collections.emptyList(), out);
+
+        assertEquals(0, out.chunk.dataSpec.flags);
     }
 
     /**

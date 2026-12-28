@@ -43,7 +43,9 @@ import com.liskovsoft.sharedutils.okhttp.OkHttpManager;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.errors.DashDefaultLoadErrorHandlingPolicy;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.errors.SabrDefaultLoadErrorHandlingPolicy;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.errors.TrackErrorFixer;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.LiveStartBuffer;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.SabrLiveHeadFetcher;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.SabrSessionRefresher;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.googlecommon.common.helpers.DefaultHeaders;
@@ -71,6 +73,7 @@ public class ExoMediaSourceFactory {
     private static final String HLS_PLAYLIST_EXTENSION = "m3u8";
     private static final boolean USE_BANDWIDTH_METER = false;
     private TrackErrorFixer mTrackErrorFixer;
+    private SabrSessionRefresher.Listener mStreamsRefreshListener;
     private DataSource.Factory mMediaDataSourceFactory;
     private DataSource.Factory mSabrMediaDataSourceFactory;
 
@@ -198,13 +201,24 @@ public class ExoMediaSourceFactory {
     }
 
     private MediaSource buildSabrMediaSource(MediaItemFormatInfo formatInfo) {
+        SabrManifest manifest = getSabrManifest(formatInfo);
+        // A live stream's start buffers a segment more when its server plays it at one position only (see LiveStartBuffer)
+        LiveStartBuffer.onSource(manifest.isLive() ? manifest.liveSegmentTargetDurationSec * C.MICROS_PER_SECOND : C.TIME_UNSET,
+                manifest.isPinnedToLiveEdge());
+
+        // The server asks for the player response again, e.g. as the session expires about 6 h into a video: a new one is swapped in
+        // while the video plays
+        if (formatInfo.getVideoId() != null) {
+            manifest.setSessionRefresher(new SabrSessionRefresher(formatInfo.getVideoId(), mStreamsRefreshListener));
+        }
+
         // Are you using FrameworkSampleSource or ExtractorSampleSource when you build your player?
         SabrMediaSource sabrSource = new SabrMediaSource.Factory(
                 getSabrChunkSourceFactory(),
                 null
         )
                 .setLoadErrorHandlingPolicy(new SabrDefaultLoadErrorHandlingPolicy())
-                .createMediaSource(getSabrManifest(formatInfo));
+                .createMediaSource(manifest);
         if (mTrackErrorFixer != null) {
             sabrSource.addEventListener(Utils.sHandler, mTrackErrorFixer);
         }
@@ -370,6 +384,13 @@ public class ExoMediaSourceFactory {
 
     public void setTrackErrorFixer(TrackErrorFixer trackErrorFixer) {
         mTrackErrorFixer = trackErrorFixer;
+    }
+
+    /**
+     * Told the formats of a SABR stream's new session, once swapped in (see SabrSessionRefresher)
+     */
+    public void setStreamsRefreshListener(SabrSessionRefresher.Listener listener) {
+        mStreamsRefreshListener = listener;
     }
 
     public void release() {

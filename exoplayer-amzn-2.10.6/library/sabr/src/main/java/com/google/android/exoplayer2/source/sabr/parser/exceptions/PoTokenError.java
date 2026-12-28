@@ -18,12 +18,13 @@ public class PoTokenError extends SabrStreamError {
         this.status = status;
     }
 
-    /**
-     * INVALID - SABR server rejected the poToken<br/>
-     * PENDING, PENDING_MISSING - SABR server stopped sending media pending the poToken's attestation<br/>
-     * PENDING_MISSING - SABR server requires a poToken
-     */
     private static String getMessage(PoTokenStatus status) {
-        return "PoToken error: " + status;
+        if (status == PoTokenStatus.INVALID) {
+            return "SABR server rejected the poToken";
+        } else if (status == PoTokenStatus.PENDING || status == PoTokenStatus.PENDING_MISSING) {
+            return "SABR server stopped sending media pending the poToken's attestation";
+        }
+
+        return "SABR server requires a poToken";
     }
 }

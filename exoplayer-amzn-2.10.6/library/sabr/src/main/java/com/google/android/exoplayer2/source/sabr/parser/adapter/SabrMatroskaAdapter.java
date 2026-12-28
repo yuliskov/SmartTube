@@ -36,7 +36,12 @@ public class SabrMatroskaAdapter extends MatroskaExtractor {
 
         try {
             extractorInput.init(input);
-            result = super.read(extractorInput, seekPosition);
+            int read = super.read(extractorInput, seekPosition);
+
+            // A live stream's init response that gave a sample: its formats came, the rest isn't read (see
+            // SabrExtractorInput#endInitResponseAtSample). Kept apart till that returns: a backoff it throws leaves the result
+            // unset, so the input is disposed below.
+            result = read == RESULT_CONTINUE && extractorInput.endInitResponseAtSample() ? RESULT_END_OF_INPUT : read;
         } catch (SabrReloadPlayerError | SabrBackoffError | PoTokenError | SabrProtocolError e) {
             // Swallowed below, a SabrProtocolError ended the chunk as if it had loaded, empty, and the app never heard of it
             Log.e(TAG, "Propagating SABR control signal: %s", e.getMessage());

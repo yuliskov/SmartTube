@@ -85,7 +85,12 @@ public class SabrFragmentedMp4Adapter extends FragmentedMp4Extractor {
 
         try {
             extractorInput.init(input);
-            result = super.read(extractorInput, seekPosition);
+            int read = super.read(extractorInput, seekPosition);
+
+            // A live stream's init response that gave a sample: its formats came, the rest isn't read (see
+            // SabrExtractorInput#endInitResponseAtSample). Kept apart till that returns: a backoff it throws leaves the result
+            // unset, so the input is disposed below.
+            result = read == RESULT_CONTINUE && extractorInput.endInitResponseAtSample() ? RESULT_END_OF_INPUT : read;
         } catch (IOException | IllegalStateException e) {
             IOException connectionError = SabrStream.getConnectionError(e);
 

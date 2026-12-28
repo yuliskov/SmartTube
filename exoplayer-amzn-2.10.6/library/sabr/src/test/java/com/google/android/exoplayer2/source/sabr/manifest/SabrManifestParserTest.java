@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.source.sabr.parser.SabrStream;
+import com.google.android.exoplayer2.source.sabr.protos.videostreaming.StreamerContext.ClientName;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.VideoPlaybackAbrRequest;
 import com.google.android.exoplayer2.util.MimeTypes;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat;
@@ -21,6 +22,7 @@ import com.google.protobuf.ByteString;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Locale;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -63,6 +65,28 @@ public class SabrManifestParserTest {
         assertEquals(subtitle.getBaseUrl(), representation.baseUrl);
         assertEquals(MimeTypes.TEXT_VTT, representation.format.containerMimeType);
         assertEquals(1, representation.getIndex().getSegmentCount(60_000_000));
+    }
+
+    /**
+     * The iOS client's name is "iOS": on a Turkish device its upper case was "İOS" (dotted capital I), which no ClientName is, and
+     * every SABR start with it threw
+     */
+    @Test
+    public void theClientNameIsUpperCasedTheSameInAnyLocale() {
+        Locale defaultLocale = Locale.getDefault();
+        MediaItemFormatInfo.ClientInfo clientInfo = mock(MediaItemFormatInfo.ClientInfo.class);
+        when(clientInfo.getClientName()).thenReturn("iOS");
+        when(clientInfo.getClientVersion()).thenReturn("test");
+        when(clientInfo.getOsName()).thenReturn("iPhone");
+        when(clientInfo.getOsVersion()).thenReturn("");
+
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+
+            assertEquals(ClientName.IOS, SabrManifestParser.createClientInfo(clientInfo).getClientName());
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
     }
 
     /**

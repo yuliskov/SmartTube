@@ -24,8 +24,6 @@ import com.google.android.exoplayer2.Timeline;
 import com.google.android.exoplayer2.decoder.DecoderCounters;
 import com.google.android.exoplayer2.mediacodec.MediaCodecInfo;
 import com.google.android.exoplayer2.source.TrackGroupArray;
-import com.google.android.exoplayer2.source.dash.manifest.DashManifest;
-import com.google.android.exoplayer2.source.sabr.manifest.SabrManifest;
 import com.google.android.exoplayer2.trackselection.TrackSelectionArray;
 import com.liskovsoft.sharedutils.cronet.CronetManager;
 import com.liskovsoft.sharedutils.helpers.AppInfoHelpers;
@@ -34,8 +32,10 @@ import com.liskovsoft.sharedutils.helpers.FileHelpers;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.querystringparser.UrlQueryStringFactory;
 import com.liskovsoft.smartyoutubetv2.common.R;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants;
 import com.liskovsoft.smartyoutubetv2.common.autoframerate.internal.DisplayHolder.Mode;
 import com.liskovsoft.smartyoutubetv2.common.autoframerate.internal.UhdHelper;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.controller.ExoPlayerController;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.ExoUtils;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
@@ -66,6 +66,7 @@ public final class DebugInfoManager implements Runnable, Player.EventListener {
     private final SimpleExoPlayer mPlayer;
     private final ViewGroup mDebugViewGroup;
     private final ExoPlayerInitializer mPlayerInitializer;
+    private final ExoPlayerController mPlayerController;
     private final Context mContext;
 
     private boolean mStarted;
@@ -82,11 +83,12 @@ public final class DebugInfoManager implements Runnable, Player.EventListener {
      * @param player      The {@link SimpleExoPlayer} from which debug information should be obtained.
      * @param playerInitializer The {@link ExoPlayerInitializer} from which debug information should be obtained.
      */
-    public DebugInfoManager(ViewGroup debugViewGroup, SimpleExoPlayer player, ExoPlayerInitializer playerInitializer) {
+    public DebugInfoManager(ViewGroup debugViewGroup, SimpleExoPlayer player, ExoPlayerInitializer playerInitializer, ExoPlayerController playerController) {
         mContext = debugViewGroup.getContext();
         mDebugViewGroup = debugViewGroup;
         mPlayer = player;
         mPlayerInitializer = playerInitializer;
+        mPlayerController = playerController;
         mTextSize = mContext.getResources().getDimension(R.dimen.debug_text_size);
         mAppVersion = String.format("%s version", mContext.getString(R.string.app_name));
         inflate();
@@ -374,16 +376,20 @@ public final class DebugInfoManager implements Runnable, Player.EventListener {
         String engine = playerTweaksData.getPlayerDataSource() == PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP ? "OkHttp" :
                 playerTweaksData.getPlayerDataSource() == PlayerTweaksData.PLAYER_DATA_SOURCE_CRONET
                         && CronetManager.getEngine(mContext) != null ? "Cronet" : "Default";
-        String protocol;
-        Object manifest = mPlayer.getCurrentManifest();
-        if (manifest == null) {
-            protocol = "NONE";
-        } else if (manifest instanceof DashManifest) {
-            protocol = "DASH";
-        } else if (manifest instanceof SabrManifest) {
-            protocol = "SABR";
-        } else {
-            protocol = "HLS";
+        String protocol = "UNDEFINED";
+        switch (mPlayerController.getProtocol()) {
+            case PlayerConstants.PROTOCOL_NONE:
+                protocol = "NONE";
+                break;
+            case PlayerConstants.PROTOCOL_DASH:
+                protocol = "DASH";
+                break;
+            case PlayerConstants.PROTOCOL_SABR:
+                protocol = "SABR";
+                break;
+            case PlayerConstants.PROTOCOL_HLS:
+                protocol = "HLS";
+                break;
         }
         appendRow("ExoPlayer", "engine=" + engine + ";protocol=" + protocol);
         //appendRow("Cronet version", ApiVersion.getCronetVersion());
