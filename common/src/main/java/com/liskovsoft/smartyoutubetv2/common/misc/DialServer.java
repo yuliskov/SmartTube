@@ -879,7 +879,9 @@ public class DialServer {
         }
 
         String signature() {
-            return networkInterface.getName() + "#" + networkInterface.getIndex() + ":" +
+            int index = Build.VERSION.SDK_INT >= 19 ? networkInterface.getIndex() : -1;
+
+            return networkInterface.getName() + "#" + index + ":" +
                     address.getHostAddress() + "/" + prefixLength;
         }
     }
