@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_close">關閉</string>
+    <string name="empty_directory_hint">空目錄</string>
+    <string name="type_archive">壓縮檔</string>
+    <string name="type_certificate">憑證</string>
+    <string name="type_directory">目錄</string>
+    <string name="type_document">檔案</string>
+    <string name="type_drawing">圖片</string>
+    <string name="type_excel">試算表</string>
+    <string name="type_image">影像</string>
+    <string name="type_music">音樂</string>
+    <string name="type_video">影片</string>
+    <string name="type_pdf">PDF 文件</string>
+    <string name="type_power_point">簡報</string>
+    <string name="type_word">文件</string>
+</resources>
