@@ -230,6 +230,7 @@ public class SearchSupportFragment extends Fragment {
     private boolean mIsKeyboardAutoShowEnabled;
     private boolean mIsKeyboardFixEnabled;
     private boolean mIsTypingCorrectionDisabled;
+    private boolean mIsVoiceSearchDisabled;
 
     private SpeechRecognizer mSpeechRecognizer;
 
@@ -414,6 +415,7 @@ public class SearchSupportFragment extends Fragment {
                 previousListener.onFocusChange(v, focused);
             }
         });
+        updateSpeechOrbVisibility();
 
         // End MOD
 
@@ -551,6 +553,12 @@ public class SearchSupportFragment extends Fragment {
      * when fragment is created.
      */
     public void startRecognition() {
+        // MOD: voice search disabled by the user
+        if (mIsVoiceSearchDisabled) {
+            focusOnSearchField();
+            return;
+        }
+
         if (isResumed()) {
             startRecognitionInt();
         } else {
@@ -820,6 +828,20 @@ public class SearchSupportFragment extends Fragment {
 
     protected void setTypingCorrectionDisabled(boolean disable) {
         mIsTypingCorrectionDisabled = disable;
+    }
+
+    protected void setVoiceSearchDisabled(boolean disable) {
+        mIsVoiceSearchDisabled = disable;
+        updateSpeechOrbVisibility();
+    }
+
+    /**
+     * MOD: hide voice button, so Up from the results moves focus straight to the search field
+     */
+    private void updateSpeechOrbVisibility() {
+        if (mSpeechOrbView != null) {
+            mSpeechOrbView.setVisibility(mIsVoiceSearchDisabled ? View.GONE : View.VISIBLE);
+        }
     }
 
     protected void showListening() {

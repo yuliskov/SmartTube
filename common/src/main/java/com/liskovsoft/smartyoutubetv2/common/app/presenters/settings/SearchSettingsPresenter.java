@@ -78,6 +78,10 @@ public class SearchSettingsPresenter extends BasePresenter<Void> {
                 option -> mSearchData.setTempBackgroundModeEnabled(option.isSelected()),
                 mSearchData.isTempBackgroundModeEnabled()));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.disable_voice_search),
+                option -> mSearchData.setVoiceSearchDisabled(option.isSelected()),
+                mSearchData.isVoiceSearchDisabled()));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.instant_voice_search),
                 option -> mSearchData.setInstantVoiceSearchEnabled(option.isSelected()),
                 mSearchData.isInstantVoiceSearchEnabled()));
