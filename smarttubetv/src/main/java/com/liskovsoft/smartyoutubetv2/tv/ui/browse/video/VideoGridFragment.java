@@ -54,7 +54,7 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
         }
 
         mMainPresenter = getMainPresenter();
-        mCardPresenter = isShorts() ? new ShortsCardPresenter() : new VideoCardPresenter();
+        mCardPresenter = createCardPresenter();
         mBackgroundManager = ((LeanbackActivity) getActivity()).getBackgroundManager();
         mVideoGridScale = MainUIData.instance(getActivity()).getVideoGridScale();
 
@@ -69,6 +69,19 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
 
     protected VideoGroupPresenter getMainPresenter() {
         return BrowsePresenter.instance(getContext());
+    }
+
+    protected VideoCardPresenter createCardPresenter() {
+        return isShorts() ? new ShortsCardPresenter() : new VideoCardPresenter();
+    }
+
+    /**
+     * Called before the presenter is set. Subclasses may change its settings.
+     */
+    protected void onGridPresenterCreated(VerticalGridPresenter presenter) {
+    }
+
+    protected void onVideoSelected(Video item) {
     }
 
     private void setupEventListeners() {
@@ -94,6 +107,7 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
                 GridFragmentHelper.getMaxColsNum(getContext(), isShorts() ? R.dimen.shorts_card_width : R.dimen.card_width, mVideoGridScale)
         );
         presenter.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
+        onGridPresenterCreated(presenter);
         setGridPresenter(presenter);
 
         if (mGridAdapter == null) {
@@ -280,6 +294,8 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             if (item instanceof Video) {
                 mBackgroundManager.setBackgroundFrom((Video) item);
+
+                onVideoSelected((Video) item);
 
                 mMainPresenter.onVideoItemSelected((Video) item);
 

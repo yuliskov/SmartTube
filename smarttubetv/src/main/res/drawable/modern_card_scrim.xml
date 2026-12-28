@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modern card: darkens the bottom of the thumbnail under the title -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="@color/modern_card_scrim_start"
+        android:endColor="@color/modern_card_scrim_end" />
+</shape>

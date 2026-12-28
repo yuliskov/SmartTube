@@ -237,6 +237,8 @@ public class VideoPlayerGlue extends MaxControlsVideoPlayerGlue<PlayerAdapter> i
         if (mPlayerTweaksData.isPlayerButtonEnabled(PlayerTweaksData.PLAYER_BUTTON_VIDEO_STATS)) {
             adapter.add(mActions.get(R.id.action_video_stats));
         }
+
+        arrangeModernActions(adapter, mActions);
     }
 
     @Override
@@ -453,6 +455,8 @@ public class VideoPlayerGlue extends MaxControlsVideoPlayerGlue<PlayerAdapter> i
             notifyActionChanged(
                     action,
                     (ArrayObjectAdapter) getControlsRow().getSecondaryActionsAdapter());
+
+            onActionChanged(action);
         }
     }
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Channels section of the modern layout: list of the channels as an avatar rail (see ChannelRailView) -->
+<com.liskovsoft.smartyoutubetv2.tv.ui.widgets.ChannelRailView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:lb="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/browse_grid1"
+    android:layout_width="@dimen/modern_channel_rail_view_width"
+    android:layout_height="match_parent"
+    android:layout_gravity="top|start"
+    android:layout_marginTop="@dimen/modern_channel_rail_top"
+    android:layout_marginBottom="@dimen/modern_channel_rail_margin"
+    android:clipToPadding="false"
+    android:clipChildren="false"
+    lb:columnWidth="wrap_content"
+    style="?attr/itemsVerticalGridStyle"/>

@@ -90,6 +90,9 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
             MENU_ITEM_MOVE_SECTION_UP, MENU_ITEM_MOVE_SECTION_DOWN, MENU_ITEM_RENAME_SECTION, MENU_ITEM_UPDATE_CHECK
     };
     public static final long UI_TWEAK_DEFAULT = UI_TWEAK_ROUNDED_CORNERS;
+    public static final int LAYOUT_STYLE_CLASSIC = 0;
+    public static final int LAYOUT_STYLE_MODERN = 1; // floating navigation over the content
+    public static final int LAYOUT_STYLE_MODERN_STATIC_NAV = 2; // navigation moves the content aside
     @SuppressLint("StaticFieldLeak")
     private static MainUIData sInstance;
     private final Context mContext;
@@ -118,6 +121,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     private final Runnable mPersistStateInt = this::persistStateInt;
     private boolean mIsUnlocalizedTitlesEnabled;
     private long mUiTweaks;
+    private int mLayoutStyle;
 
     private MainUIData(Context context) {
         mContext = context;
@@ -358,6 +362,19 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         persistState();
     }
 
+    /**
+     * Classic or modern layout (side navigation panel, hero header, overlay cards, minimal player). Applied after the app restart.
+     */
+    public int getLayoutStyle() {
+        return mLayoutStyle;
+    }
+
+    public void setLayoutStyle(int layoutStyle) {
+        mLayoutStyle = layoutStyle;
+        persistState();
+        persistNow(); // user restarts the app right after the change
+    }
+
     public boolean isUiTweakEnabled(long uiTweaks) {
         return (mUiTweaks & uiTweaks) == uiTweaks;
     }
@@ -452,6 +469,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         mCardPreviewType = Helpers.parseInt(split, 21, CARD_PREVIEW_DISABLED);
         mIsUnlocalizedTitlesEnabled = Helpers.parseBoolean(split, 22, false);
         mUiTweaks = Helpers.parseLong(split, 23, UI_TWEAK_DEFAULT);
+        mLayoutStyle = Helpers.parseInt(split, 24, LAYOUT_STYLE_CLASSIC);
 
         int idx = -1;
         for (Long menuItem : MENU_ITEM_DEFAULT_ORDER) {
@@ -499,7 +517,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
                 mIsUploadsOldLookEnabled, mIsUploadsAutoLoadEnabled, mCardTextScrollSpeed, mMenuItems, mTopButtons,
                 null, mThumbQuality, mIsCardMultilineSubtitleEnabled, Helpers.mergeList(mMenuItemsOrdered),
                 mIsChannelsFilterEnabled, mIsChannelSearchBarEnabled, mIsPinnedChannelRowsEnabled, mCardPreviewType,
-                mIsUnlocalizedTitlesEnabled, mUiTweaks));
+                mIsUnlocalizedTitlesEnabled, mUiTweaks, mLayoutStyle));
     }
 
     public static class ColorScheme {

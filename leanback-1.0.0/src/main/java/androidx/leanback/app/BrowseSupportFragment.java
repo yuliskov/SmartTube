@@ -19,6 +19,7 @@ import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -26,6 +27,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewGroup.MarginLayoutParams;
 import android.view.ViewTreeObserver;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 
 import androidx.annotation.ColorInt;
 import androidx.core.view.ViewCompat;
@@ -578,6 +581,13 @@ public class BrowseSupportFragment extends BaseSupportFragment {
                 throw new IllegalArgumentException(
                         String.format("Invalid position %d requested", position));
             }
+            if (isActionRow(adapter, position)) {
+                // MOD: action rows don't have a fragment
+                position = findContentRow(adapter, position);
+                if (position == -1) {
+                    return false;
+                }
+            }
             item = adapter.get(position);
         }
 
@@ -726,6 +736,13 @@ public class BrowseSupportFragment extends BaseSupportFragment {
     private int mContainerListMarginStart;
     private int mContainerListAlignTop;
     private boolean mMainFragmentScaleEnabled = true;
+    // MOD: floating headers panel that slides over the content instead of pushing it aside
+    private boolean mHeadersOverlayEnabled;
+    private int mHeadersOverlayMarginStart;
+    private boolean mHeadersOverlayDimEnabled = true;
+    private View mHeadersScrim;
+    private static final long HEADERS_OVERLAY_FADE_IN_MS = 220;
+    private static final long HEADERS_OVERLAY_FADE_OUT_MS = 160;
     OnItemViewSelectedListener mExternalOnItemViewSelectedListener;
     private OnItemViewClickedListener mOnItemViewClickedListener;
     private int mSelectedPosition = -1;
@@ -1032,6 +1049,67 @@ public class BrowseSupportFragment extends BaseSupportFragment {
         mMainFragmentScaleEnabled = enable;
     }
 
+    /**
+     * MOD: show headers as a floating panel drawn over the main fragment.
+     * The main fragment keeps its full width and position while the headers are shown.
+     *
+     * @param enable true to enable overlay mode
+     * @param marginStart gap between the screen edge and the panel when it's shown
+     */
+    public void enableHeadersOverlay(boolean enable, int marginStart) {
+        mHeadersOverlayEnabled = enable;
+        mHeadersOverlayMarginStart = marginStart;
+    }
+
+    public boolean isHeadersOverlayEnabled() {
+        return mHeadersOverlayEnabled;
+    }
+
+    /**
+     * MOD: overlay mode dims the content behind the panel. Disable it when the content is moved aside instead.
+     */
+    public void setHeadersOverlayDimEnabled(boolean enable) {
+        mHeadersOverlayDimEnabled = enable;
+    }
+
+    /**
+     * MOD: rows of the headers panel that work like buttons (e.g. Search).<br/>
+     * Focusing them keeps the current main fragment, they never own a fragment.
+     */
+    public interface ActionRowFilter {
+        boolean isActionRow(Object row);
+    }
+
+    private ActionRowFilter mActionRowFilter;
+
+    public void setActionRowFilter(ActionRowFilter filter) {
+        mActionRowFilter = filter;
+    }
+
+    private boolean isActionRow(ObjectAdapter adapter, int position) {
+        return mActionRowFilter != null && adapter != null && position >= 0 && position < adapter.size()
+                && mActionRowFilter.isActionRow(adapter.get(position));
+    }
+
+    /**
+     * MOD: nearest row that isn't an action row (forward first) or -1
+     */
+    private int findContentRow(ObjectAdapter adapter, int position) {
+        for (int i = position; i < adapter.size(); i++) {
+            if (!isActionRow(adapter, i)) {
+                return i;
+            }
+        }
+
+        for (int i = position - 1; i >= 0; i--) {
+            if (!isActionRow(adapter, i)) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     void startHeadersTransitionInternal(final boolean withHeaders) {
         if (getFragmentManager().isDestroyed()) {
             return;
@@ -1304,6 +1382,18 @@ public class BrowseSupportFragment extends BaseSupportFragment {
         View dock = root.findViewById(R.id.browse_headers_dock);
         dock.setOnClickListener(v -> startHeadersTransitionInternal(true));
 
+        if (mHeadersOverlayEnabled && mHeadersOverlayDimEnabled) {
+            // MOD: dims the content behind the floating panel (darker near the panel)
+            mHeadersScrim = new View(root.getContext());
+            mHeadersScrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[] {0xCC000000, 0x59000000}));
+            mHeadersScrim.setAlpha(0f);
+            mHeadersScrim.setFocusable(false);
+            mHeadersScrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            mBrowseFrame.addView(mHeadersScrim, mBrowseFrame.indexOfChild(dock),
+                    new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
         if (mBrandColorSet) {
             mHeadersSupportFragment.setBackgroundColor(mBrandColor);
         }
@@ -1332,7 +1422,10 @@ public class BrowseSupportFragment extends BaseSupportFragment {
 
     void createHeadersTransition() {
         mHeadersTransition = TransitionHelper.loadTransition(getContext(),
-                mShowingHeaders
+                mHeadersOverlayEnabled
+                        // MOD: quick slide without the start delay of the classic transition
+                        ? (mShowingHeaders ? R.transition.lb_browse_headers_overlay_in : R.transition.lb_browse_headers_overlay_out)
+                        : mShowingHeaders
                         ? R.transition.lb_browse_headers_in : R.transition.lb_browse_headers_out);
 
         TransitionHelper.addTransitionListener(mHeadersTransition, new TransitionListener() {
@@ -1395,7 +1488,8 @@ public class BrowseSupportFragment extends BaseSupportFragment {
             } else {
                 showBranding = isFirstRowWithContent(mSelectedPosition);
             }
-            showSearch = isFirstRowWithContentOrPageRow(mSelectedPosition);
+            // MOD: in overlay mode the search orbs would be drawn on top of the floating panel
+            showSearch = !mHeadersOverlayEnabled && isFirstRowWithContentOrPageRow(mSelectedPosition);
             int flags = 0;
             if (showBranding) flags |= TitleViewAdapter.BRANDING_VIEW_VISIBLE;
             if (showSearch) flags |= TitleViewAdapter.SEARCH_VIEW_VISIBLE;
@@ -1451,7 +1545,16 @@ public class BrowseSupportFragment extends BaseSupportFragment {
         View containerList;
         containerList = mHeadersSupportFragment.getView();
         lp = (MarginLayoutParams) containerList.getLayoutParams();
-        lp.setMarginStart(onScreen ? 0 : -mContainerListMarginStart);
+        if (mHeadersOverlayEnabled) {
+            // MOD: move the floating panel (with its shadow) completely off screen when hidden
+            int width = lp.width > 0 ? lp.width : containerList.getWidth();
+            if (width <= 0) {
+                width = mContainerListMarginStart;
+            }
+            lp.setMarginStart(onScreen ? mHeadersOverlayMarginStart : -(width + mHeadersOverlayMarginStart * 3));
+        } else {
+            lp.setMarginStart(onScreen ? 0 : -mContainerListMarginStart);
+        }
         containerList.setLayoutParams(lp);
     }
 
@@ -1460,9 +1563,46 @@ public class BrowseSupportFragment extends BaseSupportFragment {
         mHeadersSupportFragment.setHeadersEnabled(show);
         setHeadersOnScreen(show);
         expandMainFragment(!show);
+        if (mHeadersOverlayEnabled) {
+            fadeHeadersOverlay(show);
+        }
+    }
+
+    /**
+     * MOD: floating panel fades while it slides (the slide is done by the headers transition), content dims behind it
+     */
+    private void fadeHeadersOverlay(boolean show) {
+        View panel = mHeadersSupportFragment.getView();
+        float alpha = show ? 1f : 0f;
+        // Animate only user transitions (not the initial state)
+        boolean animate = isResumed() && mHeadersTransition != null;
+        long duration = show ? HEADERS_OVERLAY_FADE_IN_MS : HEADERS_OVERLAY_FADE_OUT_MS;
+
+        for (View view : new View[] {panel, mHeadersScrim}) {
+            if (view == null) {
+                continue;
+            }
+
+            view.animate().cancel();
+
+            if (animate) {
+                view.animate()
+                        .alpha(alpha)
+                        .setStartDelay(0)
+                        .setDuration(duration)
+                        .setInterpolator(show ? new DecelerateInterpolator() : new AccelerateInterpolator())
+                        .start();
+            } else {
+                view.setAlpha(alpha);
+            }
+        }
     }
 
     private void expandMainFragment(boolean expand) {
+        if (mHeadersOverlayEnabled) {
+            // MOD: content stays full width and unscaled, the headers panel floats above it
+            expand = true;
+        }
         MarginLayoutParams params = (MarginLayoutParams) mScaleFrameLayout.getLayoutParams();
         params.setMarginStart(!expand ? mContainerListMarginStart : 0);
         mScaleFrameLayout.setLayoutParams(params);
@@ -1526,6 +1666,10 @@ public class BrowseSupportFragment extends BaseSupportFragment {
     };
 
     void onRowSelected(int position) {
+        if (isActionRow(mAdapter, position)) {
+            // MOD: focused action row (e.g. Search) keeps the current content
+            return;
+        }
         // even position is same, it could be data changed, always post selection runnable
         // to possibly swap main fragment.
         mSetSelectionRunnable.post(
@@ -1534,6 +1678,11 @@ public class BrowseSupportFragment extends BaseSupportFragment {
 
     void setSelection(int position, boolean smooth) {
         if (position == NO_POSITION) {
+            return;
+        }
+
+        if (isActionRow(mAdapter, position)) {
+            // MOD: action rows can't be selected as a section
             return;
         }
 
@@ -1694,7 +1843,7 @@ public class BrowseSupportFragment extends BaseSupportFragment {
     }
 
     private void onExpandTransitionStart(boolean expand, final Runnable callback) {
-        if (expand) {
+        if (expand || mHeadersOverlayEnabled) { // MOD: overlay mode never collapses the content
             callback.run();
             return;
         }

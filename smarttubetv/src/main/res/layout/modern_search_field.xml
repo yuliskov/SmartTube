@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Channel filter at the top of the modern avatar rail: search icon (collapsed rail), icon + field (expanded rail) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/simple_edit_config"
+    android:layout_width="@dimen/modern_channel_item_width"
+    android:layout_height="@dimen/modern_channel_item_height"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <FrameLayout
+        android:layout_width="@dimen/modern_channel_item_height"
+        android:layout_height="@dimen/modern_channel_item_height">
+
+        <ImageView
+            android:layout_width="@dimen/modern_channel_search_icon_size"
+            android:layout_height="@dimen/modern_channel_search_icon_size"
+            android:layout_gravity="center"
+            android:src="@drawable/lb_ic_in_app_search"
+            android:contentDescription="@null" />
+    </FrameLayout>
+
+    <EditText
+        android:id="@+id/simple_edit_value"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/modern_channel_name_margin"
+        android:layout_marginEnd="@dimen/modern_channel_name_margin"
+        android:background="@null"
+        android:autofillHints=""
+        android:hint="@string/channel_filter_hint"
+        android:imeOptions="actionDone"
+        android:inputType="textPersonName"
+        android:singleLine="true"
+        android:textSize="@dimen/modern_channel_name_text_size"
+        android:textColor="@color/modern_nav_item_text_focused"
+        android:textCursorDrawable="@null"
+        android:textColorHint="@color/white_50" />
+</LinearLayout>

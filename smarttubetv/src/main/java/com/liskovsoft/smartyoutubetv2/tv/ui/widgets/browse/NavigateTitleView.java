@@ -34,6 +34,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tooltips.TooltipCompatHandler;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.search.LongClickSearchOrbView;
 import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.time.DateTimeView;
@@ -172,6 +173,8 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
         if (mIsGlobalClockEnabled) {
             mGlobalDate.setVisibility(mBrandingVisibility);
         }
+
+        hideOrbsMovedToNavigation();
     }
 
     private void init() {
@@ -236,10 +239,28 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
         mLanguageView.setVisibility(mIsLanguageViewEnabled ? View.VISIBLE : View.GONE);
         mGlobalClock.setVisibility(mIsGlobalClockEnabled ? View.VISIBLE : View.GONE);
         mGlobalDate.setVisibility(mIsGlobalClockEnabled ? View.VISIBLE : View.GONE);
+        hideOrbsMovedToNavigation();
 
         Utils.postDelayed(this::updateAccountIcon, 1_000); // give a time to engine to fetch an updated icon url
         //updateAccountIcon();
         updateLanguageIcon();
+    }
+
+    /**
+     * Modern layout: Search and Account are items of the side navigation
+     */
+    private void hideOrbsMovedToNavigation() {
+        if (!ModernUi.isEnabled()) {
+            return;
+        }
+
+        if (mSearchOrbView != null) {
+            mSearchOrbView.setVisibility(View.GONE);
+        }
+
+        if (mAccountView != null) {
+            mAccountView.setVisibility(View.GONE);
+        }
     }
 
     @Override
@@ -279,7 +300,7 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
     }
 
     private void updateAccountIcon() {
-        if (!mIsAccountViewEnabled) {
+        if (!mIsAccountViewEnabled || ModernUi.isEnabled()) { // modern: hidden orb, loadIcon() would retry forever
             return;
         }
 

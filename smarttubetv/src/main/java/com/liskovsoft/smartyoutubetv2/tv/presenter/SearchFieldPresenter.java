@@ -22,6 +22,18 @@ public class SearchFieldPresenter extends Presenter {
     private static final String TAG = SearchFieldPresenter.class.getSimpleName();
     private int mWidth;
     private int mHeight;
+    private final boolean mIsModern;
+
+    public SearchFieldPresenter() {
+        this(false);
+    }
+
+    /**
+     * @param modern top item of the avatar rail: search icon, the field is visible when the rail is expanded
+     */
+    public SearchFieldPresenter(boolean modern) {
+        mIsModern = modern;
+    }
 
     public static class SearchFieldCallback {
         private String mText;
@@ -40,10 +52,12 @@ public class SearchFieldPresenter extends Presenter {
         updateDimensions(parent.getContext());
 
         LayoutInflater inflater = LayoutInflater.from(parent.getContext());
-        View contentView = inflater.inflate(R.layout.search_field, parent, false);
+        View contentView = inflater.inflate(mIsModern ? R.layout.modern_search_field : R.layout.search_field, parent, false);
 
         EditText editField = contentView.findViewById(R.id.simple_edit_value);
-        ViewUtil.setDimensions(editField, mWidth, -1); // don't do auto height
+        if (!mIsModern) {
+            ViewUtil.setDimensions(editField, mWidth, -1); // don't do auto height
+        }
         contentView.setOnFocusChangeListener((v, hasFocus) -> {
             Log.d(TAG, "On edit field focused");
             if (hasFocus) {

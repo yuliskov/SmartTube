@@ -1,6 +1,8 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.widgets.complexcardview;
 
 import android.content.Context;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
@@ -17,6 +19,7 @@ public class ComplexImageCardView extends ImageCardView {
     private Handler mHandler;
     private boolean mIsCardTextAutoScrollEnabled;
     private boolean mIsBadgeEnabled;
+    private Drawable mModernFocusRing;
 
     public ComplexImageCardView(Context context) {
         super(context);
@@ -68,6 +71,33 @@ public class ComplexImageCardView extends ImageCardView {
 
             ViewUtil.disableMarquee(view);
         }
+    }
+
+    /**
+     * Modern layout: rounded corners, title over the thumbnail (card should be created with an ImageOnly style).<br/>
+     * Call once, right after the view is created. See {@link ModernCardStyle}.
+     */
+    public void enableModernStyle(float cornerRadius) {
+        mComplexImageView.enableModernStyle();
+        ModernCardStyle.roundCorners(this, cornerRadius);
+        mModernFocusRing = ModernCardStyle.createFocusRing(this);
+        setForeground(hasFocus() ? mModernFocusRing : null);
+    }
+
+    @Override
+    protected void onFocusChanged(boolean gainFocus, int direction, Rect previouslyFocusedRect) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect);
+
+        if (mModernFocusRing != null) {
+            setForeground(gainFocus ? mModernFocusRing : null);
+        }
+    }
+
+    @Override
+    public void setTitleText(CharSequence text) {
+        super.setTitleText(text);
+
+        mComplexImageView.setModernTitle(text);
     }
 
     /**

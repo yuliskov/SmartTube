@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hero header of the modern home layout: backdrop + info of the focused video. Drawn behind the rows. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/hero_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:visibility="gone"
+    android:background="@color/modern_hero_background"
+    android:focusable="false"
+    android:importantForAccessibility="noHideDescendants">
+
+    <!-- Full size backdrop (16:9 picture on a 16:9 screen: no zoom/crop). It fades out across the first row. -->
+    <FrameLayout
+        android:id="@+id/hero_backdrop_area"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+    <!-- Two image views, the new picture fades in above the old one -->
+    <FrameLayout
+        android:id="@+id/hero_backdrop_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <ImageView
+            android:id="@+id/hero_backdrop_1"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:alpha="0"
+            android:contentDescription="@null" />
+
+        <ImageView
+            android:id="@+id/hero_backdrop_2"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:alpha="0"
+            android:contentDescription="@null" />
+    </FrameLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/modern_hero_scrim_start" />
+
+    <!-- Picture fully visible above this, fading out across the first row's title and cards -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/modern_hero_fade_height"
+        android:layout_marginTop="@dimen/modern_hero_fade_top"
+        android:background="@drawable/modern_hero_scrim_bottom" />
+
+    <!-- Solid below the fade -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="@dimen/modern_hero_fade_end"
+        android:background="@color/modern_hero_background" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/hero_info"
+        android:layout_width="@dimen/modern_hero_content_width"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/modern_hero_content_margin_start"
+        android:layout_marginTop="@dimen/modern_hero_content_margin_top"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/hero_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="@dimen/modern_hero_title_text_size"
+            android:textColor="@color/modern_hero_text_title"
+            android:fontFamily="sans-serif"
+            android:textStyle="bold"
+            android:lineSpacingMultiplier="0.95"
+            android:shadowColor="#99000000"
+            android:shadowRadius="8"
+            android:shadowDy="2" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/hero_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:paddingStart="7dp"
+                android:paddingEnd="7dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@drawable/modern_hero_chip_bg"
+                android:singleLine="true"
+                android:textSize="@dimen/modern_hero_chip_text_size"
+                android:textColor="@color/modern_hero_text_title"
+                android:fontFamily="sans-serif-medium"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/hero_meta"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textSize="@dimen/modern_hero_meta_text_size"
+                android:textColor="@color/modern_hero_text_meta"
+                android:fontFamily="sans-serif-medium"
+                android:shadowColor="#99000000"
+                android:shadowRadius="6"
+                android:shadowDy="1" />
+        </LinearLayout>
+
+        <!-- Likes • dislikes with outlined thumbs. Loaded after the card stays focused (see HeroController). -->
+        <LinearLayout
+            android:id="@+id/hero_stats"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/modern_hero_stats_margin_top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/hero_likes"
+                style="@style/ModernHeroStatsText"
+                android:drawableEnd="@drawable/modern_hero_ic_like" />
+
+            <TextView
+                android:id="@+id/hero_stats_delim"
+                style="@style/ModernHeroStatsText"
+                android:layout_marginStart="@dimen/modern_hero_stats_spacing"
+                android:layout_marginEnd="@dimen/modern_hero_stats_spacing"
+                android:text="•" />
+
+            <TextView
+                android:id="@+id/hero_dislikes"
+                style="@style/ModernHeroStatsText"
+                android:drawableEnd="@drawable/modern_hero_ic_dislike" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/hero_description"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="@dimen/modern_hero_description_text_size"
+            android:textColor="@color/modern_hero_text_description"
+            android:lineSpacingMultiplier="1.1"
+            android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

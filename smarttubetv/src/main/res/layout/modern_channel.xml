@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Channel page of the modern layout (see ChannelActivity) -->
+<fragment
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/channel_fragment"
+    android:name="com.liskovsoft.smartyoutubetv2.tv.ui.channel.ModernChannelFragment"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />

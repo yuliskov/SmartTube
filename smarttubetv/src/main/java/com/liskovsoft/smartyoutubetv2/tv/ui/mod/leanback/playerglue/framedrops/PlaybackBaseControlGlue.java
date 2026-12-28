@@ -34,6 +34,7 @@ import androidx.leanback.widget.PlaybackControlsRow;
 import androidx.leanback.widget.PlaybackRowPresenter;
 import androidx.leanback.widget.PlaybackTransportRowPresenter;
 import androidx.leanback.widget.Presenter;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tooltips.ControlButtonPresenterSelector;
 
@@ -333,14 +334,14 @@ public abstract class PlaybackBaseControlGlue<T extends PlayerAdapter> extends P
         mControlsRow.setBufferedPosition(-1);
         if (mControlsRow.getPrimaryActionsAdapter() == null) {
             ArrayObjectAdapter adapter = new ArrayObjectAdapter(
-                    new ControlButtonPresenterSelector(PlayerData.instance(getContext()).isTooltipsEnabled()));
+                    new ControlButtonPresenterSelector(PlayerData.instance(getContext()).isTooltipsEnabled(), ModernUi.isEnabled()));
             onCreatePrimaryActions(adapter);
             mControlsRow.setPrimaryActionsAdapter(adapter);
         }
         // Add secondary actions
         if (mControlsRow.getSecondaryActionsAdapter() == null) {
             ArrayObjectAdapter secondaryActions = new ArrayObjectAdapter(
-                    new ControlButtonPresenterSelector(PlayerData.instance(getContext()).isTooltipsEnabled()));
+                    new ControlButtonPresenterSelector(PlayerData.instance(getContext()).isTooltipsEnabled(), ModernUi.isEnabled()));
             onCreateSecondaryActions(secondaryActions);
             getControlsRow().setSecondaryActionsAdapter(secondaryActions);
         }

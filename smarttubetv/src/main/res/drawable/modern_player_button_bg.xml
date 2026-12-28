@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modern player: bare icon, white circle when focused -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="oval">
+            <solid android:color="@color/modern_player_button_focused_bg" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>
