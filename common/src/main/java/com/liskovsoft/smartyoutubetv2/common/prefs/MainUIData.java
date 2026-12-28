@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.Build;
 
+import androidx.core.math.MathUtils;
+
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.providers.ContextMenuManager;
@@ -22,6 +24,9 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     public static final int CARD_PREVIEW_DISABLED = 0;
     public static final int CARD_PREVIEW_MUTED = 1;
     public static final int CARD_PREVIEW_FULL = 2;
+    public static final int CARD_SIZE_SMALL = 0;
+    public static final int CARD_SIZE_MEDIUM = 1;
+    public static final int CARD_SIZE_LARGE = 2;
     public static final int CHANNEL_SORTING_NEW_CONTENT = 0;
     public static final int CHANNEL_SORTING_NAME = 1;
     public static final int CHANNEL_SORTING_DEFAULT = 2;
@@ -100,6 +105,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     private int mCardTitleLinesNum;
     private float mUIScale;
     private float mVideoGridScale;
+    private int mCardSize;
     private final List<ColorScheme> mColorSchemes = new ArrayList<>();
     private int mColorSchemeIndex;
     private int mChannelCategorySorting;
@@ -180,12 +186,44 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         persistState();
     }
 
-    public float getVideoGridScale() {
-        // Fixing the bug with chaotic cards positioning on Android 4.4 devices.
-        return Build.VERSION.SDK_INT <= 19 ? 1.2f : mVideoGridScale;
+    public int getCardSize() {
+        return Build.VERSION.SDK_INT <= 19 ? CARD_SIZE_MEDIUM : mCardSize;
     }
 
-    public void setVideoGridScale(float scale) {
+    public void setCardSize(int size) {
+        mCardSize = size;
+        persistState();
+    }
+
+    public float getCardScale() {
+        switch (getCardSize()) {
+            case CARD_SIZE_SMALL:
+                return 0.75f;
+            case CARD_SIZE_LARGE:
+                return 1.25f;
+            default:
+                return 1.0f;
+        }
+    }
+
+    public float getVideoGridScale() {
+        // Fixing the bug with chaotic cards positioning on Android 4.4 devices.
+        if (Build.VERSION.SDK_INT <= 19) {
+            return 1.2f;
+        }
+
+        // Keep presets within the grid's 0.5x to 1.5x range. Allow for UI zoom
+        // without shrinking a grid the user has already enlarged.
+        float maxScale = 1.5f / Math.max(1.0f, mUIScale);
+        return MathUtils.clamp(mVideoGridScale * getCardScale(), 0.5f, Math.max(mVideoGridScale, maxScale));
+    }
+
+    // Keep the numeric grid setting independent of the card size preset.
+    public float getVideoGridScaleSetting() {
+        return mVideoGridScale;
+    }
+
+    public void setVideoGridScaleSetting(float scale) {
         mVideoGridScale = scale;
 
         persistState();
@@ -452,6 +490,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         mCardPreviewType = Helpers.parseInt(split, 21, CARD_PREVIEW_DISABLED);
         mIsUnlocalizedTitlesEnabled = Helpers.parseBoolean(split, 22, false);
         mUiTweaks = Helpers.parseLong(split, 23, UI_TWEAK_DEFAULT);
+        mCardSize = Helpers.parseInt(split, 24, CARD_SIZE_MEDIUM);
 
         int idx = -1;
         for (Long menuItem : MENU_ITEM_DEFAULT_ORDER) {
@@ -499,7 +538,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
                 mIsUploadsOldLookEnabled, mIsUploadsAutoLoadEnabled, mCardTextScrollSpeed, mMenuItems, mTopButtons,
                 null, mThumbQuality, mIsCardMultilineSubtitleEnabled, Helpers.mergeList(mMenuItemsOrdered),
                 mIsChannelsFilterEnabled, mIsChannelSearchBarEnabled, mIsPinnedChannelRowsEnabled, mCardPreviewType,
-                mIsUnlocalizedTitlesEnabled, mUiTweaks));
+                mIsUnlocalizedTitlesEnabled, mUiTweaks, mCardSize));
     }
 
     public static class ColorScheme {

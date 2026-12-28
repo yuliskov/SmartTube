@@ -117,6 +117,10 @@
     <string name="next_video_info_is_not_loaded_yet">Next video info is not loaded yet</string>
     <string name="card_multiline_title">Multiline titles</string>
     <string name="cards_style">Cards style</string>
+    <string name="card_size">Card size</string>
+    <string name="card_size_small">Small</string>
+    <string name="card_size_medium">Medium</string>
+    <string name="card_size_large">Large</string>
     <string name="repeat_mode_all">Play videos continuously</string>
     <string name="repeat_mode_one">Repeat current video</string>
     <string name="repeat_mode_pause">Pause playback after each video (except queue)</string>
