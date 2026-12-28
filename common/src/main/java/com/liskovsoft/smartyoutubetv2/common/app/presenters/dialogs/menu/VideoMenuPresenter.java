@@ -408,8 +408,6 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                                     );
                                 }
                                 mDialogPresenter.showDialog(reasons.getTitle());
-                            } else {
-                                removeSuggestedItemAndClose();
                             }
                         },
                         error -> Log.e(TAG, "Mark as 'not interested' error: %s", error.getMessage())
