@@ -193,6 +193,7 @@ public final class Playlist {
                         break;
                     }
                     mediaItems.addAll(mediaGroup.getMediaItems());
+                    selectedGroup = mediaGroup;
                 }
 
                 // Fix duplicated items inside ATV channels???
