@@ -65,6 +65,35 @@ public class SabrLivePrefetcherTest {
     private static final byte[] RESPONSE = {1, 2, 3, 4, 5};
 
     @Test
+    public void aPrefetchedResponseIsKeptForARetryOnlyUntilTheChunkLoads() throws Exception {
+        SabrManifest manifest = liveManifest(1);
+        DefaultSabrChunkSource source = source(manifest);
+        source.enableLivePrefetch(new RecordingFactory(RESPONSE), null);
+        SabrStream stream = manifest.getSabrStream(C.TRACK_TYPE_AUDIO);
+        MediaChunk seek = firstChunk(source);
+        receive(stream, SEQUENCE + 10);
+        ChunkHolder out = new ChunkHolder();
+        source.getNextChunk(0, 0, Collections.singletonList(seek), out);
+        receive(stream, SEQUENCE + 10, SEQUENCE + 1, 1);
+        source.getNextChunk(0, 0, Arrays.asList(seek, (MediaChunk) out.chunk), out);
+        DataSource loading = loadingDataSource(out.chunk);
+
+        byte[] buffer = new byte[3];
+        assertEquals(RESPONSE.length, loading.open(out.chunk.dataSpec));
+        assertEquals(2, loading.read(buffer, 0, 2));
+        loading.close();
+        assertEquals(3, loading.open(out.chunk.dataSpec.subrange(2)));
+        assertEquals(3, loading.read(buffer, 0, 3));
+        assertArrayEquals(new byte[] {3, 4, 5}, buffer);
+        loading.close();
+
+        source.onChunkLoadCompleted(out.chunk);
+
+        // A completed chunk stays in the queue, but its source no longer holds the response.
+        assertArrayEquals(new byte[0], readAll(loading));
+    }
+
+    @Test
     public void thePlayersRequestGetsTheResponseFetchedAhead() throws Exception {
         RecordingFactory factory = new RecordingFactory(RESPONSE);
         SabrLivePrefetcher prefetcher = new SabrLivePrefetcher(factory, null);
