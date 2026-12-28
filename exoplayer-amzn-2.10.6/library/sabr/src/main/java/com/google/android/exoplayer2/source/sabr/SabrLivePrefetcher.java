@@ -76,6 +76,7 @@ final class SabrLivePrefetcher {
      * Of the format asked for ahead, by the sequence number of the segment each response is for
      */
     private final Map<Long, Fetch> fetches = new TreeMap<>();
+    @Nullable private PrefetchedDataSource loading;
     private int itag = -1;
     /**
      * Nothing is asked for ahead before (elapsed realtime), see BURST_PAUSE_MS
@@ -113,7 +114,19 @@ final class SabrLivePrefetcher {
             it.remove();
         }
 
-        return fetch != null ? new PrefetchedDataSource(fetch, upstream) : upstream;
+        loading = fetch != null ? new PrefetchedDataSource(fetch, upstream) : null;
+        return loading != null ? loading : upstream;
+    }
+
+    /**
+     * Only one chunk loads at a time. A failed load can reopen its source at an offset, so keep the response
+     * until the load succeeds. The player keeps the completed chunk and its source in the queue.
+     */
+    synchronized void onChunkLoadCompleted() {
+        if (loading != null) {
+            loading.fetch = null;
+            loading = null;
+        }
     }
 
     /**
@@ -161,6 +174,7 @@ final class SabrLivePrefetcher {
      */
     synchronized void clear() {
         fetches.clear();
+        loading = null;
         itag = -1;
     }
 
@@ -317,7 +331,7 @@ final class SabrLivePrefetcher {
      */
     @VisibleForTesting
     static final class PrefetchedDataSource implements DataSource {
-        private final Fetch fetch;
+        @Nullable private Fetch fetch;
         private final DataSource upstream;
         @Nullable private byte[] data;
         private int position;
@@ -336,11 +350,13 @@ final class SabrLivePrefetcher {
 
         @Override
         public long open(DataSpec dataSpec) throws IOException {
-            data = fetch.await(WAIT_MS);
+            data = fetch != null ? fetch.await(WAIT_MS) : null;
             uri = dataSpec.uri;
 
             if (data == null) {
-                Log.w(TAG, "Segment " + fetch.sequenceNumber + " asked for ahead didn't come: asking again");
+                if (fetch != null) {
+                    Log.w(TAG, "Segment " + fetch.sequenceNumber + " asked for ahead didn't come: asking again");
+                }
                 isUpstream = true;
                 return upstream.open(dataSpec);
             }
