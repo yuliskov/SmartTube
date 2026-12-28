@@ -27,6 +27,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.base.BasePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMenuPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils.ChainProcessor;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils.Processor;
@@ -358,6 +359,15 @@ public class PlaybackPresenter extends BasePresenter<PlaybackView> implements Pl
     @Override
     public void onSeekPositionChanged(long positionMs) {
         process(listener -> listener.onSeekPositionChanged(positionMs));
+    }
+
+    /**
+     * The actual speed. It may differ from the saved one (e.g. music).
+     */
+    public float getSpeed() {
+        float speed = getView() != null ? getView().getSpeed() : -1;
+
+        return speed > 0 ? speed : PlayerData.instance(getContext()).getSpeed();
     }
 
     @Override

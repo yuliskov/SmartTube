@@ -38,5 +38,10 @@ public interface PlayerUI {
     void showProgressBar(boolean show);
     void setSeekBarSegments(List<SeekBarSegment> segments);
     void updateEndingTime();
+    /**
+     * Shows the track cover instead of the clip
+     * @param video the track or null to hide the cover
+     */
+    void showMusicCover(Video video, boolean isPlaying);
     void setChatReceiver(ChatReceiver chatReceiver);
 }

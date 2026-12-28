@@ -64,6 +64,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     private int mSeekPreviewMode;
     private float mSpeed;
     private float mLastSpeed;
+    private float mMusicSpeed;
     private boolean mIsAfrEnabled;
     private boolean mIsAfrFpsCorrectionEnabled;
     private boolean mIsAfrResSwitchEnabled;
@@ -587,6 +588,22 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         persistState();
     }
 
+    /**
+     * Music has its own speed. It doesn't depend on the speed of the regular videos.
+     */
+    public float getMusicSpeed() {
+        return mMusicSpeed;
+    }
+
+    public void setMusicSpeed(float speed) {
+        if (mMusicSpeed == speed) {
+            return;
+        }
+
+        mMusicSpeed = speed;
+        persistState();
+    }
+
     public float getLastSpeed() {
         return mLastSpeed;
     }
@@ -847,6 +864,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         mLastAudioLanguages = Helpers.parseStrList(split, 60);
         mIsVideoFlipEnabled = Helpers.parseBoolean(split, 61, false);
         mIsAudioDelayEnabled = Helpers.parseBoolean(split, 62, false);
+        mMusicSpeed = Helpers.parseFloat(split, 63, 1.0f);
 
         if (speeds != null) {
             for (String speedSpec : speeds) {
@@ -884,7 +902,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
                 mIsNumberKeySeekEnabled, mIsSkip24RateEnabled, mAfrPauseMs, mIsLiveChatEnabled, mLastSubtitleFormats, mLastSpeed, mRotationAngle,
                 mZoomPercents, mPlaybackMode, mAudioLanguage, mSubtitleLanguage, mEnabledSubtitlesPerChannel, mIsSubtitlesPerChannelEnabled,
                 mIsSpeedPerChannelEnabled, Helpers.mergeArray(mSpeeds.values().toArray()), mPitch, mIsSkipShortsEnabled, mLastAudioLanguages,
-                mIsVideoFlipEnabled, mIsAudioDelayEnabled
+                mIsVideoFlipEnabled, mIsAudioDelayEnabled, mMusicSpeed
         ));
     }
 

@@ -207,6 +207,11 @@ public class EmbedPlayerView extends PlayerView implements PlaybackView {
     }
 
     @Override
+    public void showMusicCover(Video video, boolean isPlaying) {
+
+    }
+
+    @Override
     public void setChatReceiver(ChatReceiver chatReceiver) {
 
     }

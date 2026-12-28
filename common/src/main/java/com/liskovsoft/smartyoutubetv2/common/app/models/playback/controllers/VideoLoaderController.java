@@ -160,7 +160,7 @@ public class VideoLoaderController extends BasePlayerController {
         Video next = mSuggestionsController.getNext();
 
         if (next != null) {
-            openVideoInt(next);
+            openSiblingVideo(next);
         } else {
             waitMetadataSync(getVideo(), true);
         }
@@ -233,7 +233,7 @@ public class VideoLoaderController extends BasePlayerController {
         }
 
         if (current.nextMediaItem != null) {
-            openVideoInt(Video.from(current.nextMediaItem));
+            openSiblingVideo(Video.from(current.nextMediaItem));
         } else if (!current.isSynced) { // Maybe there's nothing left. E.g. when casting from phone
             // Wait in a loop while suggestions have been loaded...
             if (showLoadingMsg) {
@@ -367,6 +367,17 @@ public class VideoLoaderController extends BasePlayerController {
         }
     }
 
+    /**
+     * The queue continues with the same kind of content
+     */
+    private void openSiblingVideo(Video item) {
+        if (item != null && getVideo() != null) {
+            item.isMusicCast = getVideo().isMusicCast;
+        }
+
+        openVideoInt(item);
+    }
+
     private void openVideoInt(Video item) {
         if (item == null) {
             return;
@@ -493,7 +504,7 @@ public class VideoLoaderController extends BasePlayerController {
         VideoGroup group = getVideo().getGroup(); // Get the VideoGroup (playlist)
 
         if (group != null && !group.isEmpty() && getVideo().belongsToSamePlaylistGroup()) {
-            openVideoInt(group.get(0));
+            openSiblingVideo(group.get(0));
         } else {
             Log.e(TAG, "VideoGroup is null or empty. Can't restart playlist.");
             stopPlayback();

@@ -22,6 +22,13 @@
         <!-- Modified place for VideoSurfaceView -->
     </com.google.android.exoplayer2.ui.AspectRatioFrameLayout>
 
+    <!-- MOD: track cover instead of the clip -->
+    <com.liskovsoft.smartyoutubetv2.tv.ui.widgets.cover.MusicCoverView
+        android:id="@+id/music_cover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"/>
+
     <!-- MOD: fix subs width issues on vertical videos by placing subs outside of the aspect layout -->
     <!-- MOD: add subtitle padding -->
     <com.google.android.exoplayer2.ui.SubtitleView

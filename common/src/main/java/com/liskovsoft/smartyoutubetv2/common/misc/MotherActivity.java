@@ -21,6 +21,7 @@ import com.liskovsoft.sharedutils.locale.LocaleContextWrapper;
 import com.liskovsoft.sharedutils.locale.LocaleUpdater;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.R;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
@@ -44,6 +45,7 @@ public class MotherActivity extends FragmentActivity {
     private static DisplayMetrics sCachedDisplayMetrics;
     protected static boolean sIsInPipMode;
     private ScreensaverManager mScreensaverManager;
+    private int mWakeKeyCode = KeyEvent.KEYCODE_UNKNOWN;
     // Make static in case Don't keep activities enabled in Developer settings
     private static List<OnPermissions> mOnPermissions;
     private static List<OnResult> mOnResults;
@@ -136,11 +138,26 @@ public class MotherActivity extends FragmentActivity {
         }
 
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (event.getRepeatCount() == 0) {
+                mWakeKeyCode = KeyEvent.KEYCODE_UNKNOWN; // the previous key up may be lost
+            }
+
             boolean isKeepScreenOff = mScreensaverManager.isScreenOff() && Helpers.equalsAny(event.getKeyCode(),
                     new int[]{KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN});
             if (!isKeepScreenOff) {
+                if (mScreensaverManager.isScreenOff() && isMusicCast() && event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_MUTE) {
+                    mWakeKeyCode = event.getKeyCode(); // don't pause the music, only wake the screen
+                }
+
                 mScreensaverManager.enable();
             }
+        }
+
+        if (mWakeKeyCode != KeyEvent.KEYCODE_UNKNOWN && mWakeKeyCode == event.getKeyCode()) {
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                mWakeKeyCode = KeyEvent.KEYCODE_UNKNOWN;
+            }
+            return true;
         }
 
         try {
@@ -155,6 +172,11 @@ public class MotherActivity extends FragmentActivity {
             e.printStackTrace();
             return false;
         }
+    }
+
+    private boolean isMusicCast() {
+        Video video = PlaybackPresenter.instance(this).getVideo();
+        return video != null && video.isMusicCast;
     }
 
     @Override

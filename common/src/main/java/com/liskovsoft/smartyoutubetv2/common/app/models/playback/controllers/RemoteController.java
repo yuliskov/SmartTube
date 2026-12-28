@@ -295,6 +295,7 @@ public class RemoteController extends BasePlayerController implements OnDataChan
                 newVideo.remotePlaylistId = command.getPlaylistId();
                 newVideo.playlistIndex = command.getPlaylistIndex();
                 newVideo.isRemote = true;
+                newVideo.isMusicCast = mRemoteControlService.isMusicSender();
                 mNewVideoPositionMs = command.getCurrentTimeMs();
                 openNewVideo(newVideo);
                 break;
@@ -304,6 +305,7 @@ public class RemoteController extends BasePlayerController implements OnDataChan
                 }
                 movePlayerToForeground();
                 Video subsVideo = Video.from(command.getVideoId());
+                subsVideo.isMusicCast = mRemoteControlService.isMusicSender();
                 if (Helpers.equals(getVideo(), subsVideo)) {
                     subsVideo = getVideo();
                 }
@@ -519,7 +521,7 @@ public class RemoteController extends BasePlayerController implements OnDataChan
     }
 
     private void openNewVideo(Video newVideo) {
-        if (Video.equals(getVideo(), newVideo) && getViewManager().isPlayerInForeground() && getPlayer() != null) { // same video already playing
+        if (Video.equals(getVideo(), newVideo) && getVideo().isMusicCast == newVideo.isMusicCast && getViewManager().isPlayerInForeground() && getPlayer() != null) { // same video already playing
             if (mNewVideoPositionMs > 0) {
                 getPlayer().setPositionMs(mNewVideoPositionMs);
                 mNewVideoPositionMs = 0;

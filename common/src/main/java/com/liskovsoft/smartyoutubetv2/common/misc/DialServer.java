@@ -5,6 +5,7 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 
 import com.liskovsoft.mediaserviceinterfaces.RemoteControlService;
+import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 
 import java.io.BufferedReader;
@@ -36,7 +37,7 @@ import java.util.Map;
  *
  * <p>The sender finds us with an SSDP M-SEARCH for {@link #DIAL_ST}, reads the device description
  * (which carries the {@code Application-URL} header) and the state of the "YouTube" app, and launches it with
- * {@code POST /apps/YouTube} and a body of {@code pairingCode=...&theme=cl&dialLaunch=watch|browse}.
+ * {@code POST /apps/YouTube} and a body of {@code pairingCode=...&theme=cl|m&dialLaunch=watch|browse}.
  * We register that pairing code for our lounge screen, after which the sender controls us through the lounge
  * session the app already listens to for "Link with TV code".
  */
@@ -208,9 +209,13 @@ public class DialServer {
             String method = parts[0];
             String path = parts[1];
             int contentLength = 0;
+            String userAgent = null;
             String line;
             while ((line = reader.readLine()) != null && !line.isEmpty()) {
                 int colon = line.indexOf(':');
+                if (colon > 0 && line.substring(0, colon).trim().equalsIgnoreCase("User-Agent")) {
+                    userAgent = line.substring(colon + 1).trim();
+                }
                 if (colon > 0 && line.substring(0, colon).trim().equalsIgnoreCase("Content-Length")) {
                     try {
                         contentLength = Integer.parseInt(line.substring(colon + 1).trim());
@@ -243,10 +248,10 @@ public class DialServer {
             } else if ("GET".equals(method) && stripSlash(path).equals(appPath)) {
                 respond(out, "200 OK", "text/xml; charset=utf-8", appStatus(), null);
             } else if ("POST".equals(method) && stripSlash(path).equals(appPath)) {
-                String pairingCode = parseForm(body).get("pairingCode");
+                Map<String, String> form = parseForm(body);
                 mAppRunning = true;
                 respond(out, "201 Created", null, null, Collections.singletonMap("Location", base + appPath + "/run"));
-                onLaunch(pairingCode);
+                onLaunch(form.get("pairingCode"), getTheme(userAgent, form.get("theme")));
             } else if ("DELETE".equals(method) && path.startsWith(appPath)) {
                 mAppRunning = false;
                 respond(out, "200 OK", null, null, null);
@@ -258,13 +263,13 @@ public class DialServer {
         }
     }
 
-    private void onLaunch(String pairingCode) {
-        Log.d(TAG, "Launch requested, pairing code present: %s", pairingCode != null);
+    private void onLaunch(String pairingCode, String theme) {
+        Log.d(TAG, "Launch requested, pairing code present: %s, theme: %s", pairingCode != null, theme);
         if (pairingCode == null) {
             return;
         }
         Thread thread = new Thread(() -> {
-            if (mRemoteControlService.registerPairingCode(pairingCode) && mOnLaunch != null) {
+            if (mRemoteControlService.registerPairingCode(pairingCode, theme) && mOnLaunch != null) {
                 mOnLaunch.run();
             }
         }, "DialPairing");
@@ -338,6 +343,13 @@ public class DialServer {
             }
         }
         return result;
+    }
+
+    /**
+     * The YouTube Music app sends "theme=cl" in the launch request but then joins the lounge with the theme "m".
+     */
+    static String getTheme(String userAgent, String launchTheme) {
+        return userAgent != null && Helpers.containsAny(userAgent, "youtube.music", "youtubemusic") ? "m" : launchTheme;
     }
 
     private static String stripSlash(String path) {

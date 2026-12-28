@@ -756,6 +756,7 @@
     <string name="install_bridge">Установить мост ATV/Amazon</string>
     <string name="fix_empty_subs_and_channels">Исправить пустые Подписки и Каналы</string>
     <string name="remote_control_dial">Показывать в списке трансляции YouTube (DIAL)</string>
+    <string name="remote_control_music_cover">YouTube Music: показывать обложку вместо клипа</string>
     <string name="live_edge">Не отставать от прямого эфира</string>
     <string name="player_quick_skip_chapters">Следующий эпизод по кнопке Вверх</string>
     <plurals name="hours">

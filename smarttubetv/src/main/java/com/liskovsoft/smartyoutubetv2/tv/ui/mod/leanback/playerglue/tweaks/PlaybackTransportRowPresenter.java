@@ -41,6 +41,7 @@ import androidx.leanback.widget.RowPresenter;
 
 import com.liskovsoft.sharedutils.helpers.DateHelper;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.SeekBarSegment;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.SeekBar;
@@ -829,7 +830,7 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
          * Correct time with respect of speed
          */
         long applySpeedCorrection(long timeMs) {
-            timeMs = (long) (timeMs / mPlayerData.getSpeed());
+            timeMs = (long) (timeMs / PlaybackPresenter.instance(view.getContext()).getSpeed());
 
             return timeMs >= 0 ? timeMs : 0;
         }
