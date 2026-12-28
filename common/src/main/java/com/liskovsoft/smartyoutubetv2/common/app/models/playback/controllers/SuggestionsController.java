@@ -10,6 +10,7 @@ import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.data.ChapterItem;
 import com.liskovsoft.mediaserviceinterfaces.data.DislikeData;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
@@ -373,11 +374,15 @@ public class SuggestionsController extends BasePlayerController {
     }
 
     private void appendSuggestions(Video video, MediaItemMetadata mediaItemMetadata) {
+        appendSuggestions(video, mediaItemMetadata, false);
+    }
+
+    private void appendSuggestions(Video video, MediaItemMetadata mediaItemMetadata, boolean force) {
         if (video == null || getPlayer() == null) {
             return;
         }
 
-        if (!video.isRemote && getPlayer().isSuggestionsShown()) {
+        if (!force && !video.isRemote && getPlayer().isSuggestionsShown()) {
             Log.d(TAG, "Suggestions is opened. Seems that user want to stay here.");
             return;
         }
@@ -418,11 +423,15 @@ public class SuggestionsController extends BasePlayerController {
             }
 
             if (group != null && !group.isEmpty()) {
-                VideoGroup videoGroup = VideoGroup.from(group);
+                // Shuffle mode: the playlist row lists the videos in the order they will play
+                VideoLoaderController loader = getController(VideoLoaderController.class);
+                boolean isShuffleRow = groupIndex == 0 && loader != null && isCurrentPlaylistGroup(group, video) &&
+                        loader.isShuffleRowActive(video);
+                VideoGroup videoGroup = isShuffleRow ? loader.createShuffleRow(video) : VideoGroup.from(group);
 
                 if (TextUtils.isEmpty(videoGroup.getTitle())) {
                     videoGroup.setTitle(getContext().getString(R.string.suggestions));
-                    if (getPlayerTweaksData().isSuggestionsHorizontallyScrolled()) {
+                    if (getPlayerTweaksData().isSuggestionsHorizontallyScrolled() && !isShuffleRow) {
                         videoGroup.setId(videoGroup.getTitle().hashCode()); // merge by the id
                     }
                 }
@@ -437,6 +446,41 @@ public class SuggestionsController extends BasePlayerController {
                 }
             }
         }
+    }
+
+    /**
+     * Redraw the rows from already loaded metadata (no network), e.g. after the playback mode changed.
+     */
+    public void redrawSuggestions(Video video, MediaItemMetadata metadata) {
+        // Remote (cast) metadata is consumed by the first draw: its queue row is removed from the list
+        if (video == null || metadata == null || getPlayer() == null || video.isRemote) {
+            return;
+        }
+
+        appendSuggestions(video, metadata, true); // the user asked for it (mode button), redraw even while browsing
+    }
+
+    /**
+     * Title processing (DeArrow, unlocalized titles) for rows built outside of this controller.
+     */
+    public void processGroup(VideoGroup group) {
+        if (mBrowseProcessor != null && group != null) {
+            mBrowseProcessor.process(group);
+        }
+    }
+
+    private static boolean isCurrentPlaylistGroup(MediaGroup group, Video video) {
+        if (group == null || video.playlistId == null || group.getMediaItems() == null) {
+            return false;
+        }
+
+        for (MediaItem item : group.getMediaItems()) {
+            if (item != null && video.playlistId.equals(item.getPlaylistId())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
