@@ -10,6 +10,7 @@ import androidx.annotation.Nullable;
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.sharedutils.helpers.Helpers;
+import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.locale.LocaleUtility;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
@@ -52,6 +53,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.reactivex.Observable;
@@ -71,6 +73,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private final AppDataSourceManager mDataSourcePresenter;
     private final BrowseProcessorManager mBrowseProcessor;
     private final List<Disposable> mActions;
+    private final Map<String, List<String>> mHomeRotation = new HashMap<>();
+    private boolean mRotateHomeOnce;
     private final Runnable mRefreshSection = this::refresh;
     private BrowseSection mCurrentSection;
     private Video mCurrentVideo;
@@ -618,6 +622,19 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
     }
 
+    public void refreshHomeVideos() {
+        if (!isHomeSection() || getView() == null || getView().isProgressBarShowing()) {
+            return;
+        }
+
+        mRotateHomeOnce = true;
+        try {
+            refresh(false);
+        } finally {
+            mRotateHomeOnce = false;
+        }
+    }
+
     public void refresh() {
         refresh(true);
     }
@@ -719,9 +736,19 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         
         getView().showProgressBar(true);
 
+        final boolean home = section.getId() == MediaGroup.TYPE_HOME;
+        final boolean rotate = home && mRotateHomeOnce;
+        final AtomicBoolean waitingForRefresh = new AtomicBoolean(rotate);
+        final Map<String, List<String>> previousRows = home ? new HashMap<>(mHomeRotation) : Collections.emptyMap();
+        if (home && !rotate) {
+            mHomeRotation.clear();
+        }
+
         VideoGroup firstGroup = VideoGroup.from(section);
         firstGroup.setAction(VideoGroup.ACTION_REPLACE);
-        getView().updateSection(firstGroup);
+        if (!rotate) {
+            getView().updateSection(firstGroup);
+        }
 
         if (groups == null) {
             // No group. Maybe just clear.
@@ -750,15 +777,42 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                     videoGroup.setTitle(getContext().getString(R.string.suggestions));
                                 }
 
+                                if (home && videoGroup.isEmpty()) {
+                                    continue;
+                                }
+
+                                boolean firstRefreshRow = rotate && waitingForRefresh.compareAndSet(true, false);
+                                if (firstRefreshRow) {
+                                    mHomeRotation.clear();
+                                    getView().updateSection(firstGroup);
+                                }
+
+                                if (home) {
+                                    String row = videoGroup.getPosition() + ":" + videoGroup.getTitle();
+                                    if (rotate) {
+                                        videoGroup.rotateHomeVideos(previousRows.get(row));
+                                    }
+                                    mHomeRotation.put(row, videoGroup.getHomeVideoIds());
+                                }
+
                                 getView().updateSection(videoGroup);
                                 mBrowseProcessor.process(videoGroup);
 
+                                if (firstRefreshRow) {
+                                    getView().selectSectionItem(0);
+                                    getView().focusOnContent();
+                                }
                                 continueGroupIfNeeded(videoGroup, false);
                             }
                         },
                         error -> {
                             Log.e(TAG, "updateRowsHeader error: %s", error.getMessage());
-                            handleLoadError(error);
+                            if (rotate && getView() != null && !getView().isEmpty()) {
+                                getView().showProgressBar(false);
+                                MessageHelpers.showMessage(getContext(), R.string.home_refresh_failed);
+                            } else {
+                                handleLoadError(error);
+                            }
                         }, () -> handleLoadError(null));
 
         mActions.add(updateAction);

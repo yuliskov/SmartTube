@@ -1,6 +1,9 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.browse.video;
 
 import android.os.Bundle;
+import android.view.ViewGroup;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.leanback.app.RowsSupportFragment;
@@ -16,11 +19,14 @@ import androidx.leanback.widget.RowPresenter;
 import androidx.leanback.widget.RowPresenter.ViewHolder;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.interfaces.VideoGroupPresenter;
+import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.tv.adapter.VideoGroupObjectAdapter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.ChannelHeaderPresenter;
@@ -52,11 +58,13 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
     private ShortsCardPresenter mShortsPresenter;
     private int mSelectedRowIndex = -1;
     private ChannelHeaderCallback mChannelHeaderCallback;
+    private static final Object REFRESH_HOME = new Object();
+    private ListRow mRefreshHomeRow;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        
+
         mMainPresenter = getMainPresenter();
         mCardPresenter = new VideoCardPresenter();
         mShortsPresenter = new ShortsCardPresenter();
@@ -113,6 +121,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
     public void clear() {
         if (mRowsAdapter != null) {
             mRowsAdapter.clear();
+            mRefreshHomeRow = null;
             if (mChannelHeaderCallback != null) {
                 mRowsAdapter.add(mChannelHeaderCallback);
             }
@@ -128,10 +137,11 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
 
     private void removeByIndex(int idx) {
         if (mRowsAdapter != null && mRowsAdapter.size() > idx) {
-            ListRow row = (ListRow) mRowsAdapter.get(idx);
-            mRowsAdapter.remove(row);
-            VideoGroupObjectAdapter group = (VideoGroupObjectAdapter) row.getAdapter();
-            mVideoGroupAdapters.values().remove(group);
+            Object row = mRowsAdapter.get(idx);
+            if (row instanceof ListRow && row != mRefreshHomeRow) {
+                mRowsAdapter.remove(row);
+                mVideoGroupAdapters.values().remove(((ListRow) row).getAdapter());
+            }
         }
     }
 
@@ -141,8 +151,8 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
             for (int i = 0; i < mRowsAdapter.size(); i++) {
                 Object row = mRowsAdapter.get(i);
 
-                if (row instanceof ListRow) {
-                    VideoGroupObjectAdapter adapter = (VideoGroupObjectAdapter) ((ListRow) row).getAdapter();
+                if (row instanceof ListRow && row != mRefreshHomeRow) {
+                    Object adapter = ((ListRow) row).getAdapter();
                     if (adapter == needed) {
                         mRowsAdapter.remove(row);
                         mVideoGroupAdapters.remove(id);
@@ -159,7 +169,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
                 Object row = mRowsAdapter.get(i);
 
                 if (row instanceof ListRow) {
-                    VideoGroupObjectAdapter adapter = (VideoGroupObjectAdapter) ((ListRow) row).getAdapter();
+                    Object adapter = ((ListRow) row).getAdapter();
                     if (adapter == needed) {
                         return i;
                     }
@@ -200,7 +210,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
             return mPendingUpdates.isEmpty();
         }
 
-        return mRowsAdapter.size() == 0;
+        return mRowsAdapter.size() == (mRefreshHomeRow == null ? 0 : 1);
     }
 
     @Override
@@ -259,10 +269,10 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
 
             ListRow row = new ListRow(rowHeader, videoGroupAdapter);
 
-            if (group.getPosition() == -1 || group.getPosition() > mRowsAdapter.size()) {
-                mRowsAdapter.add(row);
-            } else {
-                mRowsAdapter.add(group.getPosition(), row);
+            int end = mRowsAdapter.size() - (mRefreshHomeRow != null ? 1 : 0);
+            mRowsAdapter.add(group.getPosition() < 0 ? end : Math.min(group.getPosition(), end), row);
+            if (group.getSection() != null && group.getSection().getId() == MediaGroup.TYPE_HOME) {
+                addRefreshHomeRow();
             }
         } else {
             Log.d(TAG, "Continue row %s %s", group.getTitle(), System.currentTimeMillis());
@@ -275,6 +285,44 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         }
 
         restorePosition();
+    }
+
+    private void addRefreshHomeRow() {
+        if (mRefreshHomeRow != null) {
+            return;
+        }
+
+        ArrayObjectAdapter cards = new ArrayObjectAdapter(new Presenter() {
+            @Override
+            public Presenter.ViewHolder onCreateViewHolder(ViewGroup parent) {
+                ImageButton button = new ImageButton(parent.getContext());
+                float density = parent.getResources().getDisplayMetrics().density;
+                int size = Math.round(64 * density);
+                int padding = Math.round(16 * density);
+                button.setLayoutParams(new ViewGroup.LayoutParams(size, size));
+                button.setPadding(padding, padding, padding, padding);
+                button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                button.setImageResource(R.drawable.ic_home_refresh);
+                button.setBackgroundResource(R.drawable.home_refresh_button_background);
+                if (android.os.Build.VERSION.SDK_INT >= 23) {
+                    button.setForeground(null);
+                }
+                button.setContentDescription(parent.getContext().getString(R.string.home_refresh_videos));
+                button.setFocusable(true);
+                return new Presenter.ViewHolder(button);
+            }
+
+            @Override
+            public void onBindViewHolder(Presenter.ViewHolder holder, Object item) {
+            }
+
+            @Override
+            public void onUnbindViewHolder(Presenter.ViewHolder holder) {
+            }
+        });
+        cards.add(REFRESH_HOME);
+        mRefreshHomeRow = new ListRow(cards);
+        mRowsAdapter.add(mRefreshHomeRow);
     }
 
     private void restorePosition() {
@@ -341,7 +389,9 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         public void onItemClicked(Presenter.ViewHolder itemViewHolder, Object item,
                                   RowPresenter.ViewHolder rowViewHolder, Row row) {
 
-            if (item instanceof Video) {
+            if (item == REFRESH_HOME && mMainPresenter instanceof BrowsePresenter) {
+                ((BrowsePresenter) mMainPresenter).refreshHomeVideos();
+            } else if (item instanceof Video) {
                 mMainPresenter.onVideoItemClicked((Video) item);
             } else {
                 Toast.makeText(getActivity(), item.toString(), Toast.LENGTH_SHORT).show();
