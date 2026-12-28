@@ -128,6 +128,7 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      */
     private SabrCdnSelector cdnSelector;
     private volatile String videoPlaybackUstreamerConfig;
+    @Nullable private ByteString decodedUstreamerConfig;
     private volatile String poToken;
     private final ClientInfo clientInfo;
     private final Map<Integer, SabrStream> sabrStreams;
@@ -734,6 +735,7 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
     public synchronized void refreshSession(String serverAbrStreamingUrl, String videoPlaybackUstreamerConfig, @Nullable String poToken) {
         cdnSelector = new SabrCdnSelector(serverAbrStreamingUrl);
         this.videoPlaybackUstreamerConfig = videoPlaybackUstreamerConfig;
+        decodedUstreamerConfig = null;
         this.poToken = poToken;
         String url = cdnSelector.getCurrentUrl();
 
@@ -777,6 +779,13 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         }
 
         return null;
+    }
+
+    private synchronized ByteString getDecodedUstreamerConfig() {
+        if (decodedUstreamerConfig == null) {
+            decodedUstreamerConfig = ByteString.copyFrom(Base64.decode(videoPlaybackUstreamerConfig, Base64.URL_SAFE));
+        }
+        return decodedUstreamerConfig;
     }
 
     public VideoPlaybackAbrRequest createVideoPlaybackAbrRequest(int trackType, boolean isInit) {
@@ -873,11 +882,7 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
                 .addAllPreferredSubtitleFormatIds(getFormatSelector(C.TRACK_TYPE_TEXT).formatIds)
                 .addAllSelectedFormatIds(selectedFormats)
                 .addAllBufferedRanges(bufferRanges.first)
-                .setVideoPlaybackUstreamerConfig(
-                        ByteString.copyFrom(
-                                Base64.decode(videoPlaybackUstreamerConfig, Base64.URL_SAFE)
-                        )
-                )
+                .setVideoPlaybackUstreamerConfig(getDecodedUstreamerConfig())
                 .setStreamerContext(createStreamerContext(trackType))
                 .build();
 
