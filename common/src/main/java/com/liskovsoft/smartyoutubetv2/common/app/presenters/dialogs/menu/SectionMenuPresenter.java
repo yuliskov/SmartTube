@@ -100,6 +100,7 @@ public class SectionMenuPresenter extends BaseMenuPresenter {
         appendAccountSelectionButton();
         appendMoveSectionButton();
         appendRenameSectionButton();
+        appendToggleKeepOutOfHistoryButton();
         appendCreatePlaylistButton();
         appendToggleHistoryButton();
         appendClearHistoryButton();
@@ -130,6 +131,7 @@ public class SectionMenuPresenter extends BaseMenuPresenter {
         appendAccountSelectionButton();
         appendMoveSectionButton();
         appendRenameSectionButton();
+        appendToggleKeepOutOfHistoryButton();
         appendClearHistoryButton();
 
         for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered()) {

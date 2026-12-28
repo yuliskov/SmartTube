@@ -292,6 +292,11 @@
     <string name="content_block_highlight">Interesting point (bookmark)</string>
     <string name="removed_from_history">Video has been removed from history</string>
     <string name="remove_from_history">Remove from history</string>
+    <string name="keep_out_of_history">Keep out of history</string>
+    <string name="add_to_history_again">Add to history again</string>
+    <string name="msg_kept_out_of_history">Videos played from here won\'t be added to history</string>
+    <string name="msg_added_to_history_again">Videos played from here will be added to history again</string>
+    <string name="kept_out_of_history">Kept out of history</string>
     <string name="upload_date">Upload date</string>
     <string name="upload_date_any">All time</string>
     <string name="upload_date_today">Today</string>

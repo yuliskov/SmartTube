@@ -22,6 +22,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.service.SidebarServi
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.HistoryExclusionData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.NetworkData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
@@ -36,6 +37,7 @@ import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +87,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
         appendKeyRemappingCategory(settingsPresenter);
         appendNetworkCategory(settingsPresenter);
         appendHistoryCategory(settingsPresenter);
+        appendHistoryExclusionsCategory(settingsPresenter);
         appendMiscCategory(settingsPresenter);
 
         settingsPresenter.showDialog(getContext().getString(R.string.settings_general), mOnFinish);
@@ -559,6 +562,37 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
         settingsPresenter.appendRadioCategory(getContext().getString(R.string.header_history), options);
     }
 
+    /**
+     * Playlists and channels kept out of history. Untick to add them to history again.
+     */
+    private void appendHistoryExclusionsCategory(AppDialogPresenter settingsPresenter) {
+        HistoryExclusionData exclusionData = HistoryExclusionData.instance(getContext());
+
+        if (exclusionData.isEmpty()) {
+            return;
+        }
+
+        List<OptionItem> options = new ArrayList<>();
+
+        for (Entry<String, String> entry : sortByTitle(exclusionData.getPlaylists())) {
+            options.add(UiOptionItem.from(entry.getValue(),
+                    optionItem -> exclusionData.setPlaylistExcluded(entry.getKey(), entry.getValue(), optionItem.isSelected()), true));
+        }
+
+        for (Entry<String, String> entry : sortByTitle(exclusionData.getChannels())) {
+            options.add(UiOptionItem.from(entry.getValue(),
+                    optionItem -> exclusionData.setChannelExcluded(entry.getKey(), entry.getValue(), optionItem.isSelected()), true));
+        }
+
+        settingsPresenter.appendCheckedCategory(getContext().getString(R.string.kept_out_of_history), options);
+    }
+
+    private static List<Entry<String, String>> sortByTitle(Map<String, String> items) {
+        List<Entry<String, String>> result = new ArrayList<>(items.entrySet());
+        Collections.sort(result, (o1, o2) -> Helpers.compareToIgnoreCase(o1.getValue(), o2.getValue()));
+        return result;
+    }
+
     private void appendMiscCategory(AppDialogPresenter settingsPresenter) {
         List<OptionItem> options = new ArrayList<>();
 
@@ -865,6 +899,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
         menuNames.put(MainUIData.MENU_ITEM_OPEN_COMMENTS, R.string.open_comments);
         menuNames.put(MainUIData.MENU_ITEM_OPEN_PLAYLIST, R.string.open_playlist);
         menuNames.put(MainUIData.MENU_ITEM_BLOCK_CHANNEL, R.string.dialog_block_channel);
+        menuNames.put(MainUIData.MENU_ITEM_KEEP_OUT_OF_HISTORY, R.string.keep_out_of_history);
 
         for (ContextMenuProvider provider : new ContextMenuManager(getContext()).getProviders()) {
             menuNames.put(provider.getId(), provider.getTitleResId());
