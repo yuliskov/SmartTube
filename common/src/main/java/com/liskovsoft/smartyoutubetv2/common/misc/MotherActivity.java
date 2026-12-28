@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.os.Build.VERSION;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
+import android.view.View;
 import android.view.KeyCharacterMap.UnavailableException;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -22,11 +23,13 @@ import com.liskovsoft.sharedutils.locale.LocaleUpdater;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.views.SplashView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
+import com.liskovsoft.smartyoutubetv2.common.utils.SimpleEditDialog;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
 import com.r0adkll.slidr.Slidr;
@@ -43,6 +46,8 @@ public class MotherActivity extends FragmentActivity {
     private static final float DEFAULT_WIDTH = 1920f; // xhdpi
     private static DisplayMetrics sCachedDisplayMetrics;
     protected static boolean sIsInPipMode;
+    // Started activities of the whole app. Zero means that the app is in the background (PIP stays started).
+    private static int sStartedCount;
     private ScreensaverManager mScreensaverManager;
     // Make static in case Don't keep activities enabled in Developer settings
     private static List<OnPermissions> mOnPermissions;
@@ -52,6 +57,7 @@ public class MotherActivity extends FragmentActivity {
     private boolean mIsOculusQuestFixEnabled;
     private boolean mIsFullscreenModeEnabled;
     private boolean mIsBackPressed;
+    private boolean mIsPasswordDialogShown;
 
     public interface OnPermissions {
         void onPermissions(int requestCode, String[] permissions, int[] grantResults);
@@ -205,6 +211,23 @@ public class MotherActivity extends FragmentActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+
+        sStartedCount++;
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+
+        // The next activity is started before the previous one is stopped, so moving between the app's own screens never gets here
+        if (--sStartedCount == 0 && !isChangingConfigurations() && getGeneralData().getMasterPassword() != null) {
+            getViewManager().lock();
+        }
+    }
+
+    @Override
     protected void onResume() {
         mIsBackPressed = false;
         try {
@@ -220,6 +243,8 @@ public class MotherActivity extends FragmentActivity {
 
         // Restore this activity's screensaver policy after returning to the foreground.
         mScreensaverManager.resume();
+
+        checkMasterPassword();
     }
 
     @Override
@@ -244,6 +269,51 @@ public class MotherActivity extends FragmentActivity {
         super.onConfigurationChanged(newConfig);
 
         applyCustomConfig();
+    }
+
+    /**
+     * Ask for the master password again when returning from the background.<br/>
+     * The splash screen does this itself (see SplashPresenter).
+     */
+    private void checkMasterPassword() {
+        ViewManager viewManager = getViewManager();
+
+        if (!viewManager.isLocked() || this instanceof SplashView || mIsPasswordDialogShown) {
+            return;
+        }
+
+        String password = getGeneralData().getMasterPassword();
+
+        if (password == null) {
+            viewManager.unlock();
+            return;
+        }
+
+        View content = findViewById(android.R.id.content);
+        content.setVisibility(View.INVISIBLE); // keep the content hidden until unlocked
+        mIsPasswordDialogShown = true;
+
+        SimpleEditDialog.showPassword(
+                this,
+                getString(R.string.enter_master_password),
+                null,
+                newValue -> {
+                    if (Utils.passwordMatch(password, newValue)) {
+                        viewManager.unlock();
+                        content.setVisibility(View.VISIBLE);
+                        return true;
+                    }
+
+                    return false;
+                },
+                () -> {
+                    mIsPasswordDialogShown = false;
+
+                    if (viewManager.isLocked()) { // canceled: leave the app, the content stays locked
+                        viewManager.properlyFinishTheApp(this);
+                    }
+                }
+        );
     }
 
     public ScreensaverManager getScreensaverManager() {
