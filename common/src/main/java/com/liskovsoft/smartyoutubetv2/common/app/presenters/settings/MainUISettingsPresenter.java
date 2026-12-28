@@ -174,7 +174,6 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
                 {R.string.card_size_large, MainUIData.CARD_SIZE_LARGE}}) {
             options.add(UiOptionItem.from(getContext().getString(pair[0]), option -> {
                 mMainUIData.setCardSize(pair[1]);
-                mRestartApp = true;
             }, mMainUIData.getCardSize() == pair[1]));
         }
 
