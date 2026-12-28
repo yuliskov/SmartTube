@@ -923,7 +923,7 @@ public final class Video {
         }
 
         // Disable updates if stream ended while watching
-        if (!isLive) {
+        if (!isLive || isLiveEnd) {
             // Stream ended. We can use real duration now.
             return durationMs > 0 ? durationMs : liveDurationMs;
         }
