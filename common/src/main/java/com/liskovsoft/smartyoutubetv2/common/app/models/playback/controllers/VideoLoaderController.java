@@ -38,6 +38,7 @@ public class VideoLoaderController extends BasePlayerController {
     private SuggestionsController mSuggestionsController;
     private ErrorFixerController mErrorFixerController;
     private Disposable mFormatInfoAction;
+    private MediaItemFormatInfo mLastFormatInfo;
     private final Runnable mReloadVideo = () -> {
         getMainController().onNewVideo(getVideo());
     };
@@ -265,6 +266,11 @@ public class VideoLoaderController extends BasePlayerController {
                            });
     }
 
+    /** The streams of the video that was opened last (voice-only mode reads its audio URL). */
+    public MediaItemFormatInfo getLastFormatInfo() {
+        return mLastFormatInfo;
+    }
+
     private void processFormatInfo(MediaItemFormatInfo formatInfo) {
         PlaybackView player = getPlayer();
 
@@ -273,6 +279,8 @@ public class VideoLoaderController extends BasePlayerController {
         }
 
         String bgImageUrl = null;
+
+        mLastFormatInfo = formatInfo; // used by voice-only mode
 
         getVideo().sync(formatInfo);
 

@@ -14,6 +14,7 @@ import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerEngine;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
@@ -96,6 +97,8 @@ public class PlaybackActivity extends LeanbackActivity {
         } else if (keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             mPlaybackFragment.fastForward();
             return true;
+        } else if (keyCode == KeyEvent.KEYCODE_PROG_RED && PlaybackPresenter.instance(this).onKeyDown(keyCode)) {
+            return true; // voice-only toggle works while the controls are hidden
         }
 
         return super.onKeyDown(keyCode, event);

@@ -53,6 +53,10 @@
     <string name="settings_themes">Themes</string>
     <string name="settings_other">Other</string>
     <string name="settings_player">Player</string>
+    <string name="voice_only">Voice only (remove music)</string>
+    <string name="voice_only_on">Voice only: ON (music removed)</string>
+    <string name="voice_only_off">Voice only: OFF (original sound)</string>
+    <string name="voice_only_unsupported">Voice only is not available on this device or build</string>
     <string name="settings_language">Language</string>
     <string name="settings_linked_devices">Linked devices</string>
     <string name="settings_about">About</string>
