@@ -32,6 +32,15 @@ public class SabrStreamSegmentStartTest {
     private static final byte[] MEDIA_DATA = {5, 6, 7, 8};
 
     @Test
+    public void aTaggedFormatKeepsItsLastSegmentAcrossResponses() throws Exception {
+        SabrStream sabrStream = newStream();
+        read(sabrStream, response(new long[] {0, 2_500}, 1));
+        read(sabrStream, response(new long[] {5_000}, 3));
+
+        assertEquals(100, sabrStream.getEndSegmentNumber(ITAG));
+    }
+
+    @Test
     public void aResponseOfSeveralSegmentsBeganAtItsFirst() throws Exception {
         SabrStream sabrStream = newStream();
 
@@ -83,7 +92,7 @@ public class SabrStreamSegmentStartTest {
      * The format's metadata, then a segment of 2.5 s for each start, numbered from the first sequence number
      */
     private static byte[] response(long[] startsMs, int firstSequence) throws Exception {
-        FormatId formatId = FormatId.newBuilder().setItag(ITAG).build();
+        FormatId formatId = FormatId.newBuilder().setItag(ITAG).setLastModified(1234).setXtags("lang=en").build();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         part(out, UMPPartId.FORMAT_INITIALIZATION_METADATA, FormatInitializationMetadata.newBuilder()
                 .setFormatId(formatId)
