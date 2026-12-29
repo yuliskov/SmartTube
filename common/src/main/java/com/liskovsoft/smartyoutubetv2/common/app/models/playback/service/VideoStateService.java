@@ -12,6 +12,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs.ProfileChangeListene
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 import java.util.List;
+import java.util.Map;
 
 public class VideoStateService implements ProfileChangeListener {
     @SuppressLint("StaticFieldLeak")
@@ -21,7 +22,7 @@ public class VideoStateService implements ProfileChangeListener {
     private static final long PERSIST_DELAY_MS = 10_000;
     // Don't store state inside Video object.
     // As one video might correspond to multiple Video objects.
-    //private final Map<String, State> mStates = Helpers.createLRUMap(MAX_PERSISTENT_STATE_SIZE);
+    private final int mMaxStates;
     private final List<State> mStates;
     private final AppPrefs mPrefs;
     private static final String DELIM = "&si;";
@@ -38,8 +39,8 @@ public class VideoStateService implements ProfileChangeListener {
     private VideoStateService(Context context) {
         mPrefs = AppPrefs.instance(context);
         mPrefs.addListener(this);
-        mStates = Helpers.createSafeLRUList(
-                Utils.isEnoughRam() ? HIGH_RAM_STATE_MAX_SIZE : LOW_RAM_STATE_MAX_SIZE);
+        mMaxStates = Utils.isEnoughRam() ? HIGH_RAM_STATE_MAX_SIZE : LOW_RAM_STATE_MAX_SIZE;
+        mStates = Helpers.createSafeLRUList(mMaxStates);
         restoreState();
     }
 
@@ -219,14 +220,18 @@ public class VideoStateService implements ProfileChangeListener {
     private void setStateData(String data) {
         if (data != null) {
             String[] split = Helpers.split(data, DELIM);
+            // Restore in recency order without scanning and copying the shared list for each entry.
+            // createSafeLRUList evicts before adding when already over the limit, so it holds one extra.
+            Map<Video, State> restored = Helpers.createLRUMap(mMaxStates + 1);
 
             for (String spec : split) {
                 State state = State.from(spec);
 
                 if (state != null) {
-                    mStates.add(state);
+                    restored.put(state.video, state);
                 }
             }
+            mStates.addAll(restored.values());
         }
     }
 
