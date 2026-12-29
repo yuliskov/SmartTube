@@ -356,8 +356,7 @@ public class SponsorBlockController extends BasePlayerController {
 
         for (SponsorSegment segment : segments) {
             int action = getSponsorBlockData().getAction(segment.getCategory());
-            boolean isSkipAction = action == SponsorBlockData.ACTION_SKIP_ONLY ||
-                    action == SponsorBlockData.ACTION_SKIP_WITH_TOAST;
+            boolean isSkipAction = isAutoSkip(action);
             if (foundSegment == null) {
                 if (isPositionInsideSegment(positionMs, segment, fullMatch)) {
                     foundSegment = new ArrayList<>();
@@ -379,6 +378,16 @@ public class SponsorBlockController extends BasePlayerController {
         return foundSegment;
     }
 
+    private static boolean isAutoSkip(int action) {
+        return action == SponsorBlockData.ACTION_SKIP_ONLY || action == SponsorBlockData.ACTION_SKIP_WITH_TOAST;
+    }
+
+    static boolean isShortSegment(long segmentMs, long remainingMs, long minimumMs, float speed) {
+        // Polling can miss the start. Keep the remaining-time check for seeks into the last poll interval.
+        long durationMs = remainingMs < POLL_INTERVAL_MS * speed ? remainingMs : segmentMs;
+        return durationMs < minimumMs;
+    }
+
     private void applyActions(List<SponsorSegment> foundSegments) {
         if (getPlayer() == null || foundSegments == null) {
             mLastSkipPosMs = 0;
@@ -393,10 +402,13 @@ public class SponsorBlockController extends BasePlayerController {
         int type = getSponsorBlockData().getAction(lastSegment.getCategory());
 
         long skipPosMs = lastSegment.getEndMs();
+        long endMs = Math.min(skipPosMs, getPlayer().getDurationMs());
+        long remainingMs = endMs - getPlayer().getPositionMs();
+        long segmentMs = foundSegments.size() == 1 && isAutoSkip(type)
+                ? endMs - lastSegment.getStartMs() : remainingMs;
         // Fix infinite skip loop by ignoring short segments. TextureView has a seek bug.
-        long skipDurationMs = Math.min(skipPosMs, getPlayer().getDurationMs()) - getPlayer().getPositionMs();
-        boolean isDurationIgnored = (skipDurationMs < 10_000 && getPlayerTweaksData().isTextureViewEnabled())
-                || (skipDurationMs < getSponsorBlockData().getIgnoredDurationMs());
+        boolean isDurationIgnored = (remainingMs < 10_000 && getPlayerTweaksData().isTextureViewEnabled())
+                || isShortSegment(segmentMs, remainingMs, getSponsorBlockData().getIgnoredDurationMs(), getPlayer().getSpeed());
 
         if (!isDurationIgnored) {
             if (type == SponsorBlockData.ACTION_SKIP_ONLY || getPlayer().isInPIPMode() || Utils.isScreenOff(getContext()) || isEmbedPlayer()) {
