@@ -27,6 +27,7 @@ import com.google.android.exoplayer2.source.sabr.parser.results.ProcessMediaHead
 import com.google.android.exoplayer2.source.sabr.parser.results.ProcessMediaResult;
 import com.google.android.exoplayer2.source.sabr.parser.results.ProcessSabrSeekResult;
 import com.google.android.exoplayer2.source.sabr.parser.results.ProcessStreamProtectionStatusResult;
+import com.google.android.exoplayer2.source.sabr.protos.misc.FormatId;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.FormatInitializationMetadata;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.LiveMetadata;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.MediaHeader;
@@ -69,7 +70,7 @@ public class SabrProcessor {
     private final String videoId;
     private final long durationMs;
     private final Map<Long, Segment> partialSegments;
-    private final Map<String, SelectedFormat> selectedFormats;
+    private final Map<FormatId, SelectedFormat> selectedFormats;
     private Status streamProtectionStatus;
     private boolean isLive;
     private volatile LiveMetadata liveMetadata; // read on the playback thread too (see getLiveHeadSequenceNumber)
@@ -186,7 +187,7 @@ public class SabrProcessor {
         //    throw new SabrStreamError(String.format("Header ID %s already exists", mediaHeader.getHeaderId()));
         //}
 
-        SelectedFormat initializedFormat = selectedFormats.get(mediaHeader.getFormatId().toString());
+        SelectedFormat initializedFormat = selectedFormats.get(mediaHeader.getFormatId());
 
         if (initializedFormat == null) {
             throw new SabrStreamError(String.format("Initialized format not found for %s", mediaHeader.getFormatId()));
@@ -495,7 +496,7 @@ public class SabrProcessor {
     public ProcessFormatInitializationMetadataResult processFormatInitializationMetadata(FormatInitializationMetadata formatInitMetadata) {
         ProcessFormatInitializationMetadataResult result = new ProcessFormatInitializationMetadataResult();
 
-        if (formatInitMetadata.hasFormatId() && selectedFormats.containsKey(formatInitMetadata.getFormatId().toString())) {
+        if (formatInitMetadata.hasFormatId() && selectedFormats.containsKey(formatInitMetadata.getFormatId())) {
             Log.d(TAG, "Format %s already initialized", formatInitMetadata.getFormatId());
             return result;
         }
@@ -565,7 +566,7 @@ public class SabrProcessor {
         }
 
         if (formatInitMetadata.hasFormatId()) {
-            selectedFormats.put(formatInitMetadata.getFormatId().toString(), initializedFormat);
+            selectedFormats.put(formatInitMetadata.getFormatId(), initializedFormat);
             Log.d(TAG, "Initialized Format: %s", initializedFormat.formatId);
         }
 
@@ -856,7 +857,7 @@ public class SabrProcessor {
             return -1;
         }
 
-        SelectedFormat format = selectedFormats.get(mediaHeader.getFormatId().toString());
+        SelectedFormat format = selectedFormats.get(mediaHeader.getFormatId());
 
         return format != null && format.totalSegments > 0 ? format.totalSegments : -1;
     }
