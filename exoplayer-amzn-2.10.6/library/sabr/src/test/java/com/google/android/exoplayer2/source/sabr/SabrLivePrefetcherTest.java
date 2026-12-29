@@ -46,6 +46,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -302,6 +304,57 @@ public class SabrLivePrefetcherTest {
         return source.dataSpec;
     }
 
+    @Test
+    public void aSeekCancelsAnUnclaimedRequest() throws Exception {
+        discardWhileOpening(true);
+    }
+
+    @Test
+    public void skippingPastASegmentCancelsItsRequest() throws Exception {
+        discardWhileOpening(false);
+    }
+
+    private void discardWhileOpening(boolean seek) throws Exception {
+        CountDownLatch opening = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch closeLatch = new CountDownLatch(1);
+        RecordingDataSource slow = new RecordingDataSource(RESPONSE) {
+            @Override
+            public long open(DataSpec dataSpec) throws IOException {
+                opening.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException ignored) {
+                    // A late burst from the old position must not pause the new requests.
+                }
+                return super.open(dataSpec);
+            }
+
+            @Override
+            public void close() {
+                closeLatch.countDown();
+            }
+        };
+        RecordingFactory next = new RecordingFactory(RESPONSE);
+        SabrLivePrefetcher prefetcher = new SabrLivePrefetcher(() -> slow.opened == 0 ? slow : next.createDataSource(), null);
+
+        prefetcher.prefetch(ITAG, SEQUENCE, SabrLivePrefetcherTest::spec, 2);
+        try {
+            assertTrue(opening.await(5, TimeUnit.SECONDS));
+            if (seek) {
+                prefetcher.clear();
+            } else {
+                prefetcher.dataSourceFor(ITAG, SEQUENCE + 1, new RecordingDataSource(null));
+            }
+            assertTrue(closeLatch.await(5, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+        }
+
+        prefetcher.prefetch(ITAG, SEQUENCE + 2, SabrLivePrefetcherTest::spec, 1_000);
+        assertArrayEquals(RESPONSE, readAll(prefetcher.dataSourceFor(ITAG, SEQUENCE + 2, new RecordingDataSource(null))));
+    }
+
     private static MediaChunk firstChunk(DefaultSabrChunkSource source) {
         ChunkHolder out = new ChunkHolder();
         source.getNextChunk(0, 0, Collections.emptyList(), out);
@@ -405,7 +458,7 @@ public class SabrLivePrefetcherTest {
         }
     }
 
-    private static final class RecordingDataSource implements DataSource {
+    private static class RecordingDataSource implements DataSource {
         @Nullable private final byte[] response;
         volatile int opened;
         @Nullable volatile DataSpec dataSpec;

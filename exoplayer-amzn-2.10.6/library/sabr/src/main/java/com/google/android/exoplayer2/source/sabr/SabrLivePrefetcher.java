@@ -21,7 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -69,7 +70,7 @@ final class SabrLivePrefetcher {
      */
     private static final long WAIT_MS = 10_000;
     private static final int READ_BUFFER_BYTES = 32 * 1024;
-    private static final Executor sExecutor = createExecutor();
+    private static final ExecutorService sExecutor = createExecutor();
     private final DataSource.Factory dataSourceFactory;
     @Nullable private final TransferListener transferListener;
     /**
@@ -81,7 +82,7 @@ final class SabrLivePrefetcher {
     /**
      * Nothing is asked for ahead before (elapsed realtime), see BURST_PAUSE_MS
      */
-    private volatile long pausedUntilMs;
+    private long pausedUntilMs;
 
     SabrLivePrefetcher(DataSource.Factory dataSourceFactory, @Nullable TransferListener transferListener) {
         this.dataSourceFactory = dataSourceFactory;
@@ -109,6 +110,8 @@ final class SabrLivePrefetcher {
 
             if (entry.getKey() == sequenceNumber) {
                 fetch = entry.getValue();
+            } else {
+                entry.getValue().task.cancel(true);
             }
 
             it.remove();
@@ -156,9 +159,15 @@ final class SabrLivePrefetcher {
         }
 
         Fetch fetch = new Fetch(sequenceNumber);
+        fetch.task = sExecutor.submit(() -> fetch.load(dataSource, dataSpec, maxBytes, () -> pauseAfterBurst(fetch)));
         fetches.put(sequenceNumber, fetch);
-        sExecutor.execute(() -> fetch.load(dataSource, dataSpec, maxBytes,
-                () -> pausedUntilMs = SystemClock.elapsedRealtime() + BURST_PAUSE_MS));
+    }
+
+    private synchronized void pauseAfterBurst(Fetch fetch) {
+        // A discarded request can still finish opening after a seek or format change.
+        if (!fetch.task.isCancelled()) {
+            pausedUntilMs = SystemClock.elapsedRealtime() + BURST_PAUSE_MS;
+        }
     }
 
     /**
@@ -178,12 +187,15 @@ final class SabrLivePrefetcher {
      * A seek or another format: what's asked for ahead won't be read
      */
     synchronized void clear() {
+        for (Fetch fetch : fetches.values()) {
+            fetch.task.cancel(true);
+        }
         fetches.clear();
         loading = null;
         itag = -1;
     }
 
-    private static Executor createExecutor() {
+    private static ExecutorService createExecutor() {
         AtomicInteger count = new AtomicInteger();
         ThreadPoolExecutor executor = new ThreadPoolExecutor(
                 PREFETCH_COUNT * 2, PREFETCH_COUNT * 2, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), runnable -> {
@@ -201,6 +213,7 @@ final class SabrLivePrefetcher {
     @VisibleForTesting
     static final class Fetch {
         final long sequenceNumber;
+        private Future<?> task; // only accessed under the prefetcher lock
         private final CountDownLatch done = new CountDownLatch(1);
         @Nullable private volatile byte[] data;
         @Nullable private volatile IOException error;
