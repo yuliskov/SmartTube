@@ -1626,6 +1626,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         setChatReceiver(null);
         setSeekBarSegments(null);
         setSeekPreviewTitle(null);
+        // The next video may be seekable before its storyboard metadata arrives.
+        if (mPlayerGlue != null && mPlayerGlue.getSeekProvider() instanceof StoryboardSeekDataProvider) {
+            ((StoryboardSeekDataProvider) mPlayerGlue.getSeekProvider()).init(null, 0);
+        }
     }
 
     @Override
