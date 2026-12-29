@@ -38,7 +38,7 @@ public final class Video {
     public static final String TERTIARY_TEXT_DELIM = "•";
     // Newer home/recommended tiles: "Author \u00A0 840K \u00A0 2mo ago" (NBSP separated, no bullet)
     // (e.g. "Dave's Garage \u00A0 840K \u00A0 2mo ago")
-    private static final String TERTIARY_TEXT_DELIM_2 = "\u00A0";
+    private static final String NBSP_TEXT_DELIM = "\u00A0";
     public static final long MAX_LIVE_DURATION_MS = 24 * 60 * 60 * 1_000;
     public static final float MIN_WATCHED_PERCENT = 10; // min value for immediately closed videos
     private static final int MAX_AUTHOR_LENGTH_CHARS = 20;
@@ -378,8 +378,8 @@ public final class Video {
 
         if (secondTitle.indexOf(TERTIARY_TEXT_DELIM) > 0) {
             result = TERTIARY_TEXT_DELIM;
-        } else if (secondTitle.indexOf(TERTIARY_TEXT_DELIM_2) > 0) {
-            result = TERTIARY_TEXT_DELIM_2;
+        } else if (secondTitle.indexOf(NBSP_TEXT_DELIM) > 0) {
+            result = NBSP_TEXT_DELIM;
         }
 
         return result;
