@@ -3,10 +3,15 @@ package com.liskovsoft.smartyoutubetv2.tv.ui.playback.previewtimebar;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
+import android.os.Build.VERSION;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.collection.ArraySet;
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.Priority;
+import com.bumptech.glide.RequestBuilder;
+import com.bumptech.glide.RequestManager;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.target.Target;
 import com.bumptech.glide.request.transition.Transition;
@@ -17,11 +22,12 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard.Size;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
-import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
+import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 import io.reactivex.Observable;
 import io.reactivex.disposables.Disposable;
 
+import java.io.File;
 import java.util.Set;
 
 public class StoryboardManager {
@@ -33,6 +39,7 @@ public class StoryboardManager {
     private final MediaItemService mMediaItemService;
     private final Context mContext;
     private long mLengthMs;
+    private boolean mCacheSheets;
     private MediaItemStoryboard mStoryboard;
     private Disposable mFormatAction;
     private long[] mSeekPositions;
@@ -55,6 +62,7 @@ public class StoryboardManager {
         mSeekPositions = null;
         mStoryboard = null;
         mCachedImageNums.clear();
+        mCurrentImgNum = -1;
 
         RxHelper.disposeActions(mFormatAction);
 
@@ -62,6 +70,8 @@ public class StoryboardManager {
             return;
         }
 
+        // Like video cards, avoid disk caching on Android 5.0 and older. Live sheets can change.
+        mCacheSheets = VERSION.SDK_INT > 21 && !video.isLive;
         Observable<MediaItemStoryboard> storyboardObserve;
 
         if (video.mediaItem != null) {
@@ -130,36 +140,72 @@ public class StoryboardManager {
     }
 
     private void loadPreview(long currentPosition, Callback callback) {
-        if (mStoryboard == null || mStoryboard.getGroupDurationMS() == 0) {
+        MediaItemStoryboard storyboard = mStoryboard;
+        if (storyboard == null || storyboard.getGroupDurationMS() == 0) {
             return;
         }
 
-        int groupNum = (int) currentPosition / mStoryboard.getGroupDurationMS();
-        long realPosMS = currentPosition % mStoryboard.getGroupDurationMS();
-        Size size = mStoryboard.getGroupSize();
+        int groupNum = (int) currentPosition / storyboard.getGroupDurationMS();
+        long realPosMS = currentPosition % storyboard.getGroupDurationMS();
+        Size size = storyboard.getGroupSize();
         GlideThumbnailTransformation transformation =
                 new GlideThumbnailTransformation(realPosMS, size.getWidth(), size.getHeight(), size.getRowCount(), size.getColCount(), size.getDurationEachMS());
 
-        //Log.d(TAG, "Loading preview. Position: %s, groupNum: %s, groupDurationMS: %s, groupSize", currentPosition, groupNum, mStoryboard.getGroupDurationMS(), size);
+        //Log.d(TAG, "Loading preview. Position: %s, groupNum: %s, groupDurationMS: %s, groupSize", currentPosition, groupNum, storyboard.getGroupDurationMS(), size);
 
-        Glide.with(mContext)
+        String url = storyboard.getGroupUrl(groupNum);
+        RequestManager glide = Glide.with(mContext);
+        RequestBuilder<Bitmap> crop = glide
                 .asBitmap()
-                .load(mStoryboard.getGroupUrl(groupNum))
-                .apply(ViewUtil.glideOptions())
+                .load(url)
+                .diskCacheStrategy(DiskCacheStrategy.NONE)
+                .skipMemoryCache(true)
                 .override(Target.SIZE_ORIGINAL, Target.SIZE_ORIGINAL)
-                .transform(transformation)
-                .into(new CustomTarget<Bitmap>() {
-                    @Override
-                    public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
-                        //Log.d(TAG, "onPreviewLoaded: image hashCode: %s", resource.hashCode());
-                        callback.onBitmapLoaded(resource);
-                    }
+                .transform(transformation);
+        CustomTarget<Bitmap> target = new CustomTarget<Bitmap>() {
+            @Override
+            public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
+                if (storyboard == mStoryboard) {
+                    callback.onBitmapLoaded(resource);
+                }
+            }
 
-                    @Override
-                    public void onLoadCleared(@Nullable Drawable placeholder) {
-                        // NOP
-                    }
-                });
+            @Override
+            public void onLoadCleared(@Nullable Drawable placeholder) {
+                // NOP
+            }
+        };
+
+        if (!mCacheSheets) {
+            crop.into(target);
+            return;
+        }
+
+        // Request the sheet without a crop so Glide can share one download across the whole row.
+        glide.downloadOnly().load(url).priority(Priority.HIGH).into(new CustomTarget<File>() {
+            @Override
+            public void onResourceReady(@NonNull File sheet, @Nullable Transition<? super File> transition) {
+                // Decode on Glide's disk executor even while neighboring downloads occupy every source worker.
+                if (storyboard == mStoryboard && target.getRequest() == null) {
+                    crop.clone().diskCacheStrategy(DiskCacheStrategy.DATA).onlyRetrieveFromCache(true)
+                            .error(crop).into(target);
+                }
+            }
+
+            @Override
+            public void onLoadFailed(@Nullable Drawable errorDrawable) {
+                // Stop Glide retrying a failed sheet after resume. Clearing inside its callback is not allowed.
+                Utils.post(() -> glide.clear(this));
+                if (storyboard == mStoryboard && target.getRequest() == null) {
+                    crop.into(target);
+                }
+            }
+
+            @Override
+            public void onLoadCleared(@Nullable Drawable placeholder) {
+                // NOP
+            }
+        });
 
         if (mCurrentImgNum != groupNum) {
             mSeekDirection = mCurrentImgNum < groupNum ? DIRECTION_RIGHT : DIRECTION_LEFT;
@@ -182,17 +228,18 @@ public class StoryboardManager {
     }
 
     private void preloadImage(int imgNum) {
-        if (mCachedImageNums.contains(imgNum) || imgNum < 0) {
+        if (imgNum < 0 || (long) imgNum * mStoryboard.getGroupDurationMS() >= mLengthMs || mCachedImageNums.contains(imgNum)) {
             return;
         }
 
-        Log.d(TAG, "Oops, image #" + imgNum + " didn't cached yet");
+        Log.d(TAG, "Preloading storyboard image #%s", imgNum);
 
         mCachedImageNums.add(imgNum);
 
         String link = mStoryboard.getGroupUrl(imgNum);
 
         Glide.with(mContext)
+                .downloadOnly()
                 .load(link)
                 .preload();
     }
