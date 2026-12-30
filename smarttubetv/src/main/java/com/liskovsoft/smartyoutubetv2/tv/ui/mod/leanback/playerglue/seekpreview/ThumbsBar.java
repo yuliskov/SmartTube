@@ -25,6 +25,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import androidx.annotation.RestrictTo;
 import androidx.leanback.R;
+import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 
 import static androidx.annotation.RestrictTo.Scope.LIBRARY_GROUP;
 
@@ -55,14 +56,15 @@ public class ThumbsBar extends LinearLayout {
 
     public ThumbsBar(Context context, AttributeSet attrs, int defStyle) {
         super(context, attrs, defStyle);
+        float scale = PlayerData.instance(context).getSeekPreviewScale() / 100f;
         // According to the spec,
         // the width of non-hero thumb should be 80% of HeroThumb's Width, i.e. 0.8 * 192dp = 154dp
-        mThumbWidthInPixel = context.getResources().getDimensionPixelSize(
-                R.dimen.lb_playback_transport_thumbs_width);
+        mThumbWidthInPixel = (int) (context.getResources().getDimensionPixelSize(
+                R.dimen.lb_playback_transport_thumbs_width) * scale);
         mThumbHeightInPixel = (int) (mThumbWidthInPixel / 1.77); // limit height by 16:9 ratio (vertical videos fix)
         // According to the spec, the width of HeroThumb should be 192dp
-        mHeroThumbWidthInPixel = context.getResources().getDimensionPixelSize(
-                R.dimen.lb_playback_transport_hero_thumbs_width);
+        mHeroThumbWidthInPixel = (int) (context.getResources().getDimensionPixelSize(
+                R.dimen.lb_playback_transport_hero_thumbs_width) * scale);
         mHeroThumbHeightInPixel = (int) (mHeroThumbWidthInPixel / 1.77); // limit height by 16:9 ratio (vertical videos fix)
         // According to the spec, the margin between thumbs to be 4dp
         mMeasuredMarginInPixel = context.getResources().getDimensionPixelSize(

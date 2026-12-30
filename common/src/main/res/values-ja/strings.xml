@@ -761,4 +761,5 @@
     <plurals name="seconds">
         <item quantity="other">%s 秒</item>
     </plurals>
+    <string name="player_seek_preview_size">シークプレビューサイズ</string>
 </resources>
