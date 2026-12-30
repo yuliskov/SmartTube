@@ -758,6 +758,8 @@
     <string name="remote_control_dial">Показывать в списке трансляции YouTube (DIAL)</string>
     <string name="live_edge">Не отставать от прямого эфира</string>
     <string name="player_quick_skip_chapters">Следующий эпизод по кнопке Вверх</string>
+    <string name="speed_fps_limit">Предел частоты кадров на ускорении</string>
+    <string name="speed_fps_limit_auto">Авто (60, ниже при потере кадров)</string>
     <plurals name="hours">
         <item quantity="one">%s час</item>
         <item quantity="few">%s часа</item>

@@ -160,6 +160,7 @@ public class CustomOverridesRenderersFactory extends CustomRenderersFactoryBase 
                         playClearSamplesWithoutKeys, enableDecoderFallback, eventHandler, eventListener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY);
 
             videoRenderer.enableSetOutputSurfaceWorkaround(true); // Force enable?
+            videoRenderer.setSpeedFpsLimit(mPlayerTweaksData.getSpeedFpsLimit());
 
             replaceVideoRenderer(out, videoRenderer);
 
@@ -174,6 +175,7 @@ public class CustomOverridesRenderersFactory extends CustomRenderersFactoryBase 
         videoRenderer.enableFrameDropSonyFix(mPlayerTweaksData.isSonyFrameDropFixEnabled());
         videoRenderer.enableAmlogicFix(mPlayerTweaksData.isAmlogicFixEnabled());
         videoRenderer.enableSetOutputSurfaceWorkaround(true); // Force enable?
+        videoRenderer.setSpeedFpsLimit(mPlayerTweaksData.getSpeedFpsLimit());
 
         replaceVideoRenderer(out, videoRenderer);
     }
