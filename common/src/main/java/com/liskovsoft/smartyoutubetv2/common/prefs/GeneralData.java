@@ -1,4 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.prefs;
+import java.util.HashMap;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 
 import android.content.Context;
 
@@ -57,6 +59,10 @@ public class GeneralData implements ProfileChangeListener {
     private int mFastForwardRewindAction;
     private int mPageUpDownAction;
     private int mChannelUpDownAction;
+    private static final String PREF_COLOR_BUTTONS_REMAP_ENABLED = "color_buttons_remap_enabled";
+    private static final String PREF_COLOR_BUTTON_PREFIX = "color_button_action_";
+    private boolean mIsColorButtonsRemapEnabled;
+    private final Map<Integer, Integer> mColorButtonActions = new HashMap<>();
     private boolean mIsHideShortsFromHomeEnabled;
     private boolean mIsHideShortsFromHistoryEnabled;
     private boolean mIsScreensaverDisabled;
@@ -566,6 +572,25 @@ public class GeneralData implements ProfileChangeListener {
         return mChannelUpDownAction;
     }
 
+    public boolean isColorButtonsRemapEnabled() {
+        return mIsColorButtonsRemapEnabled;
+    }
+
+    public void setColorButtonsRemapEnabled(boolean enabled) {
+        mIsColorButtonsRemapEnabled = enabled;
+        mPrefs.putBoolean(PREF_COLOR_BUTTONS_REMAP_ENABLED, enabled);
+    }
+
+    public int getColorButtonAction(int keyCode) {
+        Integer action = mColorButtonActions.get(keyCode);
+        return action != null ? action : MediaGroup.TYPE_UNDEFINED;
+    }
+
+    public void setColorButtonAction(int keyCode, int sectionId) {
+        mColorButtonActions.put(keyCode, sectionId);
+        mPrefs.putInt(PREF_COLOR_BUTTON_PREFIX + keyCode, sectionId);
+    }
+
     public void setChannelUpDownAction(int action) {
         mChannelUpDownAction = action;
         persistState();
@@ -650,6 +675,16 @@ public class GeneralData implements ProfileChangeListener {
         mIsFirstUseTooltipEnabled = Helpers.parseBoolean(split, 64, true);
         mIsDeviceSpecificBackupEnabled = Helpers.parseBoolean(split, 65, false);
         //mIsAutoBackupEnabled = Helpers.parseBoolean(split, 66, false);
+        mIsColorButtonsRemapEnabled = mPrefs.getBoolean(PREF_COLOR_BUTTONS_REMAP_ENABLED, false);
+        int[] colorKeys = {
+                android.view.KeyEvent.KEYCODE_PROG_BLUE,
+                android.view.KeyEvent.KEYCODE_PROG_RED,
+                android.view.KeyEvent.KEYCODE_PROG_GREEN,
+                android.view.KeyEvent.KEYCODE_PROG_YELLOW
+        };
+        for (int keyCode : colorKeys) {
+            mColorButtonActions.put(keyCode, mPrefs.getInt(PREF_COLOR_BUTTON_PREFIX + keyCode, MediaGroup.TYPE_UNDEFINED));
+        }
         //mIsRemapPageDownToSpeedEnabled = Helpers.parseBoolean(split, 67, false);
         mSearchExitShortcut = Helpers.parseInt(split, 68, EXIT_SINGLE_BACK);
         mGDriveBackupFreqDays = Helpers.parseInt(split, 69, -1);
