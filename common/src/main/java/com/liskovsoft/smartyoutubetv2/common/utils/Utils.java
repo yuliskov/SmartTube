@@ -384,7 +384,7 @@ public class Utils {
         if (player == null) {
             return -1;
         }
-        return (int)(player.getVolume() * 100);
+        return Math.round(player.getVolume() * 100f);
     }
 
     /**
