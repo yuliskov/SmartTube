@@ -763,4 +763,9 @@
         <item quantity="one">%s second</item>
         <item quantity="other">%s seconds</item>
     </plurals>
+    <string name="recommendations_only_channel">Publish only recommendations to TV launchers</string>
+    <string name="recommendations_only_channel_desc">Opt in to up to five recommendations in the standard TV listings provider, readable by launchers with TV listings permission. No subscription or history channels are refreshed in this mode.</string>
+    <string name="refresh_recommendations_channel">Refresh TV recommendations now</string>
+    <string name="enable_recommendations_channel_first">Enable recommendations-only TV channel and Channels service first</string>
+    <string name="recommendations_channel_unavailable">Standard TV listings provider unavailable on this device</string>
 </resources>

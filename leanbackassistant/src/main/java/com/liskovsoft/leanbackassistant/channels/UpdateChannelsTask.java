@@ -27,6 +27,11 @@ public class UpdateChannelsTask {
     }
 
     public void run() {
+        if (!mPrefs.isChannelsServiceEnabled()) return;
+        if (RecommendedOnlyPublisher.isOptedIn(mContext)) {
+            RecommendedOnlyPublisher.refresh(mContext);
+            return; // Never fetch subscriptions, history or legacy recommendation notifications in this mode.
+        }
         updateChannels();
         updateRecommendations();
     }

@@ -5,7 +5,7 @@ import android.content.Context;
 import android.os.Build.VERSION;
 import android.util.Pair;
 
-import com.liskovsoft.leanbackassistant.channels.UpdateChannelsWorker;
+import com.liskovsoft.leanbackassistant.channels.RecommendedOnlyPublisher;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
@@ -653,14 +653,17 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
         if (VERSION.SDK_INT >= 21) {
             options.add(UiOptionItem.from(getContext().getString(R.string.disable_channels_service),
                     option -> {
-                        if (!option.isSelected()) {
-                            UpdateChannelsWorker.schedule(getContext());
-                        } else {
-                            UpdateChannelsWorker.cancel(getContext());
-                        }
                         GlobalPreferences.instance(getContext()).setChannelsServiceEnabled(!option.isSelected());
+                        RecommendedOnlyPublisher.channelsServiceChanged(getContext());
                     },
                     !GlobalPreferences.instance(getContext()).isChannelsServiceEnabled()));
+        }
+
+        if (VERSION.SDK_INT >= 26) {
+            options.add(UiOptionItem.from(getContext().getString(R.string.recommendations_only_channel),
+                    getContext().getString(R.string.recommendations_only_channel_desc),
+                    option -> RecommendedOnlyPublisher.setOptedIn(getContext(), option.isSelected()),
+                    RecommendedOnlyPublisher.isOptedIn(getContext())));
         }
 
         options.add(UiOptionItem.from(getContext().getString(R.string.hide_settings_section),
@@ -690,5 +693,18 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
         //        mPlayerTweaksData.isSetOutputSurfaceWorkaroundEnabled()));
 
         settingsPresenter.appendCheckedCategory(getContext().getString(R.string.player_tweaks), options);
+        if (VERSION.SDK_INT >= 26) {
+            settingsPresenter.appendSingleButton(UiOptionItem.from(getContext().getString(R.string.refresh_recommendations_channel),
+                    option -> {
+                        if (!RecommendedOnlyPublisher.canUseProvider(getContext())) {
+                            com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(getContext(), R.string.recommendations_channel_unavailable);
+                        } else if (GlobalPreferences.instance(getContext()).isChannelsServiceEnabled()
+                                && RecommendedOnlyPublisher.isOptedIn(getContext())) {
+                            RecommendedOnlyPublisher.preferenceChanged(getContext());
+                        } else {
+                            com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(getContext(), R.string.enable_recommendations_channel_first);
+                        }
+                    }));
+        }
     }
 }

@@ -75,6 +75,7 @@ public class YTSignInPresenter extends SignInPresenter {
                         },
                         () -> {
                             // Success
+                            com.liskovsoft.leanbackassistant.channels.RecommendedOnlyPublisher.accountChanged(getContext());
                             if (getView() != null) {
                                 getView().close();
                             }

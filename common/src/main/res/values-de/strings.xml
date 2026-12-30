@@ -763,4 +763,9 @@
         <item quantity="one">%s Sekunde</item>
         <item quantity="other">%s Sekunden</item>
     </plurals>
+    <string name="recommendations_only_channel">Nur Empfehlungen für TV-Launcher veröffentlichen</string>
+    <string name="recommendations_only_channel_desc">Optional bis zu fünf Empfehlungen über den normalen TV-Programme-Provider für Launcher mit Leseberechtigung bereitstellen. In diesem Modus werden weder Abos noch Verlauf aktualisiert.</string>
+    <string name="refresh_recommendations_channel">TV-Empfehlungen jetzt aktualisieren</string>
+    <string name="enable_recommendations_channel_first">Aktiviere zuerst den Empfehlungsmodus und den Kanäle-Dienst</string>
+    <string name="recommendations_channel_unavailable">Standard-TV-Programmanbieter auf diesem Gerät nicht verfügbar</string>
 </resources>
