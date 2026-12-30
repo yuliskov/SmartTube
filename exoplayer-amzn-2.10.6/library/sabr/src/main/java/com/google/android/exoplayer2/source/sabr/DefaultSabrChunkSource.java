@@ -634,6 +634,10 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
             return; // it made no request
         }
 
+        if (livePrefetcher != null) {
+            livePrefetcher.onChunkLoadCompleted();
+        }
+
         if (chunk instanceof InitializationChunk) {
             InitializationChunk initializationChunk = (InitializationChunk) chunk;
             int trackIndex = trackSelection.indexOf(initializationChunk.trackFormat);
@@ -1152,17 +1156,18 @@ public class DefaultSabrChunkSource implements SabrChunkSource {
                 break; // a later one would be held until it exists
             }
 
-            // As if the segment before it were the newest one received: its number, and its start about where it should be
-            MediaHeader before = last.toBuilder()
-                    .setSequenceNumber((int) (sequenceNumber - 1))
-                    .setStartMs(last.getStartMs() + offset * targetDurationMs)
-                    .build();
-            DataSpec dataSpec = new DataSpec(
-                    Uri.parse(manifest.getRequestUrl(trackType)),
-                    DataSpec.HTTP_METHOD_POST,
-                    manifest.createLiveRequestAfter(trackType, before).toByteArray(),
-                    0, 0, C.LENGTH_UNSET, null, 0, sabrHeaders);
-            prefetcher.prefetch(iTag, sequenceNumber, dataSpec, maxPrefetchBytes);
+            prefetcher.prefetch(iTag, sequenceNumber, () -> {
+                // As if the segment before it were the newest one received: its number, and its start about where it should be
+                MediaHeader before = last.toBuilder()
+                        .setSequenceNumber((int) (sequenceNumber - 1))
+                        .setStartMs(last.getStartMs() + offset * targetDurationMs)
+                        .build();
+                return new DataSpec(
+                        Uri.parse(manifest.getRequestUrl(trackType)),
+                        DataSpec.HTTP_METHOD_POST,
+                        manifest.createLiveRequestAfter(trackType, before).toByteArray(),
+                        0, 0, C.LENGTH_UNSET, null, 0, sabrHeaders);
+            }, maxPrefetchBytes);
         }
     }
 

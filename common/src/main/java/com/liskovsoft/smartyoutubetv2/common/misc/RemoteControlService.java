@@ -72,7 +72,7 @@ public class RemoteControlService extends Service {
         DialServer.startStop(data.isDialEnabled(), () -> new DialServer(
                 context,
                 data.getDialUdn(),
-                String.format("%s (%s)", Helpers.getUserDeviceName(context), AppInfoHelpers.getAppLabel(context)),
+                String.format("%s (%s)", AppInfoHelpers.getAppLabel(context), Helpers.getUserDeviceName(context)),
                 YouTubeServiceManager.instance().getRemoteControlService(),
                 () -> ViewManager.instance(context).moveAppToForeground()));
     }

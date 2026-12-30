@@ -256,6 +256,10 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
         return liveDurationMs != -1 ? liveDurationMs : duration;
     }
 
+    public long getBufferedPositionMs() {
+        return mPlayer != null ? mPlayer.getBufferedPosition() : -1;
+    }
+
     public void setPlayWhenReady(boolean play) {
         if (mPlayer != null) {
             mPlayer.setPlayWhenReady(play);

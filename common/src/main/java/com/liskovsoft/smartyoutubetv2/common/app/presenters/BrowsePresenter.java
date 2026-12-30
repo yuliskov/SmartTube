@@ -1190,7 +1190,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         if (getView().isEmpty() || error != null) {
             ErrorFragmentData errorFragmentData;
-            if (error != null && !Helpers.containsAny(error.getMessage(), "fromNullable result is null")) {
+            if (error != null && !Helpers.containsAny(error.getMessage(), RxHelper.NULL_RESULT)) {
                 errorFragmentData = new CategoryEmptyError(getContext(), error);
             } else if (getSignInService().isSigned()) {
                 errorFragmentData = new CategoryEmptyError(getContext(), null);

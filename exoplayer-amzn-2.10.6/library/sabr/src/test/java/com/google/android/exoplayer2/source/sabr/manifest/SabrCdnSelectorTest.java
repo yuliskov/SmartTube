@@ -251,4 +251,61 @@ public class SabrCdnSelectorTest {
 
         assertEquals(other, new SabrCdnSelector(other).getCurrentUrl());
     }
+
+    /**
+     * M90SRQ58 #2: a redirect sent the stream to another host of the first network, which timed out for 40 s. The stream goes on at the
+     * redirect URL's own other host, and the failed network is skipped and avoided.
+     */
+    @Test
+    public void aFailedRedirectTargetGoesOnAtItsOwnOtherHost() {
+        String redirected = "https://r6---sn-primary.googlevideo.com/videoplayback?"
+                + "mn=sn-primary%2Csn-third&fvip=2&sig=redirected";
+        SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
+
+        assertFalse(selector.isCandidate(redirected));
+        assertFalse(selector.maybeAdvance(redirected));
+
+        String next = selector.leaveRedirectTarget(redirected);
+
+        assertEquals("r2---sn-third.googlevideo.com", GoogleVideoHosts.getHost(next));
+        assertTrue(GoogleVideoHosts.isNetworkFailed(redirected));
+        assertTrue(GoogleVideoHosts.isNetworkAvoided(redirected));
+    }
+
+    /**
+     * The redirect URL's other host is on a failed network: the signed URL's next host, past the one on the failed network
+     */
+    @Test
+    public void aFailedRedirectTargetOnTheFirstNetworkGoesOnAtTheFallbackHost() {
+        String redirected = "https://r6---sn-primary.googlevideo.com/videoplayback?"
+                + "mn=sn-primary%2Csn-third&fvip=2&sig=redirected";
+        GoogleVideoHosts.markNetworkFailed("https://r2---sn-third.googlevideo.com/videoplayback");
+        SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
+
+        assertEquals(FALLBACK_URL, selector.leaveRedirectTarget(redirected));
+        assertEquals(FALLBACK_URL, selector.getCurrentUrl());
+    }
+
+    /**
+     * KPPJA1QV #4: a redirect to another network that failed, with no other host of its own: back to the signed URL's current host
+     */
+    @Test
+    public void aFailedRedirectTargetOnAnotherNetworkGoesBackToTheCurrentHost() {
+        String redirected = "https://r3---sn-elsewhere.googlevideo.com/videoplayback?sig=redirected";
+        SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
+
+        assertEquals(PRIMARY_URL, selector.leaveRedirectTarget(redirected));
+        assertTrue(GoogleVideoHosts.isNetworkFailed(redirected));
+        assertFalse(GoogleVideoHosts.isNetworkFailed(PRIMARY_URL));
+    }
+
+    @Test
+    public void aSignedUrlHostIsNoRedirectTarget() {
+        SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
+
+        assertTrue(selector.isCandidate(FALLBACK_URL));
+        assertNull(selector.leaveRedirectTarget(PRIMARY_URL));
+        assertNull(selector.leaveRedirectTarget("https://www.youtube.com/videoplayback"));
+        assertFalse(GoogleVideoHosts.isNetworkFailed(PRIMARY_URL));
+    }
 }

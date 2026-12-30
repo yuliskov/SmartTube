@@ -57,6 +57,80 @@ public class GoogleVideoHostsTest {
         assertTrue(GoogleVideoHosts.isNetworkFailed("https://r8---sn-3c27sn7y.googlevideo.com/videoplayback?itag=18"));
     }
 
+    /**
+     * C07Y4AGE: a network that hung failed again 2 min after its 30 min ran out. Each failure again within REFAIL_MEMORY_MS of the one
+     * before, its skip over, is skipped twice as long, up to MAX_FAILED_NETWORK_TTL_MS; one long after starts again at 30 min.
+     */
+    @Test
+    public void aNetworkThatFailsAgainAfterItsSkipIsSkippedLonger() {
+        long ttl = GoogleVideoHosts.FAILED_NETWORK_TTL_MS;
+        GoogleVideoHosts.markNetworkFailed(URL, 0);
+        assertEquals(ttl, GoogleVideoHosts.getSkipMs(URL));
+
+        // Asked anyway while still skipped (e.g. its other host failed too): the same length
+        GoogleVideoHosts.markNetworkFailed(URL, ttl / 2);
+        assertEquals(ttl, GoogleVideoHosts.getSkipMs(URL));
+
+        long againMs = ttl / 2 + ttl + 2 * 60 * 1_000;
+        GoogleVideoHosts.markNetworkFailed(URL, againMs);
+        assertEquals(2 * ttl, GoogleVideoHosts.getSkipMs(URL));
+
+        long at = againMs;
+
+        for (int i = 0; i < 10; i++) {
+            at += GoogleVideoHosts.getSkipMs(URL) + 1;
+            GoogleVideoHosts.markNetworkFailed(URL, at);
+        }
+
+        assertEquals(GoogleVideoHosts.MAX_FAILED_NETWORK_TTL_MS, GoogleVideoHosts.getSkipMs(URL));
+
+        GoogleVideoHosts.markNetworkFailed(URL, at + GoogleVideoHosts.REFAIL_MEMORY_MS + GoogleVideoHosts.MAX_FAILED_NETWORK_TTL_MS + 1);
+        assertEquals(ttl, GoogleVideoHosts.getSkipMs(URL));
+    }
+
+    /**
+     * Every host of a URL failed and its first is asked again (see SabrCdnSelector#forgetFailuresIfAllFailed): that says nothing of a
+     * network that fails again and again
+     */
+    @Test
+    public void aClearedNetworkStartsAgainAtItsFirstSkip() {
+        GoogleVideoHosts.markNetworkFailed(URL, 0);
+        GoogleVideoHosts.clearNetworkFailed(URL);
+        GoogleVideoHosts.markNetworkFailed(URL, 1_000);
+
+        assertEquals(GoogleVideoHosts.FAILED_NETWORK_TTL_MS, GoogleVideoHosts.getSkipMs(URL));
+    }
+
+    /**
+     * W19QGGWQ: the same network failed two days running. Its skip is kept across runs (see Store#getSkipMs): a new process skips it
+     * for what's left of it, and its next failure for twice as long.
+     */
+    @Test
+    public void aLongerSkipOfARunBeforeIsKept() {
+        long skipMs = 4 * GoogleVideoHosts.FAILED_NETWORK_TTL_MS;
+        Map<String, Long> failedAgo = Collections.singletonMap("sn-4gxb5u-qo3l", 90 * 60 * 1_000L);
+        Map<String, Long> skips = Collections.singletonMap("sn-4gxb5u-qo3l", skipMs);
+        GoogleVideoHosts.setStore(new GoogleVideoHosts.Store() {
+            @Override
+            public void onNetworkFailed(String network) {
+            }
+
+            @Override
+            public Map<String, Long> getFailedAgoMs() {
+                return failedAgo;
+            }
+
+            @Override
+            public Map<String, Long> getSkipMs() {
+                return skips;
+            }
+        });
+
+        // 90 min into a 2 h skip
+        assertTrue(GoogleVideoHosts.isNetworkFailed(URL));
+        assertEquals(skipMs, GoogleVideoHosts.getSkipMs(URL));
+    }
+
     @Test
     public void networkOfAHost() {
         assertEquals("sn-4gxb5u-qo3l", GoogleVideoHosts.getNetwork("rr1---sn-4gxb5u-qo3l.googlevideo.com"));
@@ -252,6 +326,42 @@ public class GoogleVideoHostsTest {
         assertNull(GoogleVideoHosts.pollRedirectFollowed(url("rr1", "sn-a")));
         assertEquals("sn-a", GoogleVideoHosts.pollRedirectFollowed(url("R8", "sn-b") + "&rn=1").fromNetwork);
         assertNull(GoogleVideoHosts.pollRedirectFollowed(url("r8", "sn-b")));
+    }
+
+    /**
+     * PEXQ65WF #18, #19: a crawl reload's new formats went straight back to the server left. Its network is avoided for a few minutes.
+     */
+    @Test
+    public void aNetworkLeftForItsCrawlIsAvoidedForAFewMinutes() {
+        String left = url("rr1", "sn-a");
+        GoogleVideoHosts.markNetworkAvoided(left, 1_000);
+
+        assertTrue(GoogleVideoHosts.isNetworkAvoided(left, 1_000 + GoogleVideoHosts.AVOIDED_TTL_MS - 1));
+        assertFalse(GoogleVideoHosts.isNetworkAvoided(url("rr1", "sn-b"), 1_000));
+        assertFalse(GoogleVideoHosts.isNetworkAvoided(left, 1_000 + GoogleVideoHosts.AVOIDED_TTL_MS));
+        // Not a failed one: its requests aren't skipped for it
+        assertFalse(GoogleVideoHosts.isNetworkFailed(left));
+    }
+
+    /**
+     * SABR's redirect onto the avoided network goes to the redirect URL's other host, when that's another network than the one that
+     * redirected
+     */
+    @Test
+    public void aRedirectOntoAnAvoidedNetworkGoesToItsOtherHost() {
+        String to = url("rr1", "sn-a");
+
+        assertEquals(to, GoogleVideoHosts.avoidRedirect(url("rr2", "sn-c"), to));
+
+        GoogleVideoHosts.markNetworkAvoided(to);
+
+        assertEquals("r8---sn-b.googlevideo.com", GoogleVideoHosts.getHost(GoogleVideoHosts.avoidRedirect(url("rr2", "sn-c"), to)));
+        // Its other host is the network that redirected: its server would send the stream on again
+        assertEquals(to, GoogleVideoHosts.avoidRedirect(url("rr2", "sn-b"), to));
+
+        // Or one that failed lately
+        GoogleVideoHosts.markNetworkFailed(url("rr3", "sn-b"));
+        assertEquals(to, GoogleVideoHosts.avoidRedirect(url("rr2", "sn-c"), to));
     }
 
     private static String url(String server, String network) {

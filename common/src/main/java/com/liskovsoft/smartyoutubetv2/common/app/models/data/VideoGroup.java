@@ -13,6 +13,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.ConcurrentModificationException;
+import java.util.HashSet;
 import java.util.List;
 
 public class VideoGroup {
@@ -117,11 +118,7 @@ public class VideoGroup {
             return videoGroup;
         }
 
-        for (MediaItem item : mediaGroup.getMediaItems()) {
-            Video video = Video.from(item);
-
-            videoGroup.add(video);
-        }
+        videoGroup.appendPage(mediaGroup.getMediaItems());
 
         return videoGroup;
     }
@@ -138,11 +135,7 @@ public class VideoGroup {
             return baseGroup;
         }
 
-        for (MediaItem item : mediaGroup.getMediaItems()) {
-            Video video = Video.from(item);
-
-            baseGroup.add(video);
-        }
+        baseGroup.appendPage(mediaGroup.getMediaItems());
 
         baseGroup.mAction = ACTION_APPEND;
 
@@ -440,6 +433,39 @@ public class VideoGroup {
         return true;
     }
 
+    private void appendPage(List<MediaItem> items) {
+        if (mVideos == null || mVideos.isEmpty() || items.size() <= 1) {
+            for (MediaItem item : items) {
+                add(Video.from(item));
+            }
+            return;
+        }
+
+        // Only index the incoming page. The row can be much larger and can change between requests.
+        List<Video> page = new ArrayList<>(items.size());
+        HashSet<Video> pending = new HashSet<>();
+        for (MediaItem item : items) {
+            Video video = Video.from(item);
+            page.add(video);
+            pending.add(video);
+        }
+
+        // removeAll may instead scan the entire row once per incoming video.
+        for (Video video : mVideos) {
+            pending.remove(video);
+            if (pending.isEmpty()) {
+                return;
+            }
+        }
+
+        // Check filters only for new videos. A hidden copy must not take the place of a later visible one.
+        for (Video video : page) {
+            if (pending.contains(video) && tryAdd(mVideos.size(), video)) {
+                pending.remove(video);
+            }
+        }
+    }
+
     public void add(Video video) {
         // TODO: remove the hack someday.
         // Dirty hack for avoiding group duplication.
@@ -454,8 +480,12 @@ public class VideoGroup {
     }
 
     public void add(int idx, Video video) {
+        tryAdd(idx, video);
+    }
+
+    private boolean tryAdd(int idx, Video video) {
         if (video == null || video.isEmpty() || isChannelBlocked(video) || isWatchedSuggestion(video)) {
-            return;
+            return false;
         }
 
         if (mVideos == null) {
@@ -474,6 +504,7 @@ public class VideoGroup {
         }
 
         mVideos.add(idx, video);
+        return true;
     }
 
     private boolean isChannelBlocked(Video video) {
