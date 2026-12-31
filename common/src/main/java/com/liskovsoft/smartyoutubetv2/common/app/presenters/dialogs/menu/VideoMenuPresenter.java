@@ -310,6 +310,21 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                     MediaServiceManager.chooseChannelPresenter(getContext(), mVideo);
                     mDialogPresenter.closeDialog();
                 }));
+
+    }
+
+    private void appendShowVideoInChannelButton() {
+        if (!MainUIData.instance(getContext()).isMenuItemEnabled(MainUIData.MENU_ITEM_SHOW_VIDEO_IN_CHANNEL)
+                || mVideo == null || !mVideo.hasVideo() || mVideo.isPlaylistAsChannel()) {
+            return;
+        }
+
+        Video video = mVideo;
+        mDialogPresenter.appendSingleButton(
+                UiOptionItem.from(getContext().getString(R.string.show_video_in_channel), optionItem -> {
+                    ChannelPresenter.instance(getContext()).openChannelAndFocusVideo(video);
+                    mDialogPresenter.closeDialog();
+                }));
     }
 
     private void appendOpenPlaylistButton() {
@@ -1078,6 +1093,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         mMenuMapping.put(MainUIData.MENU_ITEM_PLAY_NEXT, new MenuAction(this::appendPlayNextButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_SHOW_QUEUE, new MenuAction(this::appendShowPlaybackQueueButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_OPEN_CHANNEL, new MenuAction(this::appendOpenChannelButton, false));
+        mMenuMapping.put(MainUIData.MENU_ITEM_SHOW_VIDEO_IN_CHANNEL, new MenuAction(this::appendShowVideoInChannelButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_OPEN_PLAYLIST, new MenuAction(this::appendOpenPlaylistButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_SUBSCRIBE, new MenuAction(this::appendSubscribeButton, false));
         mMenuMapping.put(MainUIData.MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK, new MenuAction(this::appendToggleExcludeFromContentBlockButton, false));

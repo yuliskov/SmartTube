@@ -14,11 +14,16 @@ import com.liskovsoft.smartyoutubetv2.common.utils.ClickbaitRemover;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
 public class MainUIData extends DataChangeBase implements ProfileChangeListener {
     private static final String MAIN_UI_DATA = "main_ui_data2";
+    private static final String CHANNEL_VIDEO_SEARCH_PAGE_LIMIT = "channel_video_search_page_limit";
+    private static final int DEFAULT_CHANNEL_VIDEO_SEARCH_PAGE_LIMIT = 10;
+    public static final List<Integer> CHANNEL_VIDEO_SEARCH_PAGE_LIMITS =
+            Collections.unmodifiableList(Arrays.asList(0, DEFAULT_CHANNEL_VIDEO_SEARCH_PAGE_LIMIT, 50, 100));
     public static final int CARD_PREVIEW_DISABLED = 0;
     public static final int CARD_PREVIEW_MUTED = 1;
     public static final int CARD_PREVIEW_FULL = 2;
@@ -68,6 +73,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     public static final long MENU_ITEM_PLAY_FROM_START = 1L << 36;
     public static final long MENU_ITEM_BLOCK_CHANNEL = 1L << 37;
     public static final long MENU_ITEM_ADD_TO_WATCH_LATER = 1L << 38;
+    public static final long MENU_ITEM_SHOW_VIDEO_IN_CHANNEL = 1L << 39;
     public static final int TOP_BUTTON_BROWSE_ACCOUNTS = 1;
     public static final int TOP_BUTTON_CHANGE_LANGUAGE = 1 << 1;
     public static final int TOP_BUTTON_SEARCH = 1 << 2;
@@ -84,7 +90,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
             MENU_ITEM_STREAM_REMINDER, MENU_ITEM_RECENT_PLAYLIST, MENU_ITEM_ADD_TO_WATCH_LATER, MENU_ITEM_ADD_TO_PLAYLIST, MENU_ITEM_CREATE_PLAYLIST,
             MENU_ITEM_RENAME_PLAYLIST, MENU_ITEM_ADD_TO_NEW_PLAYLIST, MENU_ITEM_NOT_INTERESTED, MENU_ITEM_NOT_RECOMMEND_CHANNEL, MENU_ITEM_BLOCK_CHANNEL,
             MENU_ITEM_REMOVE_FROM_SUBSCRIPTIONS, MENU_ITEM_MARK_AS_WATCHED, MENU_ITEM_PLAYLIST_ORDER, MENU_ITEM_PLAY_NEXT, MENU_ITEM_ADD_TO_QUEUE,
-            MENU_ITEM_SHOW_QUEUE, MENU_ITEM_OPEN_CHANNEL, MENU_ITEM_OPEN_PLAYLIST, MENU_ITEM_SUBSCRIBE, MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK,
+            MENU_ITEM_SHOW_QUEUE, MENU_ITEM_OPEN_CHANNEL, MENU_ITEM_SHOW_VIDEO_IN_CHANNEL, MENU_ITEM_OPEN_PLAYLIST, MENU_ITEM_SUBSCRIBE, MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK,
             MENU_ITEM_PIN_TO_SIDEBAR, MENU_ITEM_SAVE_REMOVE_PLAYLIST, MENU_ITEM_OPEN_DESCRIPTION, MENU_ITEM_OPEN_COMMENTS, MENU_ITEM_SHARE_LINK,
             MENU_ITEM_SHARE_EMBED_LINK, MENU_ITEM_SHARE_QR_LINK, MENU_ITEM_SELECT_ACCOUNT, MENU_ITEM_TOGGLE_HISTORY, MENU_ITEM_CLEAR_HISTORY,
             MENU_ITEM_MOVE_SECTION_UP, MENU_ITEM_MOVE_SECTION_DOWN, MENU_ITEM_RENAME_SECTION, MENU_ITEM_UPDATE_CHECK
@@ -289,6 +295,31 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         persistState();
     }
 
+    public int getChannelVideoSearchPageLimit() {
+        int value = Helpers.parseInt(mPrefs.getProfileData(CHANNEL_VIDEO_SEARCH_PAGE_LIMIT),
+                DEFAULT_CHANNEL_VIDEO_SEARCH_PAGE_LIMIT);
+        return normalizeChannelVideoSearchPageLimit(value);
+    }
+
+    public void setChannelVideoSearchPageLimit(int pages) {
+        int value = normalizeChannelVideoSearchPageLimit(pages);
+        mPrefs.setProfileData(CHANNEL_VIDEO_SEARCH_PAGE_LIMIT, String.valueOf(value));
+    }
+
+    private static int normalizeChannelVideoSearchPageLimit(int pages) {
+        if (pages <= 0) {
+            return 0;
+        }
+
+        int closest = DEFAULT_CHANNEL_VIDEO_SEARCH_PAGE_LIMIT;
+        for (int limit : CHANNEL_VIDEO_SEARCH_PAGE_LIMITS) {
+            if (limit > 0 && Math.abs(pages - limit) < Math.abs(pages - closest)) {
+                closest = limit;
+            }
+        }
+        return closest;
+    }
+
     public boolean isMenuItemEnabled(long menuItems) {
         return (mMenuItems & menuItems) == menuItems;
     }
@@ -457,8 +488,15 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         for (Long menuItem : MENU_ITEM_DEFAULT_ORDER) {
             idx++;
             if (!mMenuItemsOrdered.contains(menuItem)) {
-                if (idx < mMenuItemsOrdered.size()) {
-                    mMenuItemsOrdered.add(idx, menuItem);
+                int insertIndex = idx;
+                if (menuItem == MENU_ITEM_SHOW_VIDEO_IN_CHANNEL) {
+                    int channelIndex = mMenuItemsOrdered.indexOf(MENU_ITEM_OPEN_CHANNEL);
+                    if (channelIndex >= 0) {
+                        insertIndex = channelIndex + 1;
+                    }
+                }
+                if (insertIndex < mMenuItemsOrdered.size()) {
+                    mMenuItemsOrdered.add(insertIndex, menuItem);
                 } else {
                     mMenuItemsOrdered.add(menuItem);
                 }

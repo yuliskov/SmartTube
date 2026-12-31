@@ -18,6 +18,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.VideoMe
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.interfaces.VideoGroupPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelView;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
+import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.utils.LoadingManager;
 import io.reactivex.Observable;
@@ -32,6 +33,13 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     private static ChannelPresenter sInstance;
     private final BrowseProcessorManager mBrowseProcessor;
     private String mChannelId;
+    private String mFocusVideoId;
+    private VideoGroup mFocusVideosRow;
+    private int mFocusPages;
+    private int mFocusPageLimit;
+    private enum FocusSearchResult {
+        FOUND, NOT_FOUND, PAGE_LIMIT, LOAD_ERROR
+    }
     private final List<List<MediaGroup>> mPendingGroups = new ArrayList<>();
     private Disposable mUpdateAction;
     private Disposable mScrollAction;
@@ -80,6 +88,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     @Override
     public void onViewDestroyed() {
         super.onViewDestroyed();
+        cancelVideoFocus();
         disposeActions();
     }
 
@@ -90,6 +99,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         // Destroy the cache only (!) when user pressed back (e.g. wants to explicitly kill the activity)
         // Otherwise keep the cache to easily restore in case activity is killed by the system.
         mChannelId = null;
+        cancelVideoFocus();
         mPendingGroups.clear();
         disposeActions();
     }
@@ -111,6 +121,9 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
 
     @Override
     public void onScrollEnd(Video item) {
+        if (mFocusVideoId != null) {
+            return;
+        }
         if (item == null) {
             Log.e(TAG, "Can't scroll. Video is null.");
             return;
@@ -146,7 +159,17 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         extractChannelId(item, this::openChannel);
     }
 
+    public void openChannelAndFocusVideo(Video item) {
+        mChannel = item;
+        String videoId = item.videoId;
+        extractChannelId(item, channelId -> openChannel(channelId, videoId));
+    }
+
     public void openChannel(String channelId) {
+        openChannel(channelId, null);
+    }
+
+    private void openChannel(String channelId, String focusVideoId) {
         if (channelId == null) {
             return;
         }
@@ -154,6 +177,12 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         disposeActions();
 
         mChannelId = channelId;
+        mFocusVideoId = focusVideoId;
+        mFocusVideosRow = null;
+        mFocusPages = 0;
+        if (focusVideoId != null) {
+            mFocusPageLimit = MainUIData.instance(getContext()).getChannelVideoSearchPageLimit();
+        }
 
         if (getView() != null) {
             getView().clear();
@@ -199,9 +228,14 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                 .subscribe(
                         this::updateRows,
                         error -> {
+                            if (mFocusVideoId != null) {
+                                MessageHelpers.showMessage(getContext(), R.string.channel_video_search_load_error);
+                            }
+                            cancelVideoFocus();
                             Log.e(TAG, "updateRows error: %s", error.getMessage());
                             getView().showProgressBar(false);
-                        }
+                        },
+                        this::onInitialRowsLoaded
                  );
     }
 
@@ -227,11 +261,113 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
             }
 
             VideoGroup group = VideoGroup.from(mediaGroup);
+            if (mFocusVideoId != null && mediaGroup.isChannelVideosRow()) {
+                mFocusVideosRow = group;
+            }
             getView().update(group);
             mBrowseProcessor.process(group);
         }
 
         getView().showProgressBar(false);
+
+        if (mFocusVideosRow != null && getView().focusVideo(mFocusVideoId, mFocusVideosRow.getId())) {
+            cancelVideoFocus();
+        }
+    }
+
+    public void cancelVideoFocusByUser() {
+        if (mFocusVideoId != null) {
+            MessageHelpers.showMessage(getContext(), R.string.channel_video_search_canceled);
+        }
+        cancelVideoFocus();
+    }
+
+    private void cancelVideoFocus() {
+        mFocusVideoId = null;
+        mFocusVideosRow = null;
+    }
+
+    private void onInitialRowsLoaded() {
+        if (mFocusVideoId == null || getView() == null) {
+            return;
+        }
+
+        if (mFocusVideosRow == null) {
+            finishVideoFocus(FocusSearchResult.NOT_FOUND);
+            return;
+        }
+        if (mFocusPageLimit > 0 && mFocusVideosRow.getNextPageKey() != null) {
+            MessageHelpers.showMessage(getContext(), R.string.channel_video_searching);
+        }
+        loadNextFocusPage(mFocusVideosRow);
+    }
+
+    private void loadNextFocusPage(VideoGroup videosRow) {
+        String pageKey = videosRow.getNextPageKey();
+        if (pageKey == null || mFocusPages >= mFocusPageLimit) {
+            finishVideoFocus(pageKey == null ? FocusSearchResult.NOT_FOUND : FocusSearchResult.PAGE_LIMIT);
+            return;
+        }
+
+        mFocusPages++;
+        String videoId = mFocusVideoId;
+        getView().showProgressBar(true);
+        mScrollAction = getContentService().continueGroupObserve(videosRow.getMediaGroup())
+                .subscribe(
+                        page -> {
+                            if (mFocusVideosRow == videosRow && getView() != null && !page.isEmpty()) {
+                                getView().update(VideoGroup.from(videosRow, page));
+                                mBrowseProcessor.process(videosRow);
+                            }
+                        },
+                        error -> {
+                            if (mFocusVideosRow == videosRow) {
+                                Log.e(TAG, "Channel video search failed: %s", error.getMessage());
+                                finishVideoFocus(FocusSearchResult.LOAD_ERROR);
+                            } else if (getView() != null && mFocusVideoId == null) {
+                                getView().showProgressBar(false);
+                            }
+                        },
+                        () -> {
+                            if (mFocusVideosRow != videosRow || getView() == null) {
+                                if (getView() != null && mFocusVideoId == null) {
+                                    getView().showProgressBar(false);
+                                }
+                                return;
+                            }
+
+                            boolean targetFound = videosRow.findVideoById(videoId) != null;
+                            if (targetFound && getView().focusVideo(videoId, videosRow.getId())) {
+                                finishVideoFocus(FocusSearchResult.FOUND);
+                            } else if (pageKey.equals(videosRow.getNextPageKey())) {
+                                finishVideoFocus(FocusSearchResult.NOT_FOUND);
+                            } else {
+                                loadNextFocusPage(videosRow);
+                            }
+                        }
+                );
+    }
+
+    private void finishVideoFocus(FocusSearchResult result) {
+        if (getView() == null || mFocusVideoId == null) {
+            return;
+        }
+
+        getView().showProgressBar(false);
+        boolean fallbackFound = result != FocusSearchResult.FOUND && getView().focusVideo(mFocusVideoId, null);
+        if (result == FocusSearchResult.LOAD_ERROR) {
+            MessageHelpers.showMessage(getContext(), fallbackFound
+                    ? R.string.channel_video_search_load_error_fallback
+                    : R.string.channel_video_search_load_error);
+        } else if (result != FocusSearchResult.FOUND && !fallbackFound) {
+            if (mFocusPageLimit > 0 && result == FocusSearchResult.PAGE_LIMIT) {
+                MessageHelpers.showMessage(getContext(), getContext().getString(
+                        R.string.channel_video_not_found_page_limit, mFocusPageLimit));
+            } else {
+                MessageHelpers.showMessage(getContext(), R.string.channel_video_not_found);
+            }
+        }
+        cancelVideoFocus();
     }
 
     private void continueGroup(VideoGroup group) {
@@ -308,6 +444,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         }
         mChannel = null;
         mChannelId = null;
+        cancelVideoFocus();
     }
 
     private void extractChannelId(Video item, OnChannelId callback) {

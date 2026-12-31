@@ -6,7 +6,11 @@ import java.util.List;
 
 public class OptionCategory {
     public static OptionCategory radioList(CharSequence title, List<OptionItem> items) {
-        return new OptionCategory(title, items, TYPE_RADIO_LIST);
+        return radioList(title, null, items);
+    }
+
+    public static OptionCategory radioList(CharSequence title, CharSequence description, List<OptionItem> items) {
+        return new OptionCategory(title, items, TYPE_RADIO_LIST, -1, description);
     }
 
     public static OptionCategory checkedList(CharSequence title, List<OptionItem> items) {
@@ -54,7 +58,12 @@ public class OptionCategory {
     }
 
     private OptionCategory(CharSequence title, List<OptionItem> options, int type, int id) {
+        this(title, options, type, id, null);
+    }
+
+    private OptionCategory(CharSequence title, List<OptionItem> options, int type, int id, CharSequence description) {
         this.id = id;
+        this.description = description;
         this.type = type;
         this.title = title;
         this.options = options;
@@ -71,5 +80,6 @@ public class OptionCategory {
     public final int id;
     public final int type;
     public final CharSequence title;
+    public final CharSequence description;
     public final List<OptionItem> options;
 }

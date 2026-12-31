@@ -209,6 +209,22 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
         settingsPresenter.appendCheckedCategory(getContext().getString(R.string.context_menu), options);
     }
 
+    private void appendChannelVideoSearchPageLimit(AppDialogPresenter settingsPresenter) {
+        List<OptionItem> options = new ArrayList<>();
+        int currentLimit = mMainUIData.getChannelVideoSearchPageLimit();
+
+        for (int limit : MainUIData.CHANNEL_VIDEO_SEARCH_PAGE_LIMITS) {
+            String label = limit == 0 ? getContext().getString(R.string.channel_video_search_no_additional_pages)
+                    : getContext().getString(R.string.channel_video_search_page_limit_value, limit);
+            options.add(UiOptionItem.from(label, option -> mMainUIData.setChannelVideoSearchPageLimit(limit),
+                    limit == currentLimit));
+        }
+
+        settingsPresenter.appendCategory(OptionCategory.radioList(
+                getContext().getString(R.string.channel_video_search_page_limit),
+                getContext().getString(R.string.channel_video_search_page_limit_desc), options));
+    }
+
     private void appendContextMenuSortingCategory(AppDialogPresenter settingsPresenter) {
         List<OptionItem> options = new ArrayList<>();
 
@@ -560,6 +576,22 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
     }
 
     private void appendMiscCategory(AppDialogPresenter settingsPresenter) {
+        String title = getContext().getString(R.string.player_other);
+        if (!mMainUIData.isMenuItemEnabled(MainUIData.MENU_ITEM_SHOW_VIDEO_IN_CHANNEL)) {
+            settingsPresenter.appendCheckedCategory(title, getMiscOptions(settingsPresenter));
+            return;
+        }
+
+        settingsPresenter.appendSingleButton(UiOptionItem.from(title, option -> {
+            for (OptionItem item : getMiscOptions(settingsPresenter)) {
+                settingsPresenter.appendSingleSwitch(item);
+            }
+            appendChannelVideoSearchPageLimit(settingsPresenter);
+            settingsPresenter.showDialog(title);
+        }));
+    }
+
+    private List<OptionItem> getMiscOptions(AppDialogPresenter settingsPresenter) {
         List<OptionItem> options = new ArrayList<>();
 
         options.add(UiOptionItem.from(getContext().getString(R.string.disable_screensaver),
@@ -638,7 +670,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 option -> mGeneralData.setSelectChannelSectionEnabled(option.isSelected()),
                 mGeneralData.isSelectChannelSectionEnabled()));
 
-        settingsPresenter.appendCheckedCategory(getContext().getString(R.string.player_other), options);
+        return options;
     }
 
     private void appendNetworkCategory(AppDialogPresenter settingsPresenter) {
@@ -830,6 +862,7 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
         menuNames.put(MainUIData.MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK, R.string.content_block_exclude_channel);
         menuNames.put(MainUIData.MENU_ITEM_MARK_AS_WATCHED, R.string.mark_as_watched);
         menuNames.put(MainUIData.MENU_ITEM_OPEN_CHANNEL, R.string.open_channel);
+        menuNames.put(MainUIData.MENU_ITEM_SHOW_VIDEO_IN_CHANNEL, R.string.show_video_in_channel);
         menuNames.put(MainUIData.MENU_ITEM_UPDATE_CHECK, R.string.check_for_updates);
         menuNames.put(MainUIData.MENU_ITEM_CLEAR_HISTORY, R.string.clear_history);
         menuNames.put(MainUIData.MENU_ITEM_TOGGLE_HISTORY, R.string.pause_history);
