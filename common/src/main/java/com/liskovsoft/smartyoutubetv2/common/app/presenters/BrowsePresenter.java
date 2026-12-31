@@ -487,6 +487,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         VideoGroup group = item.getGroup();
 
+        // The grid of the previous section can still ask for its next page after the switch.
+        // The result would be added to the current section.
+        if (group != null && group.getSection() != null && mCurrentSection != null && group.getSection().getId() != mCurrentSection.getId()) {
+            return;
+        }
+
         continueGroup(group);
     }
 
