@@ -97,6 +97,18 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
         private static final double SPEED_INCREASE_FACTOR = 1.5;
         private static final int CONTROLS_MODE_FULL = 0;
         private static final int CONTROLS_MODE_COMPACT = 1;
+        private final Runnable mHideMiniPreviewRunnable = new Runnable() { @Override public void run() { if (mThumbsBarWrapper != null) mThumbsBarWrapper.setVisibility(View.INVISIBLE); } };
+        private void cancelMiniPreviewHideTimer() { if (mThumbsBarWrapper != null) mThumbsBarWrapper.removeCallbacks(mHideMiniPreviewRunnable); }
+        private void scheduleMiniPreviewHideTimer() {
+            if (mThumbsBarWrapper == null || mTimeInfo == null) return;
+            cancelMiniPreviewHideTimer();
+            PlayerTweaksData tw = PlayerTweaksData.instance(mTimeInfo.getContext());
+            if (tw != null && tw.isMiniSeekBarEnabled() && !mStartedInFullMode && tw.isMiniSeekBarPreviewEnabled()) {
+                int ms = tw.getMiniSeekBarPreviewHideTimeoutMs();
+                if (ms == 0) mThumbsBarWrapper.setVisibility(View.INVISIBLE);
+                else if (ms > 0) mThumbsBarWrapper.postDelayed(mHideMiniPreviewRunnable, ms);
+            }
+        }
         final Presenter.ViewHolder mDescriptionViewHolder;
         final ImageView mImageView;
         final ViewGroup mDescriptionDock;
@@ -501,9 +513,11 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                         case KeyEvent.KEYCODE_MINUS:
                         case KeyEvent.KEYCODE_MEDIA_REWIND:
                             if (keyEvent.getAction() == KeyEvent.ACTION_DOWN) {
+                                cancelMiniPreviewHideTimer();
                                 setControlsMode(CONTROLS_MODE_COMPACT);
                                 onBackward();
                             } else {
+                                scheduleMiniPreviewHideTimer();
                                 // MOD: resume immediately after seeking
 
                                 if ((mPlayerData.isSeekConfirmPauseEnabled() || mPlayerData.isSeekConfirmPlayEnabled()) && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -517,9 +531,11 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                         case KeyEvent.KEYCODE_PLUS:
                         case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
                             if (keyEvent.getAction() == KeyEvent.ACTION_DOWN) {
+                                cancelMiniPreviewHideTimer();
                                 setControlsMode(CONTROLS_MODE_COMPACT);
                                 onForward();
                             } else {
+                                scheduleMiniPreviewHideTimer();
                                 // MOD: resume immediately after seeking
 
                                 if ((mPlayerData.isSeekConfirmPauseEnabled() || mPlayerData.isSeekConfirmPlayEnabled()) && keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -661,6 +677,7 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                     mTimeInfo.setVisibility(View.VISIBLE);
                     mProgressBar.setAlpha(1f);
                     resetMiniSeekOverlayOffsets();
+                    cancelMiniPreviewHideTimer();
                     mThumbsBarWrapper.setVisibility(View.INVISIBLE);
                     // MOD: fix old preview image on seek start
                     mThumbHeroIndex = -1;

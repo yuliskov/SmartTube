@@ -99,6 +99,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     public static final int MINI_SEEK_POS_TOP = 1;
     private int mMiniSeekBarPreviewOffsetY = 2;
     private int mMiniSeekBarPreviewOffsetX = 0;
+    private int mMiniSeekBarPreviewHideTimeoutMs = -1;
     private boolean mIsMiniSeekBarEnabled = false;
     private boolean mIsMiniSeekBarPreviewEnabled = false;
     private float mMiniSeekBarHeightDp = 3.5f;
@@ -552,6 +553,9 @@ public class PlayerTweaksData implements ProfileChangeListener {
         persistData();
     }
 
+    public int getMiniSeekBarPreviewHideTimeoutMs() { return mMiniSeekBarPreviewHideTimeoutMs; }
+    public void setMiniSeekBarPreviewHideTimeoutMs(int timeoutMs) { mMiniSeekBarPreviewHideTimeoutMs = timeoutMs; persistData(); }
+
     public boolean isMiniSeekBarPreviewEnabled() {
         return mIsMiniSeekBarPreviewEnabled;
     }
@@ -833,6 +837,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
         mIsMiniSeekBarTimeEnabled = Helpers.parseBoolean(split, 67, false);
         mMiniSeekBarPreviewOffsetY = Helpers.parseInt(split, 68, 2);
         mMiniSeekBarPreviewOffsetX = Helpers.parseInt(split, 69, 0);
+        mMiniSeekBarPreviewHideTimeoutMs = Helpers.parseInt(split, 70, -1);
         mScreenOffDimmingPercents = Helpers.parseInt(split, 37, 100);
         mIsBootScreenOffEnabled = Helpers.parseBoolean(split, 38, false);
         mIsPlayerUiOnNextEnabled = Helpers.parseBoolean(split, 39, false);
@@ -891,7 +896,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
                 null, mIsAudioFocusEnabled, mIsDontResizeVideoToFitDialogEnabled, mIsSuggestionsHorizontallyScrolled,
                 mIsQuickSkipShortsAltEnabled, mIsQuickSkipVideosAltEnabled, mIsAudioTimeStretchingEnabled, mIsQueueRespectsPlaybackMode, null,
                 mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled, mIsMiniSeekBarEnabled, mIsMiniSeekBarPreviewEnabled, mMiniSeekBarHeightDp, mIsMiniSeekBarTimeEnabled,
-                mMiniSeekBarPreviewOffsetY, mMiniSeekBarPreviewOffsetX
+                mMiniSeekBarPreviewOffsetY, mMiniSeekBarPreviewOffsetX, mMiniSeekBarPreviewHideTimeoutMs
                 ));
     }
 
