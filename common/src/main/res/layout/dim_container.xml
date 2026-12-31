@@ -3,4 +3,47 @@
              android:id="@+id/dim_container"
              android:layout_width="match_parent"
              android:layout_height="match_parent"
-             android:visibility="gone"/>
+             android:visibility="gone">
+
+    <!-- Ambient dimming: artwork and title of the current video shown on top of the dimmed player -->
+    <LinearLayout
+        android:id="@+id/dim_artwork_container"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/dim_artwork"
+            android:layout_width="384dp"
+            android:layout_height="216dp"
+            android:scaleType="fitCenter"
+            android:importantForAccessibility="no"/>
+
+        <TextView
+            android:id="@+id/dim_artwork_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:maxWidth="480dp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:textColor="#E6FFFFFF"
+            android:textSize="20sp"/>
+
+        <TextView
+            android:id="@+id/dim_artwork_subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:maxWidth="480dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:textColor="#99FFFFFF"
+            android:textSize="15sp"/>
+    </LinearLayout>
+</FrameLayout>

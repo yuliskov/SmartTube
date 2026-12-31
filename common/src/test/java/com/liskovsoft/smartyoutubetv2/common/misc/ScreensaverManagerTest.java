@@ -7,6 +7,8 @@ import android.view.WindowManager.LayoutParams;
 
 import com.liskovsoft.sharedutils.misc.WeakHashSet;
 import com.liskovsoft.smartyoutubetv2.common.R;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
@@ -21,6 +23,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.time.Duration;
 
@@ -288,6 +291,43 @@ public class ScreensaverManagerTest {
     }
 
     @Test
+    public void screenOffShowsArtworkOnlyWhenEnabled() throws Exception {
+        ActivityController<HostActivity> controller = Robolectric.buildActivity(HostActivity.class);
+        HostActivity activity = controller.setup().get();
+        configurePrefs(activity);
+        PlayerTweaksData tweaksData = PlayerTweaksData.instance(activity);
+        tweaksData.setScreenOffDimmingPercents(70);
+        Video video = new Video();
+        video.videoId = "test";
+        video.title = "Test track";
+        setPlaybackVideo(activity, video);
+        ScreensaverManager manager = new ScreensaverManager(activity);
+        drainImmediateTasks();
+
+        tweaksData.setScreenOffArtworkEnabled(false);
+        manager.doScreenOff();
+        drainImmediateTasks();
+        assertTrue(isDimOverlayVisible(activity));
+        assertFalse(isArtworkVisible(activity));
+
+        manager.disable();
+        drainImmediateTasks();
+        tweaksData.setScreenOffArtworkEnabled(true);
+        manager.doScreenOff();
+        drainImmediateTasks();
+        assertTrue(isDimOverlayVisible(activity));
+        assertTrue(isArtworkVisible(activity));
+
+        manager.disable();
+        drainImmediateTasks();
+        assertFalse(isDimOverlayVisible(activity));
+        assertFalse(isArtworkVisible(activity));
+
+        tweaksData.setScreenOffArtworkEnabled(false);
+        setPlaybackVideo(activity, null);
+    }
+
+    @Test
     public void motherActivityPauseReleasesSuppression() {
         ActivityController<BrowseHostActivity> controller =
                 Robolectric.buildActivity(BrowseHostActivity.class);
@@ -337,6 +377,17 @@ public class ScreensaverManagerTest {
         PlayerTweaksData tweaksData = PlayerTweaksData.instance(activity);
         tweaksData.setScreenOffTimeoutSec((int) (SCREEN_OFF_TIMEOUT_MS / 1_000L));
         tweaksData.setScreenOffTimeoutEnabled(true);
+    }
+
+    private static boolean isArtworkVisible(Activity activity) {
+        View artwork = activity.findViewById(R.id.dim_artwork_container);
+        return artwork != null && artwork.getVisibility() == View.VISIBLE;
+    }
+
+    private static void setPlaybackVideo(Activity activity, Video video) throws Exception {
+        Field field = PlaybackPresenter.class.getDeclaredField("mVideo");
+        field.setAccessible(true);
+        field.set(PlaybackPresenter.instance(activity), video != null ? new WeakReference<>(video) : null);
     }
 
     private static boolean isScreensaverSuppressed(Activity activity) {

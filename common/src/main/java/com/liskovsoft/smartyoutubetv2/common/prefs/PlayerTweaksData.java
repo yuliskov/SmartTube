@@ -92,6 +92,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     private boolean mIsBootScreenOffEnabled;
     private int mScreenOffTimeoutSec;
     private int mScreenOffDimmingPercents;
+    private boolean mIsScreenOffArtworkEnabled;
     private boolean mIsUIAnimationsEnabled;
     private boolean mIsLikesCounterEnabled;
     private boolean mIsChapterNotificationEnabled;
@@ -494,6 +495,18 @@ public class PlayerTweaksData implements ProfileChangeListener {
         return mScreenOffDimmingPercents;
     }
 
+    /**
+     * Ambient dimming: show the artwork and title of the current video while the player is dimmed.
+     */
+    public boolean isScreenOffArtworkEnabled() {
+        return mIsScreenOffArtworkEnabled;
+    }
+
+    public void setScreenOffArtworkEnabled(boolean enable) {
+        mIsScreenOffArtworkEnabled = enable;
+        persistData();
+    }
+
     public void setScreenOffDimmingPercents(int percents) {
         mScreenOffDimmingPercents = percents;
         persistData();
@@ -790,6 +803,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
         //mIsSabrLiveEnabled = Helpers.parseBoolean(split, 61, false);
         mIsLiveEdgeEnabled = Helpers.parseBoolean(split, 62, false);
         mIsQuickSkipChaptersEnabled = Helpers.parseBoolean(split, 63, false);
+        mIsScreenOffArtworkEnabled = Helpers.parseBoolean(split, 64, false);
 
         updateDefaultValues();
     }
@@ -818,7 +832,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
                 mIsOculusQuestFixEnabled, null, mIsExtraLongSpeedListEnabled, mIsQuickSkipVideosEnabled, mIsNetworkErrorFixingDisabled, mIsCommentsPlacedLeft,
                 null, mIsAudioFocusEnabled, mIsDontResizeVideoToFitDialogEnabled, mIsSuggestionsHorizontallyScrolled,
                 mIsQuickSkipShortsAltEnabled, mIsQuickSkipVideosAltEnabled, mIsAudioTimeStretchingEnabled, mIsQueueRespectsPlaybackMode, null,
-                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled
+                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled, mIsScreenOffArtworkEnabled
                 ));
     }
 
