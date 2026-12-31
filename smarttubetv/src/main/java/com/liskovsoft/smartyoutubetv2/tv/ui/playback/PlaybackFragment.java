@@ -129,6 +129,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     private Video mPendingFocus;
     private String mSelectedVideoId;
     private MiniChapterSeekBar mMiniSeekBar;
+    private List<SeekBarSegment> mLastSeekBarSegments;
     private boolean mIsMiniSeekActive;
     private View mCachedBgView;
     private boolean mBgViewSearched;
@@ -199,6 +200,9 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             int gravity = (getPlayerTweaksData().getMiniSeekBarPosition() == PlayerTweaksData.MINI_SEEK_POS_TOP)
                     ? Gravity.TOP : Gravity.BOTTOM;
             ((ViewGroup) root).addView(mMiniSeekBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h, gravity));
+            if (mLastSeekBarSegments != null) {
+                mMiniSeekBar.setSegments(mLastSeekBarSegments);
+            }
         }
         PlaybackTransportRowPresenter.setMiniSeekModeListener(mMiniSeekListener);
 
@@ -408,6 +412,9 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
                 }
                 if (curMs < 0 && mPlayer != null) {
                     curMs = mPlayer.getCurrentPosition();
+                }
+                if (mLastSeekBarSegments != null) {
+                    mMiniSeekBar.setSegments(mLastSeekBarSegments);
                 }
                 mMiniSeekBar.setDuration(totalMs);
                 mMiniSeekBar.setPosition(curMs);
@@ -1043,6 +1050,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setSeekBarSegments(segments);
         }
+        mLastSeekBarSegments = segments;
         if (mMiniSeekBar != null) {
             mMiniSeekBar.setSegments(segments);
         }
