@@ -21,6 +21,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.LeanbackActivity;
+import com.liskovsoft.smartyoutubetv2.tv.ui.playback.other.HoldToSpeedUpHandler;
 
 /**
  * Loads PlaybackFragment and delegates input from a game controller.
@@ -35,6 +36,7 @@ public class PlaybackActivity extends LeanbackActivity {
     private static final float GAMEPAD_TRIGGER_INTENSITY_OFF = 0.45f;
     private boolean gamepadTriggerPressed = false;
     private PlaybackFragment mPlaybackFragment;
+    private HoldToSpeedUpHandler mHoldToSpeedUpHandler;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -45,6 +47,7 @@ public class PlaybackActivity extends LeanbackActivity {
         if (fragment instanceof PlaybackFragment) {
             mPlaybackFragment = (PlaybackFragment) fragment;
         }
+        mHoldToSpeedUpHandler = new HoldToSpeedUpHandler(this);
     }
 
     @Override
@@ -59,6 +62,11 @@ public class PlaybackActivity extends LeanbackActivity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (mPlaybackFragment != null) {
             mPlaybackFragment.onDispatchKeyEvent(event);
+        }
+
+        // Hold OK to play at 2x speed (short presses are replayed as usual)
+        if (mHoldToSpeedUpHandler != null && mHoldToSpeedUpHandler.onKeyEvent(event, getPlaybackView(), super::dispatchKeyEvent)) {
+            return true;
         }
 
         return super.dispatchKeyEvent(event);
@@ -201,6 +209,10 @@ public class PlaybackActivity extends LeanbackActivity {
 
     @Override
     protected void onPause() {
+        if (mHoldToSpeedUpHandler != null) {
+            mHoldToSpeedUpHandler.reset();
+        }
+
         boolean hasDialogBug = AppDialogPresenter.instance(this).isDialogShown() && Build.VERSION.SDK_INT <= 23;
         boolean isScreenOff = getPlayerData().getBackgroundMode() != PlayerData.BACKGROUND_MODE_DEFAULT && Utils.isHardScreenOff(this);
 
