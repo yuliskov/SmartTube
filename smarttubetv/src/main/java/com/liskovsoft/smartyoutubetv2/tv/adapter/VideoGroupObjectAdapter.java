@@ -221,7 +221,7 @@ public class VideoGroupObjectAdapter extends ObjectAdapter {
 
     private void removeFromGroup(Video video) {
         if (video != null && video.getGroup() != null) {
-            video.getGroup().remove(video);
+            video.getGroup().removeForever(video);
         }
     }
 
