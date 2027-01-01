@@ -61,7 +61,7 @@ public class LiveChatView extends com.stfalcon.chatkit.messages.MessagesList {
             mAdapter = new MessagesListAdapter<>(SENDER_ID, (imageView, url, payload) ->
                     Glide.with(getContext())
                             .load(url)
-                            .apply(ViewUtil.glideOptions())
+                            .apply(ViewUtil.glideViewOptions())
                             .circleCrop() // resize image
                             .into(imageView));
             mAdapter.setMaxItemsCount(20);

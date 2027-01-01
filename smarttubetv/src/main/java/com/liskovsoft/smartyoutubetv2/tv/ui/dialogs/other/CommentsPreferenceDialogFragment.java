@@ -89,7 +89,7 @@ public class CommentsPreferenceDialogFragment extends LeanbackPreferenceDialogFr
         MessagesListAdapter<ChatItemMessage> adapter = new MessagesListAdapter<>(SENDER_ID, (imageView, url, payload) ->
                 Glide.with(view.getContext())
                     .load(url)
-                    .apply(ViewUtil.glideOptions())
+                    .apply(ViewUtil.glideViewOptions())
                     .circleCrop() // resize image
                     .into(imageView));
         adapter.setLoadMoreListener((page, totalItemsCount) -> mCommentsReceiver.onLoadMore(mCurrentGroup));

@@ -16,6 +16,8 @@ public class CustomVerticalGridPresenter extends VerticalGridPresenter {
 
     public CustomVerticalGridPresenter(int layoutResId, int rootResId) {
         super(ViewUtil.FOCUS_ZOOM_FACTOR, ViewUtil.FOCUS_DIMMER_ENABLED);
+        setShadowEnabled(false); // per-card elevation is slow on TV sticks and invisible on a dark background
+        enableChildRoundedCorners(false); // video cards round their own thumbnail
 
         mLayoutResId = layoutResId;
         mRootResId = rootResId;

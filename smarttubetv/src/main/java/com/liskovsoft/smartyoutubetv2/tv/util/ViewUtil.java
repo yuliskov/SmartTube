@@ -172,10 +172,22 @@ public class ViewUtil {
         return true;
     }
 
+    /**
+     * NOTE: keep the memory cache off here. Custom targets hold the bitmap after Glide has released it,
+     * so a cached one could be recycled while it's still on the screen.
+     */
     public static RequestOptions glideOptions() {
         return new RequestOptions()
-                .diskCacheStrategy(DiskCacheStrategy.NONE) // ensure start animation from beginning
+                // Cache makes app crashing on old android versions
+                .diskCacheStrategy(VERSION.SDK_INT > 21 ? DiskCacheStrategy.AUTOMATIC : DiskCacheStrategy.NONE)
                 .skipMemoryCache(true); // ensure start animation from beginning
+    }
+
+    /**
+     * For static images that are loaded directly into an ImageView. Glide tracks such views, so the memory cache is safe.
+     */
+    public static RequestOptions glideViewOptions() {
+        return glideOptions().skipMemoryCache(false);
     }
 
     public static void enableTransparentDialog(Context context, View rootView) {

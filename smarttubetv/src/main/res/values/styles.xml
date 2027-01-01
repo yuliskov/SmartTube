@@ -22,6 +22,7 @@
     <!-- Decrease header spacing in BrowseView -->
     <style name="BrowseHeaderStyle" parent="Widget.Leanback.Headers.VerticalGridView">
         <item name="android:verticalSpacing">@dimen/browse_headers_vertical_spacing</item>
+        <item name="android:paddingStart">@dimen/browse_headers_padding_start</item>
     </style>
 
     <!-- Color scheme: Teal (Default) -->
@@ -248,4 +249,36 @@
         <item name="cardSelectedBackground">@color/card_selected_background_white_grey</item>
     </style>
     <!--  End Color scheme: Dark Blue (OLED)  -->
+
+    <!--  Color scheme: WhiteTube (default)  -->
+    <style name="App.Theme.WhiteTube.Browse" parent="App.Theme.Leanback.Browse">
+        <item name="android:windowBackground">@color/whitetube_background</item>
+        <item name="brandColor">@color/whitetube_background</item>
+        <item name="brandAccentColor">@color/whitetube_surface_high</item>
+        <item name="shelfBackground">@color/whitetube_background</item>
+        <item name="cardDefaultBackground">@color/whitetube_surface</item>
+        <item name="cardSelectedBackground">@color/whitetube_accent</item>
+        <item name="cardProgressStyle">@style/ProgressBarHorizontal.WhiteTube</item>
+        <item name="appLogo">@null</item>
+        <item name="android:colorAccent" tools:targetApi="21">@color/whitetube_accent</item>
+    </style>
+    <style name="App.Theme.WhiteTube.Player" parent="App.Theme.Leanback.Player">
+        <item name="playbackProgressPrimaryColor">@color/whitetube_accent</item>
+        <item name="playbackProgressSecondaryColor">@color/whitetube_accent_muted</item>
+        <!-- Icons are white already, so an enabled button needs a real color -->
+        <item name="playbackControlsIconHighlightColor">@color/semi_red</item>
+        <item name="shelfBackground">@color/whitetube_background</item>
+        <item name="cardDefaultBackground">@color/whitetube_surface</item>
+        <item name="cardSelectedBackground">@color/whitetube_accent</item>
+        <item name="cardProgressStyle">@style/ProgressBarHorizontal.WhiteTube</item>
+        <item name="android:colorAccent" tools:targetApi="21">@color/whitetube_accent</item>
+    </style>
+    <style name="App.Theme.WhiteTube.Preferences" parent="App.Theme.Leanback.Preferences">
+        <item name="android:colorPrimary" tools:targetApi="21">@color/whitetube_surface</item>
+        <item name="android:colorAccent" tools:targetApi="21">@color/whitetube_accent</item>
+    </style>
+    <style name="ProgressBarHorizontal.WhiteTube" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:progressDrawable">@drawable/progress_bar_white</item>
+    </style>
+    <!--  End Color scheme: WhiteTube (default)  -->
 </resources>

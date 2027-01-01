@@ -27,16 +27,19 @@
                     tools:ignore="RtlHardcoded" >
         <TextView android:visibility="invisible"
                   android:id="@+id/extra_text_badge"
-                  android:layout_marginEnd="@dimen/lb_basic_card_info_badge_margin"
-                  android:background="@color/black"
+                  android:layout_marginEnd="6dp"
+                  android:layout_marginBottom="6dp"
+                  android:background="@drawable/card_badge_bg"
                   android:layout_width="wrap_content"
                   android:layout_height="wrap_content"
                   android:maxLines="1"
                   android:ellipsize="end"
                   android:includeFontPadding="false"
                   android:layout_gravity="end"
-                  android:paddingStart="@dimen/lb_details_description_title_padding_adjust_bottom"
-                  android:paddingEnd="@dimen/lb_details_description_title_padding_adjust_bottom"
+                  android:paddingStart="5dp"
+                  android:paddingTop="2dp"
+                  android:paddingEnd="5dp"
+                  android:paddingBottom="2dp"
                   android:textSize="@dimen/card_badge_text_size"
                   style="@style/TextAppearance.Leanback.ImageCardView.Content" />
         <com.liskovsoft.smartyoutubetv2.tv.ui.widgets.styled.CardProgressBar
@@ -44,7 +47,18 @@
             android:visibility="visible"
             android:layout_width="match_parent"
             android:layout_height="@dimen/lb_basic_card_info_badge_margin"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_marginBottom="6dp"
             android:max="100"
             android:progress="45"/>
     </LinearLayout>
+    <View
+        android:id="@+id/focus_ring"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_alignStart="@id/main_image"
+        android:layout_alignTop="@id/main_image"
+        android:layout_alignEnd="@id/main_image"
+        android:layout_alignBottom="@id/main_image" />
 </merge>

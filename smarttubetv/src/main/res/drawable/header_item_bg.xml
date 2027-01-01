@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape>
+            <corners android:radius="100dp"/>
+            <solid android:color="@color/header_focused_background"/>
+        </shape>
+    </item>
+</selector>

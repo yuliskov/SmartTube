@@ -13,7 +13,7 @@ import com.bumptech.glide.module.AppGlideModule;
  */
 @GlideModule
 public class GlideCachingModule extends AppGlideModule {
-    private final static long CACHE_SIZE = 10 * 1024 * 1024; // 10 MB
+    private final static long CACHE_SIZE = 50 * 1024 * 1024; // 50 MB
 
     @Override
     public void applyOptions(Context context, GlideBuilder builder) {
