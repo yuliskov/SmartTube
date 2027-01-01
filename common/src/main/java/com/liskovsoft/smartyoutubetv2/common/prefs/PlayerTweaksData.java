@@ -76,6 +76,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     private boolean mIsAvcOverVp9Preferred;
     private boolean mIsChatPlacedLeft;
     private boolean mIsCommentsPlacedLeft;
+    private boolean mIsCommentsTranslationEnabled;
     private boolean mIsRealChannelIconEnabled;
     private float mPixelRatio;
     private boolean mIsQualityInfoBitrateEnabled;
@@ -358,6 +359,15 @@ public class PlayerTweaksData implements ProfileChangeListener {
 
     public void setCommentsPlacedLeft(boolean left) {
         mIsCommentsPlacedLeft = left;
+        persistData();
+    }
+
+    public boolean isCommentsTranslationEnabled() {
+        return mIsCommentsTranslationEnabled;
+    }
+
+    public void setCommentsTranslationEnabled(boolean enable) {
+        mIsCommentsTranslationEnabled = enable;
         persistData();
     }
 
@@ -790,6 +800,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
         //mIsSabrLiveEnabled = Helpers.parseBoolean(split, 61, false);
         mIsLiveEdgeEnabled = Helpers.parseBoolean(split, 62, false);
         mIsQuickSkipChaptersEnabled = Helpers.parseBoolean(split, 63, false);
+        mIsCommentsTranslationEnabled = Helpers.parseBoolean(split, 64, false);
 
         updateDefaultValues();
     }
@@ -818,7 +829,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
                 mIsOculusQuestFixEnabled, null, mIsExtraLongSpeedListEnabled, mIsQuickSkipVideosEnabled, mIsNetworkErrorFixingDisabled, mIsCommentsPlacedLeft,
                 null, mIsAudioFocusEnabled, mIsDontResizeVideoToFitDialogEnabled, mIsSuggestionsHorizontallyScrolled,
                 mIsQuickSkipShortsAltEnabled, mIsQuickSkipVideosAltEnabled, mIsAudioTimeStretchingEnabled, mIsQueueRespectsPlaybackMode, null,
-                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled
+                mIsLiveEdgeEnabled, mIsQuickSkipChaptersEnabled, mIsCommentsTranslationEnabled
                 ));
     }
 
