@@ -30,6 +30,34 @@ public class GoogleVideoHostsTest {
      * A new process: the networks marked failed by the run before are skipped for what's left of their 30 min, and a new mark is told
      * to the store
      */
+    /**
+     * Two answers for a video, 2026-12-23: the same first server, another second one
+     */
+    @Test
+    public void aUrlIsGivenAnothersServers() {
+        String url = "https://rr5---sn-first.googlevideo.com/videoplayback?expire=9&mn=sn-first%2Csn-second&fvip=3&mh=ab&itag=315&sparams=expire%2Citag"
+                + "&sig=S&lsparams=mh%2Cmn&lsig=L";
+        String other = "https://rr5---sn-first.googlevideo.com/videoplayback?expire=8&mn=sn-first%2Csn-third&fvip=2&mh=ab&sabr=1&sparams=expire%2Csabr"
+                + "&sig=T&lsparams=mh%2Cmn&lsig=M";
+
+        assertEquals("https://rr5---sn-first.googlevideo.com/videoplayback?expire=9&itag=315&sparams=expire%2Citag&sig=S"
+                + "&mn=sn-first%2Csn-third&fvip=2&mh=ab&lsparams=mh%2Cmn&lsig=M", GoogleVideoHosts.withServersOf(url, other));
+        assertEquals("https://r2---sn-third.googlevideo.com/videoplayback?expire=9&itag=315&sparams=expire%2Citag&sig=S"
+                + "&mn=sn-first%2Csn-third&fvip=2&mh=ab&lsparams=mh%2Cmn&lsig=M&fallback_count=1",
+                GoogleVideoHosts.withServersOf(url, GoogleVideoHosts.toFallbackUrl(other)));
+        assertNull(GoogleVideoHosts.withServersOf(url, "https://rr5---sn-first.googlevideo.com/videoplayback?expire=8"));
+        assertNull(GoogleVideoHosts.withServersOf(null, other));
+        assertNull(GoogleVideoHosts.withServersOf(url, null));
+    }
+
+    @Test
+    public void aRedirectsHostIsTheFallbacksServer() {
+        assertTrue(GoogleVideoHosts.isSameServer("rr5---sn-x.googlevideo.com", "r5---sn-x.googlevideo.com"));
+        assertTrue(GoogleVideoHosts.isSameServer("r5---sn-x.googlevideo.com", "r5---sn-x.googlevideo.com"));
+        assertFalse(GoogleVideoHosts.isSameServer("rr5---sn-x.googlevideo.com", "rr4---sn-x.googlevideo.com"));
+        assertFalse(GoogleVideoHosts.isSameServer("rr5---sn-x.googlevideo.com", null));
+    }
+
     @Test
     public void failedNetworksOfARunBeforeAreSkippedForWhatsLeft() {
         Map<String, Long> failedAgo = new HashMap<>();

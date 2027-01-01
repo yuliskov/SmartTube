@@ -224,8 +224,13 @@ public class SabrManifestParser {
         long durationMs = getDurationMs(formatInfo);
         List<AdaptationSet> adaptationSets = new ArrayList<>();
 
+        Set<MediaFormat> cutShort = MediaFormatUtils.getCutShort(formatInfo.getAdaptiveFormats(),
+                formatInfo.isLive() ? null : formatInfo.getLengthSeconds());
+
         for (MediaFormat format : formatInfo.getAdaptiveFormats()) {
-            append(format);
+            if (!cutShort.contains(format)) {
+                append(format);
+            }
         }
 
         if (formatInfo.getSubtitles() != null) {
@@ -521,6 +526,7 @@ public class SabrManifestParser {
         String label = mediaFormat.getQualityLabel();
         boolean isDrc = mediaFormat.isDrc();
         boolean isVb = mediaFormat.isVb();
+        boolean isSr = mediaFormat.isSr();
         long lastModified = Helpers.parseLong(mediaFormat.getLmt());
         String drmSchemeType = null;
         ArrayList<SchemeData> drmSchemeDatas = new ArrayList<>();
@@ -542,6 +548,7 @@ public class SabrManifestParser {
                         codecs,
                         isDrc,
                         isVb,
+                        isSr,
                         lastModified);
 
         if (!TextUtils.isEmpty(mediaFormat.getXtags())
@@ -588,6 +595,7 @@ public class SabrManifestParser {
         String label = sub.getName();
         boolean isDrc = false;
         boolean isVb = false;
+        boolean isSr = false;
         long lastModified = Format.NO_VALUE;
         String drmSchemeType = null;
         ArrayList<SchemeData> drmSchemeDatas = new ArrayList<>();
@@ -611,6 +619,7 @@ public class SabrManifestParser {
                         codecs,
                         isDrc,
                         isVb,
+                        isSr,
                         lastModified);
 
         SegmentBase segmentBase = new SingleSegmentBase();
@@ -659,6 +668,7 @@ public class SabrManifestParser {
             String codecs,
             boolean isDrc,
             boolean isVb,
+            boolean isSr,
             long lastModified) {
         String sampleMimeType = getSampleMimeType(containerMimeType, codecs);
         if (sampleMimeType != null) {
@@ -677,6 +687,7 @@ public class SabrManifestParser {
                         /* initializationData= */ null,
                         selectionFlags,
                         roleFlags,
+                        isSr,
                         lastModified);
             } else if (MimeTypes.isAudio(sampleMimeType)) {
                 return Format.createAudioContainerFormat(

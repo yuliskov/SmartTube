@@ -188,10 +188,95 @@ public final class Loader implements LoaderErrorThrower {
     }
   }
 
+  /**
+   * MOD: what each loader's thread is loading now (see getCurrentLoadable)
+   */
+  private static final ThreadLocal<Loadable> currentLoadable = new ThreadLocal<>();
+
+  /**
+   * MOD: the loader's thread of the load each thread makes a request of (see getCurrentLoadThread)
+   */
+  private static final ThreadLocal<Thread> currentLoadThread = new ThreadLocal<>();
+
+  /**
+   * MOD: told the thread of a load canceled while it runs (see setCancelListener)
+   */
+  public interface CancelListener {
+
+    /**
+     * On the thread that canceled the load (the player's): quick, and never throws
+     *
+     * @param loadThread the loader's thread, still in the load
+     */
+    void onLoadCanceled(Thread loadThread);
+  }
+
+  @Nullable private static volatile CancelListener cancelListener;
+
   private final ExecutorService downloadExecutorService;
 
   private LoadTask<? extends Loadable> currentTask;
   private IOException fatalError;
+
+  /**
+   * MOD: the loadable this thread is loading, null when it isn't a loader's thread or loads nothing now. A load makes its requests
+   * on its loader's thread (e.g. an HTTP data source's call), so diagnostics can tell which load a request is of.
+   */
+  @Nullable
+  public static Loadable getCurrentLoadable() {
+    return currentLoadable.get();
+  }
+
+  /**
+   * MOD: the loader's thread of the load this thread makes a request of: itself on a loader's thread, the load's on a thread of its own
+   * that makes one for it (see setCurrentLoad), null when it isn't either. A canceled load's request is found by it (see
+   * setCancelListener).
+   */
+  @Nullable
+  public static Thread getCurrentLoadThread() {
+    return currentLoadThread.get();
+  }
+
+  /**
+   * MOD: a request a load makes on a thread of its own (e.g. an open that may be cut short and sent again): that thread is told as the
+   * load's while it makes it (see getCurrentLoadable, getCurrentLoadThread), and cleared with nulls once done, as it may run another's
+   * next.
+   *
+   * @param loadThread the loader's thread of the load (see getCurrentLoadThread on it)
+   */
+  public static void setCurrentLoad(@Nullable Loadable loadable, @Nullable Thread loadThread) {
+    if (loadable != null && loadThread != null) {
+      currentLoadable.set(loadable);
+      currentLoadThread.set(loadThread);
+    } else {
+      currentLoadable.remove();
+      currentLoadThread.remove();
+    }
+  }
+
+  /**
+   * MOD: a canceled load's thread is interrupted, which ends a wait on a lock or a sleep, but not a socket read: an HTTP stack that
+   * blocks in one (OkHttp's) held a canceled load until the server sent data or the read timed out (1.6-5 s for a seek at a live
+   * stream's head, against 0.04-0.09 s for Cronet's, on 2026-11-15). The listener aborts the thread's request instead.
+   */
+  public static void setCancelListener(@Nullable CancelListener listener) {
+    cancelListener = listener;
+  }
+
+  /**
+   * MOD: ends the read a load is blocked in without canceling the load: what it waits for is to be had elsewhere. The read fails as a
+   * canceled load's does, with the thread's interrupt set: the load clears it, and goes on.
+   *
+   * @param loadThread the loader's thread of the load (see getCurrentLoadThread)
+   */
+  public static void abortRead(Thread loadThread) {
+    loadThread.interrupt();
+    CancelListener listener = cancelListener;
+
+    if (listener != null) {
+      listener.onLoadCanceled(loadThread);
+    }
+  }
 
   /**
    * @param threadName A name for the loader's thread.
@@ -368,8 +453,13 @@ public final class Loader implements LoaderErrorThrower {
       } else {
         canceled = true;
         loadable.cancelLoad();
-        if (executorThread != null) {
-          executorThread.interrupt();
+        Thread thread = executorThread;
+        if (thread != null) {
+          thread.interrupt();
+          CancelListener listener = cancelListener;
+          if (listener != null) {
+            listener.onLoadCanceled(thread);
+          }
         }
       }
       if (released) {
@@ -390,9 +480,13 @@ public final class Loader implements LoaderErrorThrower {
         executorThread = Thread.currentThread();
         if (!canceled) {
           TraceUtil.beginSection("load:" + loadable.getClass().getSimpleName());
+          currentLoadable.set(loadable);
+          currentLoadThread.set(Thread.currentThread());
           try {
             loadable.load();
           } finally {
+            currentLoadable.remove();
+            currentLoadThread.remove();
             TraceUtil.endSection();
           }
         }

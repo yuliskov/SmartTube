@@ -243,6 +243,38 @@ public class SabrExtractorInputTest {
         assertEquals(response.getLength(), response.getPosition());
     }
 
+    /**
+     * The next segment comes from another response, asked for at the same time (see DefaultSabrChunkSource.VodAhead): this one ends with
+     * the segment before, received whole. The next response is read to its end again.
+     */
+    @Test
+    public void aResponseIsReadUpToTheSegmentItEndsAfter() throws Exception {
+        SabrStream sabrStream = newStream();
+        FormatId formatId = FormatId.newBuilder().setItag(ITAG).build();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(formatResponse(true));
+        byte[] next = {11, 12};
+        segment(out, MediaHeader.newBuilder().setHeaderId(2).setFormatId(formatId).setItag(ITAG).setSequenceNumber(2).setStartMs(5_000)
+                .setDurationMs(5_000).setContentLength(next.length).build(), 2, next);
+        SabrExtractorInput input = new SabrExtractorInput(sabrStream);
+        FakeExtractorInput response = new FakeExtractorInput.Builder().setData(out.toByteArray()).build();
+        input.init(response);
+        byte[] buffer = new byte[16];
+        assertEquals(INIT_DATA.length, input.read(buffer, 0, INIT_DATA.length));
+
+        sabrStream.endResponseAfter(1);
+
+        assertEquals(MEDIA_DATA.length, input.read(buffer, 0, buffer.length));
+        assertEquals(C.RESULT_END_OF_INPUT, input.read(buffer, 0, buffer.length));
+        assertEquals(C.RESULT_END_OF_INPUT, input.read(buffer, 0, buffer.length));
+        assertTrue(response.getPosition() < response.getLength());
+        input.dispose();
+
+        byte[] expected = Arrays.copyOf(INIT_AND_MEDIA_DATA, INIT_AND_MEDIA_DATA.length + next.length);
+        System.arraycopy(next, 0, expected, INIT_AND_MEDIA_DATA.length, next.length);
+        assertArrayEquals(expected, readResponse(input, out.toByteArray()));
+    }
+
     private static final int ITAG = 315;
     private static final byte[] INIT_DATA = {1, 2, 3, 4};
     private static final byte[] MEDIA_DATA = {5, 6, 7, 8, 9, 10};

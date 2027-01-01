@@ -32,15 +32,6 @@ public class SabrStreamSegmentStartTest {
     private static final byte[] MEDIA_DATA = {5, 6, 7, 8};
 
     @Test
-    public void aTaggedFormatKeepsItsLastSegmentAcrossResponses() throws Exception {
-        SabrStream sabrStream = newStream();
-        read(sabrStream, response(new long[] {0, 2_500}, 1));
-        read(sabrStream, response(new long[] {5_000}, 3));
-
-        assertEquals(100, sabrStream.getEndSegmentNumber(ITAG));
-    }
-
-    @Test
     public void aResponseOfSeveralSegmentsBeganAtItsFirst() throws Exception {
         SabrStream sabrStream = newStream();
 
@@ -80,6 +71,23 @@ public class SabrStreamSegmentStartTest {
         assertEquals(-1, sabrStream.getFirstSegmentStartMs(ITAG));
     }
 
+    /**
+     * As a start's init response tells it: its first segment is read by the index then (see DefaultSabrChunkSource's VodAhead). Known only
+     * from the first segment's end on, it was asked of the one server instead: 5 to 7 s where its blocks were there after 2 (I_aHYfA0AIw,
+     * 1r9wSp5HYdY, 2026-12-23).
+     */
+    @Test
+    public void theLastSegmentsNumberIsKnownBeforeTheFirstOne() throws Exception {
+        SabrStream sabrStream = newStream();
+        assertEquals(-1, sabrStream.getEndSegmentNumber(ITAG));
+
+        read(sabrStream, response(new long[0], 1));
+        assertEquals(100, sabrStream.getEndSegmentNumber(ITAG));
+
+        read(sabrStream, response(new long[] {0}, 1));
+        assertEquals(100, sabrStream.getEndSegmentNumber(ITAG));
+    }
+
     private static SabrStream newStream() {
         SabrStream sabrStream = new SabrStream(
                 "https://rr1---sn-primary.googlevideo.com/videoplayback", "", ClientInfo.getDefaultInstance(),
@@ -92,7 +100,7 @@ public class SabrStreamSegmentStartTest {
      * The format's metadata, then a segment of 2.5 s for each start, numbered from the first sequence number
      */
     private static byte[] response(long[] startsMs, int firstSequence) throws Exception {
-        FormatId formatId = FormatId.newBuilder().setItag(ITAG).setLastModified(1234).setXtags("lang=en").build();
+        FormatId formatId = FormatId.newBuilder().setItag(ITAG).build();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         part(out, UMPPartId.FORMAT_INITIALIZATION_METADATA, FormatInitializationMetadata.newBuilder()
                 .setFormatId(formatId)

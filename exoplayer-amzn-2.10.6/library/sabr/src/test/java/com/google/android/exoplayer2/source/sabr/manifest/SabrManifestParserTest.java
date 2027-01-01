@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.source.sabr.parser.SabrStream;
+import com.google.android.exoplayer2.source.sabr.parser.models.SabrFormatMetadata;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.StreamerContext.ClientName;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.VideoPlaybackAbrRequest;
 import com.google.android.exoplayer2.util.MimeTypes;
@@ -22,6 +23,7 @@ import com.google.protobuf.ByteString;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 import org.junit.Test;
@@ -211,6 +213,36 @@ public class SabrManifestParserTest {
 
         assertTrue(stream.getUrl().startsWith("https://rr1---sn-old.googlevideo.com/"));
         assertEquals(bytes("b2xk"), manifest.createVideoPlaybackAbrRequest(C.TRACK_TYPE_AUDIO, false).getVideoPlaybackUstreamerConfig());
+    }
+
+    /**
+     * tF-P51YXjlU: its 1080p is upscaled by YouTube's servers, its 720p is real. The requests name it by its xtags too.
+     */
+    @Test
+    public void anUpscaledFormatIsMarked() {
+        MediaItemFormatInfo formatInfo = videoFormatInfo("60", false, video("248", 1920, 1080, "CgcKAnNyEgEx"),
+                video("247", 1280, 720, null));
+        List<Representation> videos = new SabrManifestParser().parse(formatInfo).getPeriod(0).adaptationSets.get(0).representations;
+
+        assertEquals("248", videos.get(0).format.id);
+        assertTrue(videos.get(0).format.isSr);
+        assertEquals("CgcKAnNyEgEx", ((SabrFormatMetadata) videos.get(0).format.metadata.get(0)).xTags);
+        assertEquals("247", videos.get(1).format.id);
+        assertFalse(videos.get(1).format.isSr);
+    }
+
+    private static MediaFormat video(String itag, int width, int height, String xtags) {
+        MediaFormat format = mock(MediaFormat.class);
+        when(format.getITag()).thenReturn(itag);
+        when(format.getMimeType()).thenReturn("video/webm; codecs=\"vp9\"");
+        when(format.getWidth()).thenReturn(width);
+        when(format.getHeight()).thenReturn(height);
+        when(format.getXtags()).thenReturn(xtags);
+        when(format.isSr()).thenReturn(xtags != null);
+        when(format.getGlobalSegmentList()).thenReturn(null); // a mock's empty list is an OTF format's
+        when(format.getSegmentUrlList()).thenReturn(null);
+
+        return format;
     }
 
     private static MediaItemFormatInfo sabrFormatInfo(String url, String ustreamerConfig, String poToken, String client,

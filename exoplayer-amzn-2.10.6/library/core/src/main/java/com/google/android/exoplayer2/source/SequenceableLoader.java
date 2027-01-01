@@ -71,4 +71,14 @@ public interface SequenceableLoader {
    *     of any media in previous periods still to be played.
    */
   void reevaluateBuffer(long positionUs);
+
+  /**
+   * MOD: Whether the media loaded last ends before the playback position, though its next load position may be past it: a chunk's
+   * times can be a guess made with its request (a SABR response). It's loaded whatever the other loaders' positions are.
+   *
+   * @param positionUs The current playback position in microseconds, as {@link #continueLoading(long)} has it.
+   */
+  default boolean isDry(long positionUs) {
+    return false;
+  }
 }

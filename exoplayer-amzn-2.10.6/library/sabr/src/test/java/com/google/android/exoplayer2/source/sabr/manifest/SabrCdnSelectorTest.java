@@ -24,12 +24,17 @@ public class SabrCdnSelectorTest {
     }
 
     @Test
-    public void startsWithOriginalUrlAndAdvancesOnceToTheFvipHost() {
+    public void startsWithOriginalUrlAndGoesRoundTheHostsOnce() {
         SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
 
         assertEquals(PRIMARY_URL, selector.getCurrentUrl());
         assertTrue(selector.maybeAdvance(PRIMARY_URL));
         assertEquals(FALLBACK_URL, selector.getCurrentUrl());
+        // From the last back to the first
+        assertTrue(selector.maybeAdvance(FALLBACK_URL));
+        assertEquals(PRIMARY_URL, selector.getCurrentUrl());
+        assertTrue(selector.maybeAdvance(PRIMARY_URL));
+        // Not again right after: the player's error handling goes on
         assertFalse(selector.maybeAdvance(FALLBACK_URL));
         assertEquals(FALLBACK_URL, selector.getCurrentUrl());
     }
@@ -52,6 +57,16 @@ public class SabrCdnSelectorTest {
     }
 
     @Test
+    public void givesItsUrlOnEachOfItsHosts() {
+        SabrCdnSelector selector = new SabrCdnSelector(PRIMARY_URL);
+
+        assertEquals(PRIMARY_URL, selector.getUrl("rr1---sn-primary.googlevideo.com"));
+        assertEquals(FALLBACK_URL, selector.getUrl("r4---sn-secondary.googlevideo.com"));
+        assertNull(selector.getUrl("rr1---sn-other.googlevideo.com"));
+        assertEquals(PRIMARY_URL, selector.getCurrentUrl());
+    }
+
+    @Test
     public void onlyTheSecondNetworkIsUsedWhateverTheirCount() {
         String primary = "https://rr1---sn-primary.googlevideo.com/videoplayback?"
                 + "mn=sn-primary%2Csn-secondary%2Csn-tertiary&fvip=2&sig=signed";
@@ -61,8 +76,8 @@ public class SabrCdnSelectorTest {
 
         assertTrue(selector.maybeAdvance(primary));
         assertEquals(fallback, selector.getCurrentUrl());
-        assertFalse(selector.maybeAdvance(fallback));
-        assertEquals(fallback, selector.getCurrentUrl());
+        assertTrue(selector.maybeAdvance(fallback));
+        assertEquals(primary, selector.getCurrentUrl());
     }
 
     @Test
@@ -130,7 +145,6 @@ public class SabrCdnSelectorTest {
         // Its first host is what it falls back to
         assertTrue(selector.maybeAdvance(FALLBACK_URL));
         assertEquals(PRIMARY_URL, selector.getCurrentUrl());
-        assertFalse(selector.maybeAdvance(PRIMARY_URL));
     }
 
     @Test
@@ -219,7 +233,7 @@ public class SabrCdnSelectorTest {
         SabrCdnSelector first = new SabrCdnSelector(PRIMARY_URL);
         assertTrue(first.maybeAdvance(PRIMARY_URL));
 
-        assertFalse(first.maybeAdvance(FALLBACK_URL)); // nothing left: the player's error handling goes on
+        assertTrue(first.maybeAdvance(FALLBACK_URL));
 
         assertFalse(GoogleVideoHosts.isNetworkFailed(PRIMARY_URL));
         assertFalse(GoogleVideoHosts.isNetworkFailed(FALLBACK_URL));
@@ -235,7 +249,7 @@ public class SabrCdnSelectorTest {
         assertTrue(first.maybeAdvance(PRIMARY_URL));
         GoogleVideoHosts.clearNetworkFailed(PRIMARY_URL);
 
-        assertFalse(first.maybeAdvance(FALLBACK_URL));
+        assertTrue(first.maybeAdvance(FALLBACK_URL));
 
         assertTrue(GoogleVideoHosts.isNetworkFailed(FALLBACK_URL));
         assertEquals(PRIMARY_URL, new SabrCdnSelector(PRIMARY_URL).getCurrentUrl());

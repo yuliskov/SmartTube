@@ -1,6 +1,7 @@
 package com.google.android.exoplayer2.source.sabr;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -34,6 +35,7 @@ import com.google.android.exoplayer2.util.MimeTypes;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.net.SocketTimeoutException;
 import java.util.Arrays;
 import java.util.Collections;
 
@@ -141,6 +143,37 @@ public class DefaultSabrChunkSourceLiveTest {
         } finally {
             DefaultSabrChunkSource.setLiveHeadWaitListener(null);
         }
+    }
+
+    /**
+     * A rewound 4K stream's response cut as it crawled, 182 segments behind the head: told as the head's wait, the app reloaded the
+     * stream at its live end (xCLTpcx9aO8, 2026-12-21)
+     */
+    @Test
+    public void aResponseCutBehindTheHeadIsntTheHeadsWait() {
+        IOException cut = new SocketTimeoutException("crawled at 5205 kbps");
+        int behind = DefaultSabrChunkSource.LIVE_LINE_SPEED_MIN_SEGMENTS_BEHIND;
+
+        assertTrue(DefaultSabrChunkSource.isLiveSegmentCut(cut, 4_925_257, 4_925_257, 4_925_439));
+        assertTrue(DefaultSabrChunkSource.isLiveSegmentCut(cut, 100, 100, 100 + behind));
+        // Its header came, its media not: after a seek (none received since), and at the head
+        assertTrue(DefaultSabrChunkSource.isLiveSegmentCut(cut, 4_925_258, -1, 4_925_439));
+        assertTrue(DefaultSabrChunkSource.isLiveSegmentCut(cut, 101, 100, 101));
+    }
+
+    /**
+     * At the head the server holds the request till the segment exists, and its read may time out. One answered whole with no media is
+     * waited for anywhere (KZQW70NM: a stream that ended, 32 min behind its end): asked again at once, it loops.
+     */
+    @Test
+    public void aHeldOrEmptyResponseIsTheHeadsWait() {
+        IOException timeout = new SocketTimeoutException("timeout");
+
+        assertFalse(DefaultSabrChunkSource.isLiveSegmentCut(timeout, 100, 100, 100));
+        assertFalse(DefaultSabrChunkSource.isLiveSegmentCut(timeout, 100, 100, -1));
+        assertFalse(DefaultSabrChunkSource.isLiveSegmentCut(timeout, -1, -1, 200));
+        assertFalse(DefaultSabrChunkSource.isLiveSegmentCut(null, 100, 100, 500));
+        assertFalse(DefaultSabrChunkSource.isLiveSegmentCut(null, -1, -1, 500));
     }
 
     @Test

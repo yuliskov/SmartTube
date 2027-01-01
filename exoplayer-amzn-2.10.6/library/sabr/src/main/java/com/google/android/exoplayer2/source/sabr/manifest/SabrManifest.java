@@ -12,7 +12,9 @@ import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.Format;
 import com.google.android.exoplayer2.offline.FilterableManifest;
 import com.google.android.exoplayer2.offline.StreamKey;
+import com.google.android.exoplayer2.source.sabr.SabrDirectUrls;
 import com.google.android.exoplayer2.source.sabr.GoogleVideoHosts;
+import com.google.android.exoplayer2.source.sabr.SabrHeldStart;
 import com.google.android.exoplayer2.source.sabr.parser.SabrStream;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrStreamError;
 import com.google.android.exoplayer2.source.sabr.parser.misc.EnabledTrackTypes;
@@ -124,17 +126,33 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
 
     private final String videoId;
     /**
+     * The player answer's, as it gave it: its first session's (see SabrHeldStart)
+     */
+    @Nullable private final String signedUrl;
+    /**
      * The streams' session: replaced when they're fetched again (see refreshSession, requestSessionRefresh)
      */
     private SabrCdnSelector cdnSelector;
     private volatile String videoPlaybackUstreamerConfig;
+    /**
+     * Decoded once for the session's requests (see getDecodedUstreamerConfig): each carries it. Null till the first one.
+     */
     @Nullable private ByteString decodedUstreamerConfig;
+    @Nullable private volatile SabrDirectUrls directUrls;
     private volatile String poToken;
     private final ClientInfo clientInfo;
     private final Map<Integer, SabrStream> sabrStreams;
+    /**
+     * The host each track's stream went back from last while the other track's stayed (see #maybeMoveBack), by the track's type
+     */
+    private final Map<Integer, String> movedBackHosts = new HashMap<>();
     private int sabrRequestNumber = -1;
     private final FormatSelector emptySelector;
     @Nullable private SessionRefresher sessionRefresher;
+    /**
+     * Of any track, with any session (see #onMediaLoaded)
+     */
+    private volatile boolean isMediaLoaded;
     /**
      * Of the session in use: the next one's is one more (see getSessionId)
      */
@@ -308,6 +326,7 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         this.publishTimeMs = publishTimeMs;
         this.periods = periods;
         this.videoId = videoId;
+        this.signedUrl = serverAbrStreamingUrl;
         this.cdnSelector = new SabrCdnSelector(serverAbrStreamingUrl);
         this.videoPlaybackUstreamerConfig = videoPlaybackUstreamerConfig;
         this.clientInfo = clientInfo;
@@ -362,6 +381,14 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         return videoId;
     }
 
+    /**
+     * The player answer's URL, as it gave it
+     */
+    @Nullable
+    public final String getSignedUrl() {
+        return signedUrl;
+    }
+
     public synchronized SabrStream getSabrStream(int trackType) {
         SabrStream sabrStream = sabrStreams.get(trackType);
 
@@ -386,6 +413,11 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         sabrStream.setLive(isLive);
         SabrStream redirected = sabrStream;
         sabrStream.setOnRedirected((fromUrl, toUrl) -> followRedirect(redirected, fromUrl, toUrl));
+
+        // Of the first session only: its first request was sent ahead of the start (see SabrHeldStart)
+        if (!isLive && sessionId == 0) {
+            sabrRequestNumber = Math.max(sabrRequestNumber, SabrHeldStart.restore(signedUrl, trackType, sabrStream));
+        }
 
         sabrStreams.put(trackType, sabrStream);
 
@@ -416,18 +448,193 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      * signed URL. A failure from an earlier in-flight request is also retryable
      * after another track has already advanced the selector.
      */
-    public synchronized boolean maybeUseNextCdn(String failedUrl) {
-        if (!cdnSelector.maybeAdvance(failedUrl)) {
+    public boolean maybeUseNextCdn(String failedUrl) {
+        return maybeUseNextCdn(failedUrl, HostFailure.CONNECTION);
+    }
+
+    /**
+     * @param failure why its host is left: what it may move to depends on it (see SabrCdnSelector#maybeAdvance)
+     */
+    public synchronized boolean maybeUseNextCdn(String failedUrl, HostFailure failure) {
+        GoogleVideoHosts.markHostUnanswered(failedUrl);
+
+        if (maybeMoveBack(failedUrl)) {
+            return true;
+        }
+
+        String answeringUrl = getAnsweringUrl(failedUrl);
+        boolean isAdvanced = cdnSelector.maybeAdvance(failedUrl, failure);
+
+        // Where the other track's loads come from, before the signed URL's next host (see #getAnsweringUrl)
+        if (answeringUrl != null && moveFrom(failedUrl, answeringUrl)) {
+            return true;
+        }
+
+        if (!isAdvanced) {
             return !cdnSelector.isCandidate(failedUrl) && maybeLeaveRedirectTarget(failedUrl);
         }
 
         String nextUrl = cdnSelector.getCurrentUrl();
+        movedBackHosts.clear(); // they go on together
 
         for (SabrStream sabrStream : sabrStreams.values()) {
             sabrStream.setServerAbrStreamingUrl(nextUrl);
         }
 
         return true;
+    }
+
+    /**
+     * The other track's URL, of another server than the failed one, which answered lately (see GoogleVideoHosts#markHostAnswered): null
+     * for none. The signed URL's, or one a redirect sent it to, of the same session. 429JEW5D #2: a redirect had sent the video to a third
+     * server, which brought its init and its first 1.7 MB in 0.6 s, while the audio's init hung on the signed URL's two, till the reload
+     * threw the video away.
+     */
+    @Nullable
+    private String getAnsweringUrl(String failedUrl) {
+        String failedHost = GoogleVideoHosts.getHost(failedUrl);
+
+        for (SabrStream sabrStream : sabrStreams.values()) {
+            String url = sabrStream.getUrl();
+
+            if (!GoogleVideoHosts.isSameServer(failedHost, GoogleVideoHosts.getHost(url)) && GoogleVideoHosts.isHostAnswering(url)
+                    && !GoogleVideoHosts.isNetworkAvoided(url)) {
+                return url;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The streams still on the failed URL's host go to the other URL
+     *
+     * @return whether one did
+     */
+    private boolean moveFrom(String failedUrl, String url) {
+        String failedHost = GoogleVideoHosts.getHost(failedUrl);
+        boolean isMoved = false;
+
+        for (SabrStream sabrStream : sabrStreams.values()) {
+            if (failedHost != null && failedHost.equalsIgnoreCase(GoogleVideoHosts.getHost(sabrStream.getUrl()))
+                    && sabrStream.acceptsUrl(url)) {
+                sabrStream.setServerAbrStreamingUrl(url);
+                isMoved = true;
+            }
+        }
+
+        if (isMoved) {
+            Log.d(TAG, "Going on at %s, which answers the other track", GoogleVideoHosts.getHost(url));
+        }
+
+        return isMoved;
+    }
+
+    /**
+     * A track's request is unanswered on every host it was sent to so far: its stream goes where the other track's loads come from (see
+     * #getAnsweringUrl)
+     *
+     * @return whether it did
+     */
+    public synchronized boolean followAnsweringTrack(int trackType) {
+        SabrStream sabrStream = sabrStreams.get(trackType);
+        String url = sabrStream != null ? sabrStream.getUrl() : null;
+        String answeringUrl = url != null ? getAnsweringUrl(url) : null;
+
+        return answeringUrl != null && moveFrom(url, answeringUrl);
+    }
+
+    /**
+     * A track's stream goes to one of the signed URL's hosts, which has what it asks for next (see SabrCacheWarmer): from its other one, or
+     * from where a redirect sent it. The other track's stays, its file is another. The host's network isn't failed, if it was left for
+     * slow answers before: the next videos would skip it.
+     *
+     * @return whether it's on it now
+     */
+    public synchronized boolean moveToHost(int trackType, String host) {
+        SabrStream sabrStream = sabrStreams.get(trackType);
+        String url = cdnSelector.getUrl(host);
+
+        if (sabrStream == null || url == null) {
+            return false;
+        }
+
+        GoogleVideoHosts.clearNetworkFailed(url);
+
+        if (!host.equalsIgnoreCase(GoogleVideoHosts.getHost(sabrStream.getUrl()))) {
+            sabrStream.setServerAbrStreamingUrl(url);
+        }
+
+        return true;
+    }
+
+    /**
+     * The failed host is the one a track went to alone (see #moveToHost): it goes on where the other is. Not one a redirect sent there,
+     * whose URL is the redirect's, not the signed one: see SabrCdnSelector#maybeAdvance.
+     */
+    private boolean maybeMoveBack(String failedUrl) {
+        String failedHost = GoogleVideoHosts.getHost(failedUrl);
+        String movedUrl = failedHost != null ? cdnSelector.getUrl(failedHost) : null;
+        String url = cdnSelector.getCurrentUrl();
+
+        if (movedUrl == null || movedUrl.equals(url)) {
+            return false;
+        }
+
+        boolean isMoved = false;
+
+        for (Map.Entry<Integer, SabrStream> entry : sabrStreams.entrySet()) {
+            if (movedUrl.equals(entry.getValue().getUrl())) {
+                entry.getValue().setServerAbrStreamingUrl(url);
+                movedBackHosts.put(entry.getKey(), failedHost);
+                isMoved = true;
+            }
+        }
+
+        if (isMoved) {
+            GoogleVideoHosts.markNetworkFailed(failedUrl);
+        }
+
+        return isMoved;
+    }
+
+    /**
+     * Another URL of the same video on each of the hosts the streams can go to (see SabrCdnSelector#toHosts, #moveToHost)
+     */
+    public synchronized List<String> toHosts(String url) {
+        return cdnSelector.toHosts(url);
+    }
+
+    /**
+     * The host the streams were moved off (see #maybeUseNextCdn) answered after all: the ones still where they were moved to go back.
+     * One a redirect sent elsewhere since stays there. Before, they all stayed at the next host, and the first media requests waited for
+     * its lookup and its connect with the first host connected and answering: BPD3603V, 1.4-1.6 s of lookup, then a TLS handshake that
+     * never ended (zPNfXds21bc, left after 5.7 s); 21 more starts on 7 devices. A track that went back from it alone returns alone: the
+     * other's stream was never moved off it.
+     *
+     * @param trackType of the request that was answered
+     */
+    public synchronized void returnToCdn(int trackType, String answeredUrl) {
+        String answeredHost = GoogleVideoHosts.getHost(answeredUrl);
+
+        if (answeredHost != null && answeredHost.equalsIgnoreCase(movedBackHosts.remove(trackType))) {
+            moveToHost(trackType, answeredHost);
+            return;
+        }
+
+        String movedToHost = GoogleVideoHosts.getHost(cdnSelector.getCurrentUrl());
+
+        if (!cdnSelector.returnTo(answeredUrl)) {
+            return;
+        }
+
+        String url = cdnSelector.getCurrentUrl();
+
+        for (SabrStream sabrStream : sabrStreams.values()) {
+            if (movedToHost != null && movedToHost.equalsIgnoreCase(GoogleVideoHosts.getHost(sabrStream.getUrl()))) {
+                sabrStream.setServerAbrStreamingUrl(url);
+            }
+        }
     }
 
     /**
@@ -475,6 +682,18 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         return isMoved;
     }
 
+    /**
+     * For a video its edge hasn't cached (see SabrCacheWarmer), null for none
+     */
+    public void setDirectUrls(@Nullable SabrDirectUrls directUrls) {
+        this.directUrls = directUrls;
+    }
+
+    @Nullable
+    public SabrDirectUrls getDirectUrls() {
+        return directUrls;
+    }
+
     public synchronized void setSessionRefresher(@Nullable SessionRefresher refresher) {
         sessionRefresher = refresher;
     }
@@ -485,6 +704,21 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      */
     public synchronized int getSessionId() {
         return sessionId;
+    }
+
+    /**
+     * A segment of one of its tracks came
+     */
+    public void onMediaLoaded() {
+        isMediaLoaded = true;
+    }
+
+    /**
+     * Its server gave media, with this session or one before: one that asks for the player response again before that gives this video to
+     * the client in no session (see DefaultSabrChunkSource#onChunkLoadError)
+     */
+    public boolean isMediaLoaded() {
+        return isMediaLoaded;
     }
 
     /**
@@ -734,6 +968,7 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
      */
     public synchronized void refreshSession(String serverAbrStreamingUrl, String videoPlaybackUstreamerConfig, @Nullable String poToken) {
         cdnSelector = new SabrCdnSelector(serverAbrStreamingUrl);
+        movedBackHosts.clear();
         this.videoPlaybackUstreamerConfig = videoPlaybackUstreamerConfig;
         decodedUstreamerConfig = null;
         this.poToken = poToken;
@@ -753,6 +988,14 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         sessionRefreshStartMs = -1;
         isSessionRefreshFailed = false;
         Log.d(TAG, "New session swapped in: %s", url);
+    }
+
+    private synchronized ByteString getDecodedUstreamerConfig() {
+        if (decodedUstreamerConfig == null) {
+            decodedUstreamerConfig = ByteString.copyFrom(Base64.decode(videoPlaybackUstreamerConfig, Base64.URL_SAFE));
+        }
+
+        return decodedUstreamerConfig;
     }
 
     public ClientInfo getClientInfo() {
@@ -777,15 +1020,16 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
         for (SabrStream sabrStream : sabrStreams.values()) {
             return sabrStream.getUnthrownError();
         }
-
         return null;
     }
 
-    private synchronized ByteString getDecodedUstreamerConfig() {
-        if (decodedUstreamerConfig == null) {
-            decodedUstreamerConfig = ByteString.copyFrom(Base64.decode(videoPlaybackUstreamerConfig, Base64.URL_SAFE));
-        }
-        return decodedUstreamerConfig;
+    /**
+     * @param host one of the signed URL's (see #toHosts), for this request alone: the stream stays where it is
+     */
+    public synchronized String getRequestUrl(int trackType, String host) {
+        String url = cdnSelector.getUrl(host);
+
+        return url != null ? Utils.updateQuery(url, "rn", ++sabrRequestNumber) : getRequestUrl(trackType);
     }
 
     public VideoPlaybackAbrRequest createVideoPlaybackAbrRequest(int trackType, boolean isInit) {
@@ -897,6 +1141,14 @@ public class SabrManifest implements FilterableManifest<SabrManifest> {
     @Nullable
     public String getLastRequest(int trackType) {
         return lastRequests.get(trackType);
+    }
+
+    /**
+     * The one the requests carry now, null for none: for what's known of it (e.g. its age), never to be told
+     */
+    @Nullable
+    public String getPoToken() {
+        return poToken;
     }
 
     /**

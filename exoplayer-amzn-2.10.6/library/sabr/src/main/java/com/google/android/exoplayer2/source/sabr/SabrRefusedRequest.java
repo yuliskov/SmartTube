@@ -1,6 +1,7 @@
 package com.google.android.exoplayer2.source.sabr;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.google.android.exoplayer2.upstream.HttpDataSource.InvalidResponseCodeException;
 
@@ -32,21 +33,33 @@ public final class SabrRefusedRequest {
      */
     public final long sessionAgeMs;
 
-    private SabrRefusedRequest(InvalidResponseCodeException error, @Nullable String request, long sessionAgeMs) {
+    /**
+     * The poToken it carried, null for none: whether there was one, and its age, are told, never the token. KQJRZY6Y #4, #7: TV's first
+     * requests of two videos refused with an empty 403 right after another had played on it, and nothing told whether they had one.
+     */
+    @Nullable public final String poToken;
+
+    private SabrRefusedRequest(InvalidResponseCodeException error, @Nullable String request, long sessionAgeMs, @Nullable String poToken) {
         this.error = error;
         this.request = request;
         this.sessionAgeMs = sessionAgeMs;
+        this.poToken = poToken;
+    }
+
+    @VisibleForTesting
+    static void onLoadError(Throwable error, @Nullable String request, long sessionAgeMs) {
+        onLoadError(error, request, sessionAgeMs, null);
     }
 
     /**
      * A load of the track failed: kept when its server refused it
      */
-    static void onLoadError(Throwable error, @Nullable String request, long sessionAgeMs) {
+    static void onLoadError(Throwable error, @Nullable String request, long sessionAgeMs, @Nullable String poToken) {
         InvalidResponseCodeException refusal = findRefusal(error);
 
         if (refusal != null) {
             synchronized (sKept) {
-                sKept.addLast(new SabrRefusedRequest(refusal, request, sessionAgeMs));
+                sKept.addLast(new SabrRefusedRequest(refusal, request, sessionAgeMs, poToken));
 
                 while (sKept.size() > MAX_KEPT) {
                     sKept.removeFirst();

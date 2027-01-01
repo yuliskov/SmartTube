@@ -144,4 +144,13 @@ public interface TrackOutput {
       int size,
       int offset,
       @Nullable CryptoData encryptionData);
+
+  /**
+   * MOD: Called when the frames of a video fragment are known, before their data is read (an MP4's moof lists the duration of each).
+   *
+   * @param frames How many the fragment has.
+   * @param durationUs How long they last together, in microseconds.
+   */
+  default void fragmentFrames(int frames, long durationUs) {
+  }
 }

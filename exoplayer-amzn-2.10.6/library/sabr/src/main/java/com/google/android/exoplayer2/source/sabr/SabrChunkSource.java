@@ -24,6 +24,7 @@ import com.google.android.exoplayer2.source.chunk.ChunkSource;
 import com.google.android.exoplayer2.source.sabr.PlayerEmsgHandler.PlayerTrackEmsgHandler;
 import com.google.android.exoplayer2.source.sabr.manifest.SabrManifest;
 import com.google.android.exoplayer2.trackselection.TrackSelection;
+import com.google.android.exoplayer2.upstream.Allocator;
 import com.google.android.exoplayer2.upstream.LoaderErrorThrower;
 import com.google.android.exoplayer2.upstream.TransferListener;
 
@@ -50,6 +51,8 @@ public interface SabrChunkSource extends ChunkSource {
      * @param closedCaptionFormats The {@link Format Formats} of closed caption tracks to be output.
      * @param transferListener The transfer listener which should be informed of any data transfers.
      *     May be null if no listener is available.
+     * @param allocator The player's, for media kept outside of its buffer: it counts toward the
+     *     buffer's limit then.
      * @return The created {@link SabrChunkSource}.
      */
     SabrChunkSource createSabrChunkSource(
@@ -63,7 +66,8 @@ public interface SabrChunkSource extends ChunkSource {
         boolean enableEventMessageTrack,
         List<Format> closedCaptionFormats,
         @Nullable PlayerTrackEmsgHandler playerEmsgHandler,
-        @Nullable TransferListener transferListener);
+        @Nullable TransferListener transferListener,
+        Allocator allocator);
   }
 
   /**
@@ -79,4 +83,7 @@ public interface SabrChunkSource extends ChunkSource {
    * @param trackSelection The new track selection instance. Must be equivalent to the previous one.
    */
   void updateTrackSelection(TrackSelection trackSelection);
+
+  /** Called once the stream that used the source is released: nothing is asked of it any more. */
+  void release();
 }

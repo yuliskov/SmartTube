@@ -8,6 +8,7 @@ import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrReloadPla
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
 import com.google.android.exoplayer2.source.sabr.parser.parts.MediaSegmentDataSabrPart;
 import com.google.android.exoplayer2.source.sabr.parser.parts.MediaSegmentEndSabrPart;
+import com.google.android.exoplayer2.source.sabr.parser.parts.MediaSegmentInitSabrPart;
 import com.google.android.exoplayer2.source.sabr.parser.parts.PoTokenStatusSabrPart;
 import com.google.android.exoplayer2.source.sabr.parser.parts.PoTokenStatusSabrPart.PoTokenStatus;
 import com.google.android.exoplayer2.source.sabr.parser.parts.RefreshPlayerResponseSabrPart;
@@ -33,9 +34,10 @@ public final class SabrExtractorInput implements ExtractorInput {
     private int remaining;
     private MediaSegmentDataSabrPart data;
     /**
-     * The init chunk's response was read up to the end of its init segment: the rest isn't
+     * The init chunk's response was read up to the end of its init segment, or a video's up to the last segment it's read for (see
+     * SabrStream#endResponseAfter): the rest isn't
      */
-    private boolean isInitEnded;
+    private boolean isCut;
     /**
      * Each live segment is read from the response's start position (see startsNextFile)
      */
@@ -56,6 +58,10 @@ public final class SabrExtractorInput implements ExtractorInput {
      * The response was read to its end: told the stream once (see SabrStream#onResponseEnd), not at each read past it
      */
     private boolean isResponseEnded;
+    /**
+     * The init request's response being read gave its init segment: what follows is media (see fetchData)
+     */
+    private boolean hasInitSegment;
     /**
      * An init request's response was told, once it was read as far as it is (see #tellInitResponse)
      */
@@ -96,9 +102,10 @@ public final class SabrExtractorInput implements ExtractorInput {
         basePosition = position;
         lastSequenceNumber = -1;
         remaining = C.LENGTH_UNSET;
-        isInitEnded = false;
+        isCut = false;
         hasMedia = false;
         isResponseEnded = false;
+        hasInitSegment = false;
         isInitResponseTold = false;
     }
 
@@ -113,12 +120,13 @@ public final class SabrExtractorInput implements ExtractorInput {
         startPosition = 0;
         input = null;
         data = null;
-        isInitEnded = false;
+        isCut = false;
         position = C.POSITION_UNSET;
         lastSequenceNumber = -1;
         remaining = C.LENGTH_UNSET;
         hasMedia = false;
         isResponseEnded = false;
+        hasInitSegment = false;
         isInitResponseTold = false;
     }
 
@@ -134,12 +142,12 @@ public final class SabrExtractorInput implements ExtractorInput {
      * @return whether the response ends here: the extractor's read is its end
      */
     public boolean endInitResponseAtSample() {
-        if (isInitEnded || !sabrStream.isInitRequest() || !sabrStream.isLive() || !sabrStream.hasResponsePolicy()) {
+        if (isCut || !sabrStream.isInitRequest() || !sabrStream.isLive() || !sabrStream.hasResponsePolicy()) {
             return false;
         }
 
         tellInitResponse("read to its first sample, the rest skipped");
-        isInitEnded = true;
+        isCut = true;
         data = null; // the rest of its segment isn't read
         maybeThrowBackoffRequested(); // its policy came already
 
@@ -256,7 +264,7 @@ public final class SabrExtractorInput implements ExtractorInput {
                 }
             }
 
-            if (isInitEnded) {
+            if (isCut) {
                 break;
             }
 
@@ -267,12 +275,32 @@ public final class SabrExtractorInput implements ExtractorInput {
             // seconds later. Everything the next request needs (the cookie, the formats) comes before the init segment.
             // Not on a path whose new connections are slow (see setInitReadPolicy): HTTP/1.1 drops the connection of an answer cut, and
             // the first media chunk paid a new one, 2-7 s on two Shields' paths (23 starts of Z6EFKABX, PEXG2QKG and others). The rest
-            // of the answer is one segment, read on the connection there already.
-            if (sabrPart instanceof MediaSegmentEndSabrPart && ((MediaSegmentEndSabrPart) sabrPart).isInitSegment
-                    && sabrStream.isInitRequest() && !isInitReadToEnd()) {
+            // of the answer is one segment, read on the connection there already. Cut at its header when it's too big for that: MVA33YD6,
+            // one connect of 5.8 s, then eight starts read 316 KB-2.0 MB in 2.7-16.6 s to throw away, on a 1 Mbps line whose next
+            // connects took 0.1-2 s.
+            boolean isAfterInitSegment = sabrPart instanceof MediaSegmentEndSabrPart && ((MediaSegmentEndSabrPart) sabrPart).isInitSegment;
+
+            if (isAfterInitSegment && sabrStream.isInitRequest()) {
+                hasInitSegment = true;
+            }
+
+            if (sabrStream.isInitRequest() && (isAfterInitSegment && !isInitReadToEnd(C.LENGTH_UNSET)
+                    || hasInitSegment && sabrPart instanceof MediaSegmentInitSabrPart
+                    && !((MediaSegmentInitSabrPart) sabrPart).isInitSegment
+                    && !isInitReadToEnd(((MediaSegmentInitSabrPart) sabrPart).contentLength))) {
                 tellInitResponse("read to its init segment, the rest skipped");
-                isInitEnded = true;
+                isCut = true;
                 maybeThrowBackoffRequested(); // its policy came before the init segment
+                break;
+            }
+
+            // The next segment comes from another response, asked for at the same time (see SabrStream#endResponseAfter)
+            if (sabrPart instanceof MediaSegmentEndSabrPart && !((MediaSegmentEndSabrPart) sabrPart).isInitSegment
+                    && ((MediaSegmentEndSabrPart) sabrPart).sequenceNumber == sabrStream.getResponseLastSequenceNumber()) {
+                Log.d(TAG, "Response read to segment %s, the rest skipped", ((MediaSegmentEndSabrPart) sabrPart).sequenceNumber);
+                isCut = true;
+                maybeThrowBackoffRequested();
+                maybeThrowAttestationPending();
                 break;
             }
 
@@ -464,7 +492,10 @@ public final class SabrExtractorInput implements ExtractorInput {
      * Whether an init request's answer is read to its end (see fetchData)
      */
     public interface InitReadPolicy {
-        boolean isReadToEnd();
+        /**
+         * @param mediaBytes of the media segment after its init segment, C.LENGTH_UNSET while its header hasn't come
+         */
+        boolean isReadToEnd(long mediaBytes);
     }
 
     /**
@@ -474,10 +505,10 @@ public final class SabrExtractorInput implements ExtractorInput {
         sInitReadPolicy = policy;
     }
 
-    private static boolean isInitReadToEnd() {
+    private static boolean isInitReadToEnd(long mediaBytes) {
         InitReadPolicy policy = sInitReadPolicy;
 
-        return policy != null && policy.isReadToEnd();
+        return policy != null && policy.isReadToEnd(mediaBytes);
     }
 
     private static void throwEOFException() throws EOFException {

@@ -56,7 +56,21 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
     void onSampleStreamReleased(ChunkSampleStream<T> chunkSampleStream);
   }
 
+  /** Makes the listener of a video stream's samples queued. */
+  public interface VideoSampleListenerFactory {
+
+    /** @return The listener, null for none. */
+    @Nullable
+    SampleQueue.SampleListener create();
+  }
+
   private static final String TAG = "ChunkSampleStream";
+
+  /**
+   * Makes the listener of each video stream's samples queued, e.g. to time its frames before they play: null for none. Read as a
+   * stream is made.
+   */
+  @Nullable public static volatile VideoSampleListenerFactory videoSampleListenerFactory;
 
   public final int primaryTrackType;
 
@@ -72,6 +86,7 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
   private final ArrayList<BaseMediaChunk> mediaChunks;
   private final List<BaseMediaChunk> readOnlyMediaChunks;
   private final SampleQueue primarySampleQueue;
+  @Nullable private final SampleQueue.SampleListener videoSampleListener;
   private final SampleQueue[] embeddedSampleQueues;
   private final BaseMediaChunkOutput mediaChunkOutput;
 
@@ -167,6 +182,10 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
     SampleQueue[] sampleQueues = new SampleQueue[1 + embeddedTrackCount];
 
     primarySampleQueue = new SampleQueue(allocator);
+    VideoSampleListenerFactory factory = videoSampleListenerFactory;
+    videoSampleListener =
+        primaryTrackType == C.TRACK_TYPE_VIDEO && factory != null ? factory.create() : null;
+    primarySampleQueue.setSampleListener(videoSampleListener);
     trackTypes[0] = primaryTrackType;
     sampleQueues[0] = primarySampleQueue;
 
@@ -230,6 +249,15 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
   }
 
   /**
+   * Returns the listener of the video samples queued (see {@link #videoSampleListenerFactory}), null for none (e.g. not a video
+   * stream).
+   */
+  @Nullable
+  public SampleQueue.SampleListener getVideoSampleListener() {
+    return videoSampleListener;
+  }
+
+  /**
    * Returns the {@link ChunkSource} used by this stream.
    */
   public T getChunkSource() {
@@ -254,7 +282,7 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
       BaseMediaChunk lastCompletedMediaChunk = lastMediaChunk.isLoadCompleted() ? lastMediaChunk
           : mediaChunks.size() > 1 ? mediaChunks.get(mediaChunks.size() - 2) : null;
       if (lastCompletedMediaChunk != null) {
-        bufferedPositionUs = Math.max(bufferedPositionUs, lastCompletedMediaChunk.endTimeUs);
+        bufferedPositionUs = Math.max(bufferedPositionUs, lastCompletedMediaChunk.getMediaEndTimeUs());
       }
       return Math.max(bufferedPositionUs, primarySampleQueue.getLargestQueuedTimestampUs());
     }
@@ -408,6 +436,8 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
     if (isPendingReset()) {
       return C.RESULT_NOTHING_READ;
     }
+    // MOD: the audio before the position isn't decoded
+    primarySampleQueue.skipAudioTo(decodeOnlyUntilPositionUs);
     maybeNotifyPrimaryTrackFormatChanged();
     return primarySampleQueue.read(
         formatHolder, buffer, formatRequired, loadingFinished, decodeOnlyUntilPositionUs);
@@ -562,7 +592,7 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
       loadPositionUs = pendingResetPositionUs;
     } else {
       chunkQueue = readOnlyMediaChunks;
-      loadPositionUs = getLastMediaChunk().endTimeUs;
+      loadPositionUs = getLastMediaChunk().getMediaEndTimeUs();
     }
     chunkSource.getNextChunk(positionUs, loadPositionUs, chunkQueue, nextChunkHolder);
     boolean endOfStream = nextChunkHolder.endOfStream;
@@ -611,8 +641,23 @@ public class ChunkSampleStream<T extends ChunkSource> implements SampleStream, S
     if (isPendingReset()) {
       return pendingResetPositionUs;
     } else {
-      return loadingFinished ? C.TIME_END_OF_SOURCE : getLastMediaChunk().endTimeUs;
+      return loadingFinished ? C.TIME_END_OF_SOURCE : getLastMediaChunk().getMediaEndTimeUs();
     }
+  }
+
+  /**
+   * MOD: KQJRZY6Y #8: a video chunk's samples ended 74 s before the time its request had it for, so only the audio was loaded, 35 s of
+   * it, and the picture stood for 21 s. Not a text track, whose samples are few and far between, nor after a chunk that brought no
+   * sample: a server with nothing to give isn't asked in a loop.
+   */
+  @Override
+  public boolean isDry(long positionUs) {
+    return (primaryTrackType == C.TRACK_TYPE_VIDEO || primaryTrackType == C.TRACK_TYPE_AUDIO)
+        && !loadingFinished
+        && !isPendingReset()
+        && !loader.isLoading()
+        && primarySampleQueue.getWriteIndex() > getLastMediaChunk().getFirstSampleIndex(0)
+        && primarySampleQueue.getLargestQueuedTimestampUs() < positionUs;
   }
 
   @Override

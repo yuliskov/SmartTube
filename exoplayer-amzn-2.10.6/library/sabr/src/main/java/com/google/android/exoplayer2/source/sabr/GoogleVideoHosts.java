@@ -6,11 +6,14 @@ import androidx.annotation.VisibleForTesting;
 import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URLDecoder;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -94,6 +97,29 @@ public final class GoogleVideoHosts {
      * By network, when it stops being avoided (see #markNetworkAvoided). Guarded by sRedirects.
      */
     private static final Map<String, Long> sAvoidedNetworks = new HashMap<>();
+    /**
+     * How long a network that was avoided (see #markNetworkAvoided) isn't asked first when the URL names another one, as long as a
+     * network that fails again and again is skipped at most. CYF8RXR1: the server left for a crawl an hour before was asked first again,
+     * and hung for 2.5 s.
+     */
+    @VisibleForTesting
+    static final long LEFT_TTL_MS = 24 * 60 * 60 * 1_000L;
+    /**
+     * By network, when it was last avoided (see #isNetworkLeft), the runs before too (see Store#getLeftAgoMs). Guarded by sRedirects.
+     */
+    private static final Map<String, Long> sLeftAtMs = new HashMap<>();
+    private static boolean sIsLeftRestored;
+    /**
+     * A server that answered a load of the media this lately still answers (see #isHostAnswering)
+     */
+    @VisibleForTesting
+    static final long ANSWERING_TTL_MS = 60_000;
+    private static final int MAX_ANSWERING = 32;
+    /**
+     * By server (see #toServer), when it last answered a load of the media, the longest ago first: none since it failed one. Guarded by
+     * itself.
+     */
+    private static final LinkedHashMap<String, Long> sAnsweredAtMs = new LinkedHashMap<>();
 
     private static final class Followed {
         final Redirected redirected;
@@ -170,6 +196,13 @@ public final class GoogleVideoHosts {
         default Map<String, Long> getSkipMs() {
             return Collections.emptyMap();
         }
+
+        /**
+         * The networks left for a crawl by the runs before, with how long ago each was (see #isNetworkLeft). Asked once.
+         */
+        default Map<String, Long> getLeftAgoMs() {
+            return Collections.emptyMap();
+        }
     }
 
     private GoogleVideoHosts() {
@@ -177,7 +210,9 @@ public final class GoogleVideoHosts {
 
     /**
      * The URL on the fallback host the YouTube app switches to: {@code r{fvip}---{mn[1]}.googlevideo.com}, with
-     * {@code fallback_count=1}. Null when the URL doesn't name one (no fvip or a single network) or is already on it.
+     * {@code fallback_count=1}. Null when the URL doesn't name one (no fvip or a single network) or is already on it. An HLS segment's
+     * URL has them in its path, and isn't read: it's signed for its own host (hls_chunk_host, one of its lsparams), and the other one
+     * and the redirector answer it with HTTP 403 (asked 2026-12-30). A live stream's names one network and no fvip (four of four).
      */
     public static @Nullable String toFallbackUrl(@Nullable String url) {
         URI uri = parse(url);
@@ -254,10 +289,77 @@ public final class GoogleVideoHosts {
                 && equals(getQueryParameter(uri.getRawQuery(), "lsig"), getQueryParameter(otherUri.getRawQuery(), "lsig"));
     }
 
+    public static boolean isRedirector(@Nullable String url) {
+        return REDIRECTOR_HOST.equalsIgnoreCase(getHost(url));
+    }
+
     public static @Nullable String getHost(@Nullable String url) {
         URI uri = parse(url);
 
         return uri != null ? uri.getHost() : null;
+    }
+
+    /**
+     * The URL on another's server: a URL names its servers in parameters signed apart from the rest (lsparams, by lsig), so they can be
+     * another's, of the same video. Of two answers for a video, the first server was the same and the second often wasn't (5 of 9 runs,
+     * 2026-12-23), and one's URL is refused on the other's (HTTP 400). With its parameters it was given.
+     *
+     * @return null when the other names none
+     */
+    public static @Nullable String withServersOf(@Nullable String url, @Nullable String other) {
+        URI uri = parse(url);
+        URI otherUri = parse(other);
+        String host = otherUri != null ? otherUri.getHost() : null;
+        String otherParams = otherUri != null ? getQueryParameter(otherUri.getRawQuery(), "lsparams") : null;
+
+        if (uri == null || uri.getRawQuery() == null || host == null || otherParams == null) {
+            return null;
+        }
+
+        String params = getQueryParameter(uri.getRawQuery(), "lsparams");
+        List<String> query = new ArrayList<>();
+        addParameters(query, uri.getRawQuery(), params != null ? params : "", false);
+        addParameters(query, otherUri.getRawQuery(), otherParams, true);
+        String result = replaceHost(url, uri, host);
+
+        return result != null ? result.substring(0, result.indexOf('?') + 1) + join(query) : null;
+    }
+
+    /**
+     * @param serverParams the ones that name the servers, with commas
+     * @param isServers whether these are added, or the others
+     */
+    private static void addParameters(List<String> query, String rawQuery, String serverParams, boolean isServers) {
+        Set<String> names = new HashSet<>(Arrays.asList(serverParams.split(",")));
+        names.addAll(Arrays.asList("lsparams", "lsig", "fvip", "fallback_count"));
+
+        for (String parameter : rawQuery.split("&")) {
+            if (names.contains(parameter.split("=", 2)[0]) == isServers) {
+                query.add(parameter);
+            }
+        }
+    }
+
+    private static String join(List<String> parameters) {
+        StringBuilder result = new StringBuilder();
+
+        for (String parameter : parameters) {
+            result.append(result.length() > 0 ? "&" : "").append(parameter);
+        }
+
+        return result.toString();
+    }
+
+    /**
+     * Whether two hosts are of the same media server: "rr5---sn-x" is "r5---sn-x", the one a redirect names and the one a URL's fallback
+     * does (see #toFallbackUrl)
+     */
+    public static boolean isSameServer(@Nullable String host, @Nullable String other) {
+        return host != null && other != null && toServer(host).equalsIgnoreCase(toServer(other));
+    }
+
+    private static String toServer(String host) {
+        return host.regionMatches(true, 0, "rr", 0, 2) ? host.substring(1) : host;
     }
 
     /**
@@ -342,6 +444,10 @@ public final class GoogleVideoHosts {
             sStore = store;
             sIsRestored = false;
         }
+
+        synchronized (sRedirects) {
+            sIsLeftRestored = false;
+        }
     }
 
     /**
@@ -382,6 +488,35 @@ public final class GoogleVideoHosts {
      */
     public static @Nullable String getNetwork(@Nullable String host) {
         return extractNetwork(host);
+    }
+
+    /**
+     * The media networks a googlevideo URL names: its host's, and those of its mn parameter, which a live segment's and a playlist's URL
+     * has in its path ("/mn/sn-a,sn-b/"). Empty for another URL.
+     */
+    public static Set<String> getNetworks(@Nullable String url) {
+        Set<String> result = new HashSet<>();
+        URI uri = parse(url);
+        String host = getHost(url);
+        String network = extractNetwork(host);
+
+        if (network != null) {
+            result.add(network);
+        }
+
+        String named = uri != null ? getQueryParameter(uri.getRawQuery(), "mn") : null;
+        named = named == null && uri != null && host != null && host.endsWith(GOOGLEVIDEO_SUFFIX) ? getPathParameter(uri.getRawPath(), "mn")
+                : named;
+
+        if (named != null) {
+            for (String name : named.split(",")) {
+                if (!name.isEmpty()) {
+                    result.add(name.toLowerCase());
+                }
+            }
+        }
+
+        return result;
     }
 
     public static boolean isNetworkFailed(@Nullable String url) {
@@ -567,6 +702,140 @@ public final class GoogleVideoHosts {
 
         synchronized (sRedirects) {
             sAvoidedNetworks.put(network, nowMs + AVOIDED_TTL_MS);
+            sLeftAtMs.put(network, nowMs);
+        }
+    }
+
+    /**
+     * The network of this URL's host was avoided (see #markNetworkAvoided) within LEFT_TTL_MS: left for a crawl, had none of a stream's
+     * formats, or answered HTTP 404. The URL's other host is asked first, when it's none of this (see SabrCdnSelector, the app's
+     * GoogleVideoFallback).
+     */
+    public static boolean isNetworkLeft(@Nullable String url) {
+        return isNetworkLeft(url, nowMs());
+    }
+
+    @VisibleForTesting
+    static boolean isNetworkLeft(@Nullable String url, long nowMs) {
+        String network = extractNetwork(getHost(url));
+
+        if (network == null) {
+            return false;
+        }
+
+        restoreLeftIfNeeded();
+
+        synchronized (sRedirects) {
+            Long leftAtMs = sLeftAtMs.get(network);
+
+            if (leftAtMs == null) {
+                return false;
+            }
+
+            if (nowMs - leftAtMs > LEFT_TTL_MS) {
+                sLeftAtMs.remove(network);
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    private static void restoreLeftIfNeeded() {
+        Store store;
+
+        synchronized (sFailedNetworks) {
+            store = sStore;
+        }
+
+        synchronized (sRedirects) {
+            if (sIsLeftRestored || store == null) {
+                return;
+            }
+
+            sIsLeftRestored = true;
+        }
+
+        // Asked out of the locks: the store has its own
+        Map<String, Long> left = store.getLeftAgoMs();
+        long now = nowMs();
+
+        synchronized (sRedirects) {
+            for (Map.Entry<String, Long> entry : left.entrySet()) {
+                if (entry.getValue() != null && !sLeftAtMs.containsKey(entry.getKey())) {
+                    sLeftAtMs.put(entry.getKey(), now - entry.getValue());
+                }
+            }
+        }
+    }
+
+    /**
+     * The URL's server answered a load of the media: the other track's loads go there when their own server doesn't answer (see
+     * SabrManifest#maybeUseNextCdn, the app's GoogleVideoFallback). AJ9T6RT0 #4: the audio's segment came in 0.2 s, and the video's was
+     * asked of three dead servers for 20 s; 429JEW5D #2: the video came from a third server, the audio hung on the first two.
+     *
+     * @param url the one that answered, after any redirect
+     */
+    public static void markHostAnswered(@Nullable String url) {
+        markHostAnswered(url, nowMs());
+    }
+
+    @VisibleForTesting
+    static void markHostAnswered(@Nullable String url, long nowMs) {
+        String host = getHost(url);
+
+        if (extractNetwork(host) == null) {
+            return;
+        }
+
+        String server = toServer(host).toLowerCase();
+
+        synchronized (sAnsweredAtMs) {
+            sAnsweredAtMs.remove(server);
+            sAnsweredAtMs.put(server, nowMs);
+
+            if (sAnsweredAtMs.size() > MAX_ANSWERING) {
+                Iterator<String> oldest = sAnsweredAtMs.keySet().iterator();
+                oldest.next();
+                oldest.remove();
+            }
+        }
+    }
+
+    /**
+     * The URL's server didn't answer a load, or failed it: what it answered before says nothing any more (see #markHostAnswered)
+     */
+    public static void markHostUnanswered(@Nullable String url) {
+        String host = getHost(url);
+
+        if (extractNetwork(host) == null) {
+            return;
+        }
+
+        synchronized (sAnsweredAtMs) {
+            sAnsweredAtMs.remove(toServer(host).toLowerCase());
+        }
+    }
+
+    /**
+     * The URL's server answered a load of the media within ANSWERING_TTL_MS, and failed none since
+     */
+    public static boolean isHostAnswering(@Nullable String url) {
+        return isHostAnswering(url, nowMs());
+    }
+
+    @VisibleForTesting
+    static boolean isHostAnswering(@Nullable String url, long nowMs) {
+        String host = getHost(url);
+
+        if (extractNetwork(host) == null) {
+            return false;
+        }
+
+        synchronized (sAnsweredAtMs) {
+            Long atMs = sAnsweredAtMs.get(toServer(host).toLowerCase());
+
+            return atMs != null && nowMs - atMs <= ANSWERING_TTL_MS;
         }
     }
 
@@ -633,6 +902,12 @@ public final class GoogleVideoHosts {
             sRedirects.clear();
             sFollowed.clear();
             sAvoidedNetworks.clear();
+            sLeftAtMs.clear();
+            sIsLeftRestored = false;
+        }
+
+        synchronized (sAnsweredAtMs) {
+            sAnsweredAtMs.clear();
         }
     }
 
@@ -685,6 +960,21 @@ public final class GoogleVideoHosts {
 
             if (key.equals(decode(rawKey))) {
                 return decode(separator >= 0 ? pair.substring(separator + 1) : "");
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Of a path made of names and values, e.g. "/videoplayback/id/1/mn/sn-a%2Csn-b/": null for none
+     */
+    private static @Nullable String getPathParameter(@Nullable String rawPath, String key) {
+        String[] segments = rawPath != null ? rawPath.split("/") : new String[0];
+
+        for (int i = 0; i < segments.length - 1; i++) {
+            if (key.equals(segments[i])) {
+                return decode(segments[i + 1]);
             }
         }
 

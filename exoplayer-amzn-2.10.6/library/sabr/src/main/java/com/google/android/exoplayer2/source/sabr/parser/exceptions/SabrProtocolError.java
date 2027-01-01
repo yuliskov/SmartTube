@@ -35,6 +35,12 @@ public class SabrProtocolError extends SabrStreamError {
      * stream's first one
      */
     private volatile long sessionAgeMs = UNSET;
+    /**
+     * The one the refused request carried (see SabrRefusedRequest#poToken), null for none
+     */
+    @Nullable
+    private volatile String poToken;
+    private volatile boolean isFinal;
 
     public SabrProtocolError(SabrError sabrError) {
         this(sabrError.hasType() ? sabrError.getType() : null,
@@ -58,6 +64,31 @@ public class SabrProtocolError extends SabrStreamError {
     public void setRequest(@Nullable String request, long sessionAgeMs) {
         this.request = request;
         this.sessionAgeMs = sessionAgeMs;
+        isFinal = true;
+    }
+
+    /**
+     * @param poToken see {@link #getPoToken()}
+     */
+    public void setRequest(@Nullable String request, long sessionAgeMs, @Nullable String poToken) {
+        this.poToken = poToken;
+        setRequest(request, sessionAgeMs);
+    }
+
+    /**
+     * The poToken the refused request carried, null for none. Never to be told: only whether there was one, and its age.
+     */
+    @Nullable
+    public String getPoToken() {
+        return poToken;
+    }
+
+    /**
+     * The chunk isn't loaded again with a new session (see DefaultSabrChunkSource#onChunkLoadError): the player fails with it once it has
+     * played what it buffered
+     */
+    public boolean isFinal() {
+        return isFinal;
     }
 
     /**

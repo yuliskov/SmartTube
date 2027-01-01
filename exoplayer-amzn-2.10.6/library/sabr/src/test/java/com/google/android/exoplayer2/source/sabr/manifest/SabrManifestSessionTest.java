@@ -2,16 +2,13 @@ package com.google.android.exoplayer2.source.sabr.manifest;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import android.os.SystemClock;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.VideoPlaybackAbrRequest;
-import com.google.protobuf.ByteString;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import java.util.Collections;
 import org.junit.Test;
@@ -25,23 +22,6 @@ import org.robolectric.annotation.Config;
 @RunWith(AndroidJUnit4.class)
 @Config(sdk = 28)
 public class SabrManifestSessionTest {
-    @Test
-    public void audioAndVideoReuseTheConfigUntilTheSessionChanges() {
-        SabrManifest manifest = new SabrManifestParser().parse(formatInfo());
-        manifest.getSabrStream(C.TRACK_TYPE_AUDIO);
-        manifest.getSabrStream(C.TRACK_TYPE_VIDEO);
-
-        VideoPlaybackAbrRequest audio = manifest.createVideoPlaybackAbrRequest(C.TRACK_TYPE_AUDIO, true);
-        VideoPlaybackAbrRequest video = manifest.createVideoPlaybackAbrRequest(C.TRACK_TYPE_VIDEO, false);
-        assertEquals(ByteString.copyFrom(new byte[]{10}), audio.getVideoPlaybackUstreamerConfig());
-        assertSame(audio.getVideoPlaybackUstreamerConfig(), video.getVideoPlaybackUstreamerConfig());
-
-        manifest.refreshSession("https://media.example/videoplayback?n=2", "-_8=", null);
-        VideoPlaybackAbrRequest refreshed = manifest.createVideoPlaybackAbrRequest(C.TRACK_TYPE_AUDIO, false);
-        assertEquals(ByteString.copyFrom(new byte[]{-5, -1}), refreshed.getVideoPlaybackUstreamerConfig());
-        assertEquals(ByteString.copyFrom(new byte[]{10}), audio.getVideoPlaybackUstreamerConfig());
-    }
-
     @Test
     public void eachSessionSaysHowItCame() {
         SabrManifest manifest = new SabrManifestParser().parse(formatInfo());

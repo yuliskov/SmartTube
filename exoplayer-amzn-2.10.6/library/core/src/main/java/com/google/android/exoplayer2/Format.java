@@ -165,7 +165,10 @@ public final class Format implements Parcelable {
 
   // MOD: Sabr specific
   public final boolean isDrc;
+  /** Voice boost audio variant: speech enhanced, music and ambience lowered. Same itag as the original. */
   public final boolean isVb;
+  /** Video upscaled by YouTube's servers from a lower resolution. It may have the itag of a real format. */
+  public final boolean isSr;
   public final long lastModified;
 
   // Lazily initialized hashcode.
@@ -233,6 +236,7 @@ public final class Format implements Parcelable {
         initializationData,
         selectionFlags,
         roleFlags,
+        /* isSr */ false,
         /* lastModified */ NO_VALUE);
   }
 
@@ -250,6 +254,7 @@ public final class Format implements Parcelable {
       @Nullable List<byte[]> initializationData,
       @C.SelectionFlags int selectionFlags,
       @C.RoleFlags int roleFlags,
+      boolean isSr,
       long lastModified) {
     return new Format(
         id,
@@ -282,6 +287,7 @@ public final class Format implements Parcelable {
         /* accessibilityChannel= */ NO_VALUE,
         /* isDrc */ false,
         /* isVb */ false,
+        isSr,
         lastModified);
   }
 
@@ -309,6 +315,53 @@ public final class Format implements Parcelable {
         /* rotationDegrees= */ NO_VALUE,
         /* pixelWidthHeightRatio= */ NO_VALUE,
         drmInitData);
+  }
+
+  public static Format createVideoSampleFormat(
+      @Nullable String id,
+      @Nullable String sampleMimeType,
+      @Nullable String codecs,
+      int bitrate,
+      int maxInputSize,
+      int width,
+      int height,
+      float frameRate,
+      @Nullable List<byte[]> initializationData,
+      @Nullable DrmInitData drmInitData,
+      boolean isSr) {
+    return new Format(
+        id,
+        /* label= */ null,
+        /* selectionFlags= */ 0,
+        /* roleFlags= */ 0,
+        bitrate,
+        codecs,
+        /* metadata= */ null,
+        /* containerMimeType= */ null,
+        sampleMimeType,
+        maxInputSize,
+        initializationData,
+        drmInitData,
+        OFFSET_SAMPLE_RELATIVE,
+        width,
+        height,
+        frameRate,
+        /* rotationDegrees= */ NO_VALUE,
+        /* pixelWidthHeightRatio= */ NO_VALUE,
+        /* projectionData= */ null,
+        /* stereoMode= */ NO_VALUE,
+        /* colorInfo= */ null,
+        /* channelCount= */ NO_VALUE,
+        /* sampleRate= */ NO_VALUE,
+        /* pcmEncoding= */ NO_VALUE,
+        /* encoderDelay= */ NO_VALUE,
+        /* encoderPadding= */ NO_VALUE,
+        /* language= */ null,
+        /* accessibilityChannel= */ NO_VALUE,
+        /* isDrc */ false,
+        /* isVb */ false,
+        isSr,
+        /* lastModified */ NO_VALUE);
   }
 
   public static Format createVideoSampleFormat(
@@ -504,6 +557,7 @@ public final class Format implements Parcelable {
         /* accessibilityChannel= */ NO_VALUE,
         isDrc,
         isVb,
+        /* isSr */ false,
         lastModified);
   }
 
@@ -631,44 +685,8 @@ public final class Format implements Parcelable {
             selectionFlags,
             language,
             metadata,
-            false);
-  }
-
-  public static Format createAudioSampleFormat(
-          @Nullable String id,
-          @Nullable String sampleMimeType,
-          @Nullable String codecs,
-          int bitrate,
-          int maxInputSize,
-          int channelCount,
-          int sampleRate,
-          @C.PcmEncoding int pcmEncoding,
-          int encoderDelay,
-          int encoderPadding,
-          @Nullable List<byte[]> initializationData,
-          @Nullable DrmInitData drmInitData,
-          @C.SelectionFlags int selectionFlags,
-          @Nullable String language,
-          @Nullable Metadata metadata,
-          boolean isDrc) {
-    return createAudioSampleFormat(
-            id,
-            sampleMimeType,
-            codecs,
-            bitrate,
-            maxInputSize,
-            channelCount,
-            sampleRate,
-            pcmEncoding,
-            encoderDelay,
-            encoderPadding,
-            initializationData,
-            drmInitData,
-            selectionFlags,
-            language,
-            metadata,
-            isDrc,
-            false);
+            /* isDrc= */ false,
+            /* isVb= */ false);
   }
 
   public static Format createAudioSampleFormat(
@@ -720,6 +738,7 @@ public final class Format implements Parcelable {
         /* accessibilityChannel= */ NO_VALUE,
         isDrc,
         isVb,
+        /* isSr */ false,
         NO_VALUE);
   }
 
@@ -1144,6 +1163,7 @@ public final class Format implements Parcelable {
       accessibilityChannel,
       /* isDrc */ false,
       /* isVb */ false,
+      /* isSr */ false,
       /* lastModified */ NO_VALUE);
   }
 
@@ -1183,6 +1203,7 @@ public final class Format implements Parcelable {
       int accessibilityChannel,
       boolean isDrc,
       boolean isVb,
+      boolean isSr,
       long lastModified) {
     this.id = id;
     this.label = label;
@@ -1222,6 +1243,7 @@ public final class Format implements Parcelable {
     // MOD: Sabr specific
     this.isDrc = isDrc;
     this.isVb = isVb;
+    this.isSr = isSr;
     this.lastModified = lastModified;
   }
 
@@ -1267,7 +1289,8 @@ public final class Format implements Parcelable {
     accessibilityChannel = in.readInt();
     // Sabr specific
     this.isDrc = false;
-    this.isVb = false;
+    this.isVb = Util.readBoolean(in);
+    this.isSr = Util.readBoolean(in);
     this.lastModified = in.readLong();
   }
 
@@ -1303,6 +1326,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1338,6 +1362,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1373,6 +1398,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1425,6 +1451,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1475,6 +1502,8 @@ public final class Format implements Parcelable {
     @C.RoleFlags int roleFlags = this.roleFlags | manifestFormat.roleFlags;
     DrmInitData drmInitData =
         DrmInitData.createSessionCreationData(manifestFormat.drmInitData, this.drmInitData);
+    // MOD: the media doesn't tell it
+    boolean isSr = this.isSr || manifestFormat.isSr;
 
     return new Format(
         id,
@@ -1507,6 +1536,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1542,6 +1572,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1577,6 +1608,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1612,6 +1644,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1647,6 +1680,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1682,6 +1716,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1717,6 +1752,7 @@ public final class Format implements Parcelable {
         accessibilityChannel,
         isDrc,
         isVb,
+        isSr,
         lastModified);
   }
 
@@ -1796,6 +1832,8 @@ public final class Format implements Parcelable {
       // Audio and text specific.
       result = 31 * result + (language == null ? 0 : language.hashCode());
       result = 31 * result + accessibilityChannel;
+      result = 31 * result + (isVb ? 1 : 0);
+      result = 31 * result + (isSr ? 1 : 0);
       hashCode = result;
     }
     return hashCode;
@@ -1829,6 +1867,8 @@ public final class Format implements Parcelable {
         && encoderDelay == other.encoderDelay
         && encoderPadding == other.encoderPadding
         && accessibilityChannel == other.accessibilityChannel
+        && isVb == other.isVb
+        && isSr == other.isSr
         && Float.compare(frameRate, other.frameRate) == 0
         && Float.compare(pixelWidthHeightRatio, other.pixelWidthHeightRatio) == 0
         && Util.areEqual(id, other.id)
@@ -1950,6 +1990,8 @@ public final class Format implements Parcelable {
     dest.writeString(language);
     dest.writeInt(accessibilityChannel);
     // MOD: Sabr specific
+    Util.writeBoolean(dest, isVb);
+    Util.writeBoolean(dest, isSr);
     dest.writeLong(lastModified);
   }
 

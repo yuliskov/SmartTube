@@ -73,7 +73,7 @@ public class CompositeSequenceableLoader implements SequenceableLoader {
         long loaderNextLoadPositionUs = loader.getNextLoadPositionUs();
         boolean isLoaderBehind =
             loaderNextLoadPositionUs != C.TIME_END_OF_SOURCE
-                && loaderNextLoadPositionUs <= positionUs;
+                && (loaderNextLoadPositionUs <= positionUs || loader.isDry(positionUs)); // MOD: see isDry
         if (loaderNextLoadPositionUs == nextLoadPositionUs || isLoaderBehind) {
           madeProgressThisIteration |= loader.continueLoading(positionUs);
         }

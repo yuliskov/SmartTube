@@ -25,6 +25,7 @@ import com.google.android.exoplayer2.extractor.TrackOutput;
 import com.google.android.exoplayer2.source.SampleMetadataQueue.SampleExtrasHolder;
 import com.google.android.exoplayer2.upstream.Allocation;
 import com.google.android.exoplayer2.upstream.Allocator;
+import com.google.android.exoplayer2.util.MimeTypes;
 import com.google.android.exoplayer2.util.ParsableByteArray;
 import java.io.EOFException;
 import java.io.IOException;
@@ -47,7 +48,45 @@ public class SampleQueue implements TrackOutput {
 
   }
 
+  /**
+   * Told of each sample queued (e.g. to time a video's frames, see ChunkSampleStream#videoSampleListenerFactory), on the loading
+   * thread, and of a reset, on the consuming thread.
+   */
+  public interface SampleListener {
+
+    /**
+     * @param timeUs The sample's presentation time, in decode order.
+     * @param flags The sample's flags, e.g. {@link C#BUFFER_FLAG_KEY_FRAME}.
+     * @param format The sample's format, null if not known.
+     */
+    void onSampleQueued(long timeUs, @C.BufferFlags int flags, @Nullable Format format);
+
+    /**
+     * Before the samples of a video fragment are queued, where its container tells their durations (see {@link
+     * TrackOutput#fragmentFrames}). On the loading thread.
+     *
+     * @param frames How many the fragment has.
+     * @param durationUs How long they last together.
+     * @param format The samples' format, null if not known.
+     */
+    default void onFragmentFrames(int frames, long durationUs, @Nullable Format format) {
+    }
+
+    /**
+     * The samples queued, or the latest of them, are gone: the next ones may be of another time (e.g. after a seek), or loaded
+     * again.
+     */
+    void onReset();
+
+  }
+
   public static final int ADVANCE_FAILED = -1;
+
+  /**
+   * MOD: the audio before a position that's still decoded for it (see {@link #skipAudioTo}): Opus needs 80 ms for its output to
+   * converge, which Android's decoders drop after a flush, the AAC formats up to three frames of 21-43 ms.
+   */
+  private static final long AUDIO_PREROLL_US = 200_000;
 
   private static final int INITIAL_SCRATCH_SIZE = 32;
 
@@ -72,6 +111,7 @@ public class SampleQueue implements TrackOutput {
   private long totalBytesWritten;
   private boolean pendingSplice;
   private UpstreamFormatChangedListener upstreamFormatChangeListener;
+  @Nullable private volatile SampleListener sampleListener;
 
   /**
    * @param allocator An {@link Allocator} from which allocations for sample data can be obtained.
@@ -106,6 +146,10 @@ public class SampleQueue implements TrackOutput {
    */
   public void reset(boolean resetUpstreamFormat) {
     metadataQueue.reset(resetUpstreamFormat);
+    SampleListener listener = sampleListener;
+    if (listener != null) {
+      listener.onReset();
+    }
     clearAllocationNodes(firstAllocationNode);
     firstAllocationNode = new AllocationNode(0, allocationLength);
     readAllocationNode = firstAllocationNode;
@@ -145,6 +189,10 @@ public class SampleQueue implements TrackOutput {
    */
   public void discardUpstreamSamples(int discardFromIndex) {
     totalBytesWritten = metadataQueue.discardUpstreamSamples(discardFromIndex);
+    SampleListener listener = sampleListener;
+    if (listener != null) {
+      listener.onReset();
+    }
     if (totalBytesWritten == 0 || totalBytesWritten == firstAllocationNode.startPosition) {
       clearAllocationNodes(firstAllocationNode);
       firstAllocationNode = new AllocationNode(totalBytesWritten, allocationLength);
@@ -298,6 +346,25 @@ public class SampleQueue implements TrackOutput {
    */
   public int advanceTo(long timeUs, boolean toKeyframe, boolean allowTimeBeyondBuffer) {
     return metadataQueue.advanceTo(timeUs, toKeyframe, allowTimeBeyondBuffer);
+  }
+
+  /**
+   * MOD: advances the read position of an audio track's queue to the last sync sample AUDIO_PREROLL_US before the position, as far as
+   * it's loaded: the samples before it would be decoded only to be thrown away (see {@link #read}). Each Opus and AAC frame is a sync
+   * sample, and a resume lands anywhere in a segment of up to 10 s. F3J3SVVA #5, #13: 2.1 s of a still picture each while they
+   * were decoded, and "audio not ready" for 0.4-1.2 s in seven more starts. Does nothing past the position, and to another track.
+   *
+   * @param positionUs what the samples before are decoded only until (see {@link #read})
+   */
+  public void skipAudioTo(long positionUs) {
+    if (positionUs <= AUDIO_PREROLL_US) {
+      return;
+    }
+    Format format = getUpstreamFormat();
+    if (format != null && MimeTypes.isAudio(format.sampleMimeType)) {
+      metadataQueue.advanceTo(
+          positionUs - AUDIO_PREROLL_US, /* toKeyframe= */ true, /* allowTimeBeyondBuffer= */ true);
+    }
   }
 
   /**
@@ -600,7 +667,30 @@ public class SampleQueue implements TrackOutput {
       pendingSplice = false;
     }
     long absoluteOffset = totalBytesWritten - size - offset;
-    metadataQueue.commitSample(timeUs, flags, absoluteOffset, size, cryptoData);
+    SampleListener listener = sampleListener;
+    boolean committed = metadataQueue.commitSample(timeUs, flags, absoluteOffset, size, cryptoData);
+    // Not one dropped (e.g. before the keyframe a reset waits for)
+    if (listener != null && committed) {
+      listener.onSampleQueued(timeUs, flags, metadataQueue.getUpstreamFormat());
+    }
+  }
+
+  @Override
+  public void fragmentFrames(int frames, long durationUs) {
+    SampleListener listener = sampleListener;
+
+    if (listener != null) {
+      listener.onFragmentFrames(frames, durationUs, metadataQueue.getUpstreamFormat());
+    }
+  }
+
+  /**
+   * Sets a listener told of each sample queued and of each reset.
+   *
+   * @param listener The listener, null for none.
+   */
+  public void setSampleListener(@Nullable SampleListener listener) {
+    sampleListener = listener;
   }
 
   // Private methods.

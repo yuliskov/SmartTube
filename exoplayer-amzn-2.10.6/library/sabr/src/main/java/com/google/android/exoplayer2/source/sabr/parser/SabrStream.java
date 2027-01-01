@@ -3,6 +3,7 @@ package com.google.android.exoplayer2.source.sabr.parser;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.extractor.ExtractorInput;
 import com.google.android.exoplayer2.source.sabr.GoogleVideoHosts;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.BrokenPartError;
@@ -30,6 +31,7 @@ import com.google.android.exoplayer2.source.sabr.parser.results.ProcessStreamPro
 import com.google.android.exoplayer2.source.sabr.parser.ump.UMPDecoder;
 import com.google.android.exoplayer2.source.sabr.parser.ump.UMPPart;
 import com.google.android.exoplayer2.source.sabr.parser.ump.UMPPartId;
+import com.google.android.exoplayer2.source.sabr.protos.misc.FormatId;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.FormatInitializationMetadata;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.LiveMetadata;
 import com.google.android.exoplayer2.source.sabr.protos.videostreaming.MediaHeader;
@@ -107,6 +109,9 @@ public class SabrStream {
     private final UMPDecoder decoder;
     private final SabrProcessor processor;
     private final NoSegmentsTracker noNewSegmentsTracker;
+    /**
+     * The parts not known that were told (see #nextKnownUMPPart): each once a stream, as it comes in each response (e.g. 69)
+     */
     private final Set<Integer> unknownPartTypes;
     private int sqMismatchForwardCount;
     private int sqMismatchBacktrackCount;
@@ -123,6 +128,10 @@ public class SabrStream {
      * init segment (see SabrExtractorInput)
      */
     private volatile boolean isInitRequest;
+    /**
+     * Of the response being read, -1 for its own last one (see #endResponseAfter)
+     */
+    private volatile long responseLastSequenceNumber = -1;
     @Nullable private volatile IOException responseError;
     @Nullable private static volatile BackoffListener backoffListener;
     @Nullable private static volatile ProtectionStatusListener protectionStatusListener;
@@ -169,6 +178,15 @@ public class SabrStream {
      */
     private int initResponseMediaParts;
     private long initResponseMediaBytes;
+    /**
+     * Its requests are sent ahead of the video's start (see SabrHeldStart): the app's listeners aren't told of them, they'd take them for
+     * the start of the video that plays or opens meanwhile
+     */
+    private volatile boolean isAhead;
+    /**
+     * See #getHeldUntilMs
+     */
+    private volatile long heldUntilMs = C.TIME_UNSET;
 
     /**
      * Told each wait the server asks for (see NextRequestPolicy#getBackoffTimeMs), e.g. for the app's timing of video starts: one
@@ -372,6 +390,7 @@ public class SabrStream {
      */
     public void onResponseStart() {
         processor.onResponseStart();
+        responseLastSequenceNumber = -1;
         responseStartPolicyCount = nextRequestPolicyCount;
         initResponseParts = isInitRequest ? new StringBuilder() : null;
         initResponseMediaParts = 0;
@@ -484,6 +503,13 @@ public class SabrStream {
         return processor.getLiveHeadSequenceNumber();
     }
 
+    /**
+     * Its media time, -1 before the server says
+     */
+    public long getLiveHeadTimeMs() {
+        return processor.getLiveHeadTimeMs();
+    }
+
     public void reset(int iTag) {
         processor.reset(iTag);
     }
@@ -529,8 +555,50 @@ public class SabrStream {
         return isInitRequest;
     }
 
+    /**
+     * The response being read isn't read past this segment's end: the next one was asked for apart, to come at the same time (see
+     * DefaultSabrChunkSource.VodAhead)
+     */
+    public void endResponseAfter(long sequenceNumber) {
+        responseLastSequenceNumber = sequenceNumber;
+    }
+
+    /**
+     * @return -1 for the response read to its end
+     */
+    public long getResponseLastSequenceNumber() {
+        return responseLastSequenceNumber;
+    }
+
     public int getBackoffTimeMs() {
         return processor.getBackoffTimeMs();
+    }
+
+    public void setAhead() {
+        isAhead = true;
+    }
+
+    /**
+     * See SabrProcessor#getSessionState
+     */
+    public SabrProcessor.SessionState getSessionState() {
+        return processor.getSessionState();
+    }
+
+    public void setSessionState(SabrProcessor.SessionState state) {
+        processor.setSessionState(state);
+    }
+
+    /**
+     * The server held the stream's first request, sent ahead of the start (see SabrHeldStart), till then (SystemClock#elapsedRealtime):
+     * C.TIME_UNSET for one that wasn't
+     */
+    public long getHeldUntilMs() {
+        return heldUntilMs;
+    }
+
+    public void setHeldUntilMs(long heldUntilMs) {
+        this.heldUntilMs = heldUntilMs;
     }
 
     public SabrStreamError getUnthrownError() {
@@ -549,10 +617,25 @@ public class SabrStream {
     }
 
     /**
+     * See SabrProcessor#getFormatId
+     */
+    @Nullable
+    public FormatId getFormatId(int iTag) {
+        return processor.getFormatId(iTag);
+    }
+
+    /**
      * See SabrProcessor#getEndSegmentNumber
      */
     public long getEndSegmentNumber(int iTag) {
         return processor.getEndSegmentNumber(iTag);
+    }
+
+    /**
+     * See SabrProcessor#getEndTimeMs
+     */
+    public long getEndTimeMs(int iTag) {
+        return processor.getEndTimeMs(iTag);
     }
 
     /**
@@ -589,11 +672,11 @@ public class SabrStream {
     }
 
     /**
-     * See SabrProcessor#getNewestLiveHeader
+     * See SabrProcessor#getNewestHeader
      */
     @Nullable
-    public MediaHeader getNewestLiveHeader(int iTag) {
-        return processor.getNewestLiveHeader(iTag);
+    public MediaHeader getNewestHeader(int iTag) {
+        return processor.getNewestHeader(iTag);
     }
 
     public StreamerContext createStreamerContext() {
@@ -736,7 +819,7 @@ public class SabrStream {
         Log.d(TAG, "Process StreamProtectionStatus: %s", sps);
         ProcessStreamProtectionStatusResult result = processor.processStreamProtectionStatus(sps);
         PoTokenStatusSabrPart sabrPart = result.sabrPart;
-        ProtectionStatusListener listener = protectionStatusListener;
+        ProtectionStatusListener listener = !isAhead ? protectionStatusListener : null;
 
         // Each response has it: told once, then when it changes
         if (sabrPart != null && sabrPart.status != protectionStatus) {
@@ -810,7 +893,7 @@ public class SabrStream {
             own.onRedirect(fromUrl, this.url);
         }
 
-        RedirectListener listener = redirectListener;
+        RedirectListener listener = !isAhead ? redirectListener : null;
 
         if (listener != null) {
             try {
@@ -849,7 +932,7 @@ public class SabrStream {
         Log.d(TAG, "Process NextRequestPolicy: %s", nextRequestPolicy);
         processor.processNextRequestPolicy(nextRequestPolicy);
         nextRequestPolicyCount++;
-        BackoffListener listener = backoffListener;
+        BackoffListener listener = !isAhead ? backoffListener : null;
 
         if (listener != null && nextRequestPolicy.getBackoffTimeMs() > 0) {
             listener.onBackoff(nextRequestPolicy.getBackoffTimeMs());

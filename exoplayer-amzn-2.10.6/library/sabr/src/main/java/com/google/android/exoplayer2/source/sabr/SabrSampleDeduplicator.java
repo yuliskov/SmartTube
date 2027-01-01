@@ -138,5 +138,10 @@ import java.util.Map;
                 output.sampleMetadata(timeUs, flags, size, offset, cryptoData);
             }
         }
+
+        @Override
+        public void fragmentFrames(int frames, long durationUs) {
+            output.fragmentFrames(frames, durationUs);
+        }
     }
 }

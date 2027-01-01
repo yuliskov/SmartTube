@@ -64,7 +64,7 @@ public class FormatSelector {
         return !formatIds.isEmpty() ? formatIds.get(0) : null;
     }
 
-    private static FormatId createFormatId(Format format) {
+    public static FormatId createFormatId(Format format) {
         FormatId.Builder builder = FormatId.newBuilder()
                 .setItag(Helpers.parseInt(format.id));
 

@@ -401,11 +401,11 @@ import com.google.android.exoplayer2.util.Util;
     }
   }
 
-  public synchronized void commitSample(long timeUs, @C.BufferFlags int sampleFlags, long offset,
-      int size, CryptoData cryptoData) {
+  public synchronized boolean commitSample(long timeUs, @C.BufferFlags int sampleFlags, long offset,
+                                           int size, CryptoData cryptoData) {
     if (upstreamKeyframeRequired) {
       if ((sampleFlags & C.BUFFER_FLAG_KEY_FRAME) == 0) {
-        return;
+        return false;
       }
       upstreamKeyframeRequired = false;
     }
@@ -461,6 +461,7 @@ import com.google.android.exoplayer2.util.Util;
       length = capacity;
       capacity = newCapacity;
     }
+    return true;
   }
 
   /**

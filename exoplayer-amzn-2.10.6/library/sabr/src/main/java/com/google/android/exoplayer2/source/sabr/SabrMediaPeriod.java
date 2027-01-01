@@ -230,6 +230,7 @@ final class SabrMediaPeriod
         if (trackEmsgHandler != null) {
             trackEmsgHandler.release();
         }
+        stream.getChunkSource().release();
     }
 
     /**
@@ -586,7 +587,8 @@ final class SabrMediaPeriod
                         enableEventMessageTrack,
                         embeddedCea608TrackFormats,
                         trackPlayerEmsgHandler,
-                        transferListener);
+                        transferListener,
+                        allocator);
         ChunkSampleStream<SabrChunkSource> stream =
                 new ChunkSampleStream<>(
                         trackGroupInfo.trackType,

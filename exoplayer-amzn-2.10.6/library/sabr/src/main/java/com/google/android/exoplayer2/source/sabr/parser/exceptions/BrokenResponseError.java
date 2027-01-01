@@ -15,6 +15,8 @@ public class BrokenResponseError extends IllegalStateException {
     private volatile String response;
     @Nullable
     private volatile String partTrail;
+    @Nullable
+    private volatile String host;
 
     public BrokenResponseError(String msg) {
         super(msg);
@@ -61,16 +63,34 @@ public class BrokenResponseError extends IllegalStateException {
         this.partTrail = partTrail;
     }
 
+    /**
+     * The media server whose response it was (e.g. rr3---sn-4g5e6nzl.googlevideo.com), null when not known: the message ends with it,
+     * as the user is told
+     */
+    @Nullable
+    public String getHost() {
+        return host;
+    }
+
+    public void setHost(@Nullable String host) {
+        this.host = host;
+    }
+
     @Override
     public String getMessage() {
         String message = super.getMessage();
         String partTrail = this.partTrail;
         String response = this.response;
+        String host = this.host;
 
         if (partTrail != null && !partTrail.isEmpty()) {
             message += ", after parts " + partTrail;
         }
 
-        return response != null ? message + response : message;
+        if (response != null) {
+            message += response;
+        }
+
+        return host != null ? message + " (" + host + ")" : message;
     }
 }
