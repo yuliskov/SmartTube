@@ -4,16 +4,20 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
+import android.view.KeyEvent;
 import android.widget.ImageView.ScaleType;
 import android.widget.TextView;
 import androidx.leanback.widget.ImageCardView;
 
+import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
 
 public class ComplexImageCardView extends ImageCardView {
+    private static final String TAG = ComplexImageCardView.class.getSimpleName();
     private ComplexImageView mComplexImageView;
+    private int mPreviewSeekKeyDown; // FF/REW key whose DOWN seeked the preview, 0 = none
     private Handler mHandler;
     private boolean mIsCardTextAutoScrollEnabled;
     private boolean mIsBadgeEnabled;
@@ -114,6 +118,45 @@ public class ComplexImageCardView extends ImageCardView {
         mComplexImageView.stopPlayback(true);
 
         return super.performLongClick();
+    }
+
+    /**
+     * Physical FF/REW keys seek the inline video preview of THIS (focused) card by 10s.
+     * Only consumed while a preview is active, so every other key and every other screen state keeps
+     * the existing behavior. One step per physical press: auto-repeat DOWN events and the matching UP
+     * of a handled press are swallowed so they cannot leak to the default handlers.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return handlePreviewSeekKey(event) || super.dispatchKeyEvent(event);
+    }
+
+    private boolean handlePreviewSeekKey(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+
+        if (!PreviewSeekHelper.isSeekKey(keyCode)) {
+            return false;
+        }
+
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (event.getRepeatCount() == 0) {
+                mPreviewSeekKeyDown = 0;
+                if (mComplexImageView.seekPreviewBy(PreviewSeekHelper.deltaFor(keyCode))) {
+                    mPreviewSeekKeyDown = keyCode;
+                    Log.d(TAG, "Card preview seek: key %s handled", keyCode);
+                    return true;
+                }
+                return false;
+            }
+            return mPreviewSeekKeyDown == keyCode;
+        }
+
+        if (event.getAction() == KeyEvent.ACTION_UP && mPreviewSeekKeyDown == keyCode) {
+            mPreviewSeekKeyDown = 0;
+            return true;
+        }
+
+        return false;
     }
 
     private void enableVideoPreview(boolean selected) {
