@@ -460,7 +460,7 @@ public abstract class PlaybackBaseControlGlue<T extends PlayerAdapter> extends P
         }
     }
 
-    private void updateProgress() {
+    protected final void updateProgress() {
         if (mControlsRow != null) {
             if (isSeekBlocked() && mPlayerAdapter.isPrepared()) {
                 pinProgressToEnd();

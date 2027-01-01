@@ -11,6 +11,7 @@ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
 
 public class PlayerTweaksData implements ProfileChangeListener {
+    private static final String KEEP_CONTROLS_HIDDEN_WHILE_SEEKING = "keep_controls_hidden_while_seeking";
     private static final String VIDEO_PLAYER_TWEAKS_DATA = "video_player_tweaks_data";
     public static final int PLAYER_DATA_SOURCE_DEFAULT = 0;
     public static final int PLAYER_DATA_SOURCE_OKHTTP = 1;
@@ -95,6 +96,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     private boolean mIsUIAnimationsEnabled;
     private boolean mIsLikesCounterEnabled;
     private boolean mIsChapterNotificationEnabled;
+    private boolean mIsKeepControlsHiddenWhileSeekingEnabled;
     private boolean mIsPlayerUiOnNextEnabled;
     private boolean mIsPlayerAutoVolumeEnabled;
     private boolean mIsSyncRowButtonIndexEnabled;
@@ -535,6 +537,15 @@ public class PlayerTweaksData implements ProfileChangeListener {
         persistData();
     }
 
+    public boolean isKeepControlsHiddenWhileSeekingEnabled() {
+        return mIsKeepControlsHiddenWhileSeekingEnabled;
+    }
+
+    public void setKeepControlsHiddenWhileSeekingEnabled(boolean enabled) {
+        mIsKeepControlsHiddenWhileSeekingEnabled = enabled;
+        mPrefs.setProfileData(KEEP_CONTROLS_HIDDEN_WHILE_SEEKING, String.valueOf(enabled));
+    }
+
     public boolean isPlayerUiOnNextEnabled() {
         return mIsPlayerUiOnNextEnabled;
     }
@@ -716,6 +727,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     }
 
     private void restoreData() {
+        mIsKeepControlsHiddenWhileSeekingEnabled = Boolean.parseBoolean(mPrefs.getProfileData(KEEP_CONTROLS_HIDDEN_WHILE_SEEKING));
         String data = mPrefs.getProfileData(VIDEO_PLAYER_TWEAKS_DATA);
 
         String[] split = Helpers.splitData(data);

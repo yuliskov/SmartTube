@@ -385,6 +385,31 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                     }
         };
 
+        private MaxControlsVideoPlayerGlue<?> hiddenSeekGlue() {
+            View.OnKeyListener listener = getOnKeyListener();
+            MaxControlsVideoPlayerGlue<?> glue = listener instanceof MaxControlsVideoPlayerGlue
+                    ? (MaxControlsVideoPlayerGlue<?>) listener : null;
+            return glue != null && glue.canKeepSeekHidden() ? glue : null;
+        }
+
+        private void prepareKeySeek() {
+            MaxControlsVideoPlayerGlue<?> glue = hiddenSeekGlue();
+            if (glue == null) {
+                setControlsMode(CONTROLS_MODE_COMPACT);
+            } else if (!mInSeek) {
+                // Hidden controls skip progress updates. Keep the pending target on key repeats.
+                glue.syncHiddenSeekPosition();
+            }
+        }
+
+        private boolean seekFromAccessibility(boolean forward) {
+            MaxControlsVideoPlayerGlue<?> glue = hiddenSeekGlue();
+            if (!mInSeek && glue != null && glue.getHost() != null) {
+                glue.getHost().showControlsOverlay(false);
+            }
+            return onForward(forward);
+        }
+
         boolean onForward() {
             return onForward(true);
         }
@@ -479,7 +504,7 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                         case KeyEvent.KEYCODE_MINUS:
                         case KeyEvent.KEYCODE_MEDIA_REWIND:
                             if (keyEvent.getAction() == KeyEvent.ACTION_DOWN) {
-                                setControlsMode(CONTROLS_MODE_COMPACT);
+                                prepareKeySeek();
                                 onBackward();
                             } else {
                                 // MOD: resume immediately after seeking
@@ -495,7 +520,7 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
                         case KeyEvent.KEYCODE_PLUS:
                         case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
                             if (keyEvent.getAction() == KeyEvent.ACTION_DOWN) {
-                                setControlsMode(CONTROLS_MODE_COMPACT);
+                                prepareKeySeek();
                                 onForward();
                             } else {
                                 // MOD: resume immediately after seeking
@@ -537,12 +562,12 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
             mProgressBar.setAccessibilitySeekListener(new SeekBar.AccessibilitySeekListener() {
                 @Override
                 public boolean onAccessibilitySeekForward() {
-                    return onForward();
+                    return seekFromAccessibility(true);
                 }
 
                 @Override
                 public boolean onAccessibilitySeekBackward() {
-                    return onBackward();
+                    return seekFromAccessibility(false);
                 }
 
                 @Override
