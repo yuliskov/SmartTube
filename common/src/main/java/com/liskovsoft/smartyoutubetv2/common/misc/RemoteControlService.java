@@ -15,6 +15,7 @@ import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.RemoteControlData;
+import com.liskovsoft.smartyoutubetv2.common.misc.remoteapi.RemoteApiServer;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
@@ -54,11 +55,14 @@ public class RemoteControlService extends Service {
         StreamReminderService.instance(getApplicationContext()).startStop(); // init reminder service
         updateDialServer();
 
+        RemoteApiServer.startRemoteApi(this); // also stops a disabled listener
+
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
+        RemoteApiServer.stopRemoteApi(this);
         DialServer.startStop(false, null);
         super.onDestroy();
     }

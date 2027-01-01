@@ -87,7 +87,7 @@ public class EmbedPlayerView extends PlayerView implements PlaybackView {
     }
 
     @Override
-    public VideoGroup getSuggestionsByIndex(int index) {
+    public List<Video> getSuggestionRow(int index) {
         return null;
     }
 

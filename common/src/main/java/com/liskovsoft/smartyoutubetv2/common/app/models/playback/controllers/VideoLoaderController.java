@@ -44,7 +44,7 @@ public class VideoLoaderController extends BasePlayerController {
     private final Runnable mLoadNext = this::loadNext;
     private final Runnable mMetadataSync = () -> {
         if (getPlayer() != null) {
-            waitMetadataSync(getVideo(), false);
+            openNextOrWait(getVideo(), false);
         }
     };
     private final Runnable mRestartEngine = () -> {
@@ -157,13 +157,7 @@ public class VideoLoaderController extends BasePlayerController {
             return;
         }
 
-        Video next = mSuggestionsController.getNext();
-
-        if (next != null) {
-            openVideoInt(next);
-        } else {
-            waitMetadataSync(getVideo(), true);
-        }
+        openNextOrWait(getVideo(), true);
 
         if (getPlayerTweaksData().isPlayerUiOnNextEnabled()) {
             getPlayer().showOverlay(true);
@@ -227,13 +221,14 @@ public class VideoLoaderController extends BasePlayerController {
         }
     }
 
-    private void waitMetadataSync(Video current, boolean showLoadingMsg) {
+    private void openNextOrWait(Video current, boolean showLoadingMsg) {
         if (current == null) {
             return;
         }
 
-        if (current.nextMediaItem != null) {
-            openVideoInt(Video.from(current.nextMediaItem));
+        Video next = mSuggestionsController.getNext();
+        if (next != null) {
+            openVideoInt(next);
         } else if (!current.isSynced) { // Maybe there's nothing left. E.g. when casting from phone
             // Wait in a loop while suggestions have been loaded...
             if (showLoadingMsg) {
@@ -555,34 +550,15 @@ public class VideoLoaderController extends BasePlayerController {
             video.playlistId = current.playlistId;
             video.playlistIndex = Utils.getRandomIndex(current.playlistInfo.getCurrentIndex(), current.playlistInfo.getSize());
             MediaServiceManager.instance().loadMetadata(video, randomMetadata -> {
-                if (randomMetadata.getNextVideo() == null) {
+                if (current != getVideo() || randomMetadata.getNextVideo() == null) {
                     return;
                 }
 
                 current.nextMediaItem = SimpleMediaItem.from(randomMetadata);
                 current.isShuffled = true;
-                player.setNextTitle(Video.from(current.nextMediaItem));
+                mSuggestionsController.refreshNextTitle();
             });
         }
-        //else {
-        //    VideoGroup topRow = player.getSuggestionsByIndex(0); // the playlist row
-        //
-        //    if (topRow != null && topRow.isChapters()) {
-        //        topRow = player.getSuggestionsByIndex(1);
-        //    }
-        //
-        //    if (topRow != null) {
-        //        int currentIdx = topRow.indexOf(current);
-        //        int randomIndex = Utils.getRandomIndex(currentIdx, topRow.getSize());
-        //
-        //        if (randomIndex != -1) {
-        //            Video nextVideo = topRow.get(randomIndex);
-        //            current.nextMediaItem = SimpleMediaItem.from(nextVideo);
-        //            current.isShuffled = true;
-        //            player.setNextTitle(nextVideo);
-        //        }
-        //    }
-        //}
     }
 
     private int getPlaybackMode() {
@@ -625,7 +601,7 @@ public class VideoLoaderController extends BasePlayerController {
         }
 
         if (getPlayer().getDurationMs() - getPlayer().getPositionMs() < 50_000) {
-            MediaServiceManager.instance().loadFormatInfo(mSuggestionsController.getNext(), formatInfo -> {});
+            MediaServiceManager.instance().loadFormatInfo(mSuggestionsController.peekNext(), formatInfo -> {});
         }
     }
 

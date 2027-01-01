@@ -19,9 +19,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
 import com.liskovsoft.sharedutils.helpers.DateHelper;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
-import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService;
-import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.googlecommon.common.helpers.ServiceHelper;
 import com.liskovsoft.googlecommon.common.helpers.YouTubeHelper;
@@ -593,6 +591,11 @@ public final class Video {
         return isLive && startSegmentNum == 0;
     }
 
+    /** A card that can start video playback now. */
+    public boolean isPlayableCard() {
+        return videoId != null && !videoId.trim().isEmpty() && !isChapter && !isUpcoming && !isUnplayable && !isEmpty();
+    }
+
     public boolean isEmpty() {
         if (isChapter) {
             return false;
@@ -791,7 +794,7 @@ public final class Video {
             description = metadata.getDescription();
         }
         channelId = metadata.getChannelId();
-        nextMediaItem = findNextVideo(metadata);
+        nextMediaItem = metadata.getNextVideo();
         shuffleMediaItem = metadata.getShuffleVideo();
         playlistInfo = metadata.getPlaylistInfo();
         isSubscribed = metadata.isSubscribed();
@@ -877,34 +880,19 @@ public final class Video {
         return video;
     }
 
-    private MediaItem findNextVideo(MediaItemMetadata metadata) {
-        if (metadata == null) {
-            return null;
-        }
-
-        MediaItem nextVideo = metadata.getNextVideo();
-
-        // BUGFIX: player closed after last video from the remote queue
-        if (nextVideo == null && isRemote) {
-            List<MediaGroup> suggestions = metadata.getSuggestions();
-
-            if (suggestions != null && suggestions.size() > 1) {
-                List<MediaItem> mediaItems = suggestions.get(1).getMediaItems();
-                BlockedChannelData blockedChannelData = BlockedChannelData.instance(GlobalPreferences.context());
-                nextVideo = Helpers.findFirst(mediaItems,
-                        item -> {
-                            if (blockedChannelData.isEmpty()) {
-                                return item.getVideoId() != null;
-                            }
-
-                            Video video = Video.from(item);
-                            return video != null
-                                    && video.videoId != null && !blockedChannelData.containsChannel(video.channelId, video.getAuthor());
-                        });
-            }
-        }
-
-        return nextVideo;
+    /** Copy the display data without carrying a shelf, playlist or saved autoplay target into the queue. */
+    public Video copyForQueue() {
+        Video video = Video.from(videoId);
+        video.title = getTitleFull();
+        video.author = getAuthor();
+        video.channelId = channelId;
+        video.cardImageUrl = cardImageUrl;
+        video.altCardImageUrl = altCardImageUrl;
+        video.bgImageUrl = bgImageUrl;
+        video.durationMs = durationMs;
+        video.isLive = isLive;
+        video.isShorts = isShorts;
+        return video;
     }
 
     public void markFullyViewed() {

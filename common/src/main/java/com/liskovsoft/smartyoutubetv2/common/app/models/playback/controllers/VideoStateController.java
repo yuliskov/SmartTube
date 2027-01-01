@@ -367,8 +367,10 @@ public class VideoStateController extends BasePlayerController {
     }
 
     private void clearStateOfNextVideo() {
-        if (getVideo() != null && getVideo().nextMediaItem != null) {
-            resetPosition(Video.from(getVideo().nextMediaItem));
+        SuggestionsController suggestions = getController(SuggestionsController.class);
+        if (suggestions != null) {
+            // Queue and section selection can supersede the metadata autoplay video.
+            resetPosition(suggestions.peekNext());
         }
     }
 
@@ -659,14 +661,8 @@ public class VideoStateController extends BasePlayerController {
 
         float newVolume = getPlayerData().getPlayerVolume();
 
-        if (getPlayerTweaksData().isPlayerAutoVolumeEnabled()) {
-            //newVolume *= getVideo().volume;
-            //newVolume = getVideo().volume;
-            if (newVolume < 1f) {
-                newVolume *= getVideo().volume;
-            } else {
-                newVolume = getVideo().volume;
-            }
+        if (getPlayerTweaksData().isPlayerAutoVolumeEnabled() && newVolume < 1f) {
+            newVolume *= getVideo().volume;
         }
 
         if (getVideo().isShorts) {

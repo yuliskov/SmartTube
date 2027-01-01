@@ -890,7 +890,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         CharSequence result = null;
 
         if (video != null) {
-            result = YouTubeHelper.createInfo(video.getTitle(), video.getAuthor());
+            result = YouTubeHelper.createInfo(video.getTitleFull(), video.getAuthor());
         }
 
         return result;
@@ -1501,7 +1501,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     }
 
     @Override
-    public VideoGroup getSuggestionsByIndex(int rowIndex) {
+    public List<Video> getSuggestionRow(int rowIndex) {
         if (getVideo() == null || !getVideo().hasVideo()) {
             return null;
         }
@@ -1510,14 +1510,11 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         int realIndex = rowIndex + SUGGESTIONS_START_INDEX;
         Object row = mRowsAdapter != null && mRowsAdapter.size() > realIndex ? mRowsAdapter.get(realIndex) : null;
 
-        VideoGroup result = null;
-
-        if (row instanceof ListRow) {
-            VideoGroupObjectAdapter adapter = (VideoGroupObjectAdapter) ((ListRow) row).getAdapter();
-            result = VideoGroup.from(adapter.getAll());
+        // Reads must not reassign cards to a new VideoGroup just to inspect a row.
+        if (row instanceof ListRow && ((ListRow) row).getAdapter() instanceof VideoGroupObjectAdapter) {
+            return ((VideoGroupObjectAdapter) ((ListRow) row).getAdapter()).getAll();
         }
-
-        return result;
+        return null;
     }
 
     @Override
