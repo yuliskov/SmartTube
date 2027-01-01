@@ -5,6 +5,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 import androidx.annotation.Nullable;
 
@@ -21,6 +22,7 @@ import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 public class RemoteControlService extends Service {
     private static final String TAG = RemoteControlService.class.getSimpleName();
     private static final int NOTIFICATION_ID = RemoteControlService.class.hashCode();
+    private PowerManager.WakeLock mWakeLock;
 
     @Nullable
     @Override
@@ -44,6 +46,45 @@ public class RemoteControlService extends Service {
             // ForegroundServiceStartNotAllowedException: Service.startForeground() not allowed due to mAllowStartForeground false (Android 14)
             e.printStackTrace();
         }
+
+        acquireWakeLock();
+    }
+
+    /**
+     * Keeps the CPU awake while this service is alive, so the background cast/remote-control
+     * connection (Lounge API long-poll) survives when the TV screen goes to sleep.<br/>
+     * Without this, the device may deep-sleep and drop the connection shortly after screen off,
+     * making the TV disappear from the cast device list until it's woken up manually.
+     */
+    private void acquireWakeLock() {
+        if (mWakeLock != null && mWakeLock.isHeld()) {
+            return;
+        }
+
+        try {
+            PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+
+            if (powerManager != null) {
+                mWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, TAG + ":remoteControl");
+                mWakeLock.setReferenceCounted(false);
+                mWakeLock.acquire();
+                Log.d(TAG, "acquireWakeLock: partial wake lock acquired");
+            }
+        } catch (Exception e) {
+            // SecurityException, missing WAKE_LOCK permission on some custom ROMs
+            Log.e(TAG, "acquireWakeLock error: %s", e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    private void releaseWakeLock() {
+        Log.d(TAG, "releaseWakeLock: service is being destroyed, releasing wake lock");
+
+        if (mWakeLock != null && mWakeLock.isHeld()) {
+            mWakeLock.release();
+        }
+
+        mWakeLock = null;
     }
 
     @Override
@@ -59,6 +100,7 @@ public class RemoteControlService extends Service {
 
     @Override
     public void onDestroy() {
+        releaseWakeLock();
         DialServer.startStop(false, null);
         super.onDestroy();
     }
