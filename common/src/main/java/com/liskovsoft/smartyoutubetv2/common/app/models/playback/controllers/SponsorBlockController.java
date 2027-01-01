@@ -272,7 +272,8 @@ public class SponsorBlockController extends BasePlayerController {
         }
 
         MessageHelpers.showMessage(getContext(),
-                String.format("%s: %s", getContext().getString(R.string.content_block_provider), getContext().getString(R.string.msg_skipping_segment, category)));
+                String.format("%s: %s", getContext().getString(R.string.content_block_provider), getContext().getString(R.string.msg_skipping_segment, category)),
+                getSponsorBlockData().areExtendedSkipNotificationsEnabled());
         setPositionMs(skipPosMs);
         closeTransparentDialog();
     }

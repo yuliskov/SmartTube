@@ -153,6 +153,11 @@ public class SponsorBlockSettingsPresenter extends BasePresenter<Void> {
                 optionItem -> mSponsorBlockData.setDontSkipSegmentAgainEnabled(optionItem.isSelected()),
                 mSponsorBlockData.isDontSkipSegmentAgainEnabled()));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.extend_sponsorblock_notifications),
+                getContext().getString(R.string.extend_sponsorblock_notifications_desc),
+                optionItem -> mSponsorBlockData.setExtendedSkipNotificationsEnabled(optionItem.isSelected()),
+                mSponsorBlockData.areExtendedSkipNotificationsEnabled()));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.content_block_alt_server),
                 getContext().getString(R.string.content_block_alt_server_desc),
                 optionItem -> mSponsorBlockData.enableAltServer(optionItem.isSelected()),

@@ -23,6 +23,7 @@ public class SponsorBlockData {
     public static final int ACTION_SKIP_WITH_TOAST = 1;
     public static final int ACTION_SHOW_DIALOG = 2;
     public static final int ACTION_DO_NOTHING = 3;
+    private static final String EXTEND_SPONSORBLOCK_NOTIFICATIONS = "extend_sponsorblock_notifications";
     private static final String SPONSOR_BLOCK_DATA = "content_block_data";
     @SuppressLint("StaticFieldLeak")
     private static SponsorBlockData sInstance;
@@ -205,6 +206,14 @@ public class SponsorBlockData {
         }
 
         return false;
+    }
+
+    public boolean areExtendedSkipNotificationsEnabled() {
+        return Boolean.parseBoolean(mAppPrefs.getData(EXTEND_SPONSORBLOCK_NOTIFICATIONS));
+    }
+
+    public void setExtendedSkipNotificationsEnabled(boolean enabled) {
+        mAppPrefs.setData(EXTEND_SPONSORBLOCK_NOTIFICATIONS, String.valueOf(enabled));
     }
 
     public boolean isDontSkipSegmentAgainEnabled() {
