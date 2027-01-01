@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.os.Build.VERSION;
 import android.util.Pair;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -75,6 +76,11 @@ public class VideoCardPresenter extends LongClickPresenter {
             }
         };
 
+        float cardScale = MainUIData.instance(context).getCardScale();
+        if (cardScale != 1.0f) {
+            scaleText(cardView.findViewById(R.id.title_text), cardScale);
+            scaleText(cardView.findViewById(R.id.content_text), cardScale);
+        }
         cardView.setTitleLinesNum(isCardMultilineTitleEnabled ? 2 : 1);
         cardView.setContentLinesNum(isCardMultilineSubtitleEnabled ? 2 : 1);
         cardView.enableTextAutoScroll(isCardTextAutoScrollEnabled);
@@ -90,6 +96,12 @@ public class VideoCardPresenter extends LongClickPresenter {
         //}
         updateCardBackgroundColor(cardView, false);
         return new ViewHolder(cardView);
+    }
+
+    private void scaleText(TextView view, float scale) {
+        if (view != null) {
+            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, view.getTextSize() * scale);
+        }
     }
 
     private void updateCardBackgroundColor(ComplexImageCardView view, boolean selected) {

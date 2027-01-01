@@ -55,6 +55,9 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
         }
         appendCardPreviews(settingsPresenter);
         appendCardStyle(settingsPresenter);
+        if (Build.VERSION.SDK_INT > 19) {
+            appendCardSize(settingsPresenter);
+        }
         appendThumbSource(settingsPresenter);
         //appendCardTitleLines(settingsPresenter);
         appendChannelSortingCategory(settingsPresenter);
@@ -162,6 +165,21 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
         settingsPresenter.appendCheckedCategory(getContext().getString(R.string.cards_style), options);
     }
 
+    private void appendCardSize(AppDialogPresenter settingsPresenter) {
+        List<OptionItem> options = new ArrayList<>();
+
+        for (int[] pair : new int[][] {
+                {R.string.card_size_small, MainUIData.CARD_SIZE_SMALL},
+                {R.string.card_size_medium, MainUIData.CARD_SIZE_MEDIUM},
+                {R.string.card_size_large, MainUIData.CARD_SIZE_LARGE}}) {
+            options.add(UiOptionItem.from(getContext().getString(pair[0]), option -> {
+                mMainUIData.setCardSize(pair[1]);
+            }, mMainUIData.getCardSize() == pair[1]));
+        }
+
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.card_size), options);
+    }
+
     private void appendCardTitleLines(AppDialogPresenter settingsPresenter) {
         List<OptionItem> options = new ArrayList<>();
 
@@ -255,10 +273,10 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
         for (float scale : new float[] {0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.25f, 1.3f, 1.35f, 1.4f, 1.5f}) {
             options.add(UiOptionItem.from(String.format("%sx", scale),
                     optionItem -> {
-                        mMainUIData.setVideoGridScale(scale);
+                        mMainUIData.setVideoGridScaleSetting(scale);
                         mRestartApp = true;
                     },
-                    Helpers.floatEquals(scale, mMainUIData.getVideoGridScale())));
+                    Helpers.floatEquals(scale, mMainUIData.getVideoGridScaleSetting())));
         }
 
         settingsPresenter.appendRadioCategory(getContext().getString(R.string.video_grid_scale), options);
