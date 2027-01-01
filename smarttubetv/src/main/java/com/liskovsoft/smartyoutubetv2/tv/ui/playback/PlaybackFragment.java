@@ -874,10 +874,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
         // Always, unlike the likes and dislikes (Show likes/dislikes count). Before the subscribers: the modern player cuts
         // the end of a line too long to fit. Kept in one piece where the count has a space (e.g. "1,1 тыс.").
-        if (getContext() != null && video.commentCount != null) {
-            result = TextUtils.concat(result, " ", Video.TERTIARY_TEXT_DELIM, " ", video.commentCount.replace(" ", Helpers.NON_BREAKING_SPACE),
-                    Helpers.NON_BREAKING_SPACE, Helpers.SPEECH_BALLOON);
-        }
+        //if (getContext() != null && video.commentCount != null) {
+        //    result = TextUtils.concat(result, " ", Video.TERTIARY_TEXT_DELIM, " ", video.commentCount.replace(" ", Helpers.NON_BREAKING_SPACE),
+        //            Helpers.NON_BREAKING_SPACE, Helpers.SPEECH_BALLOON);
+        //}
 
         if (getContext() != null && video.subscriberCount != null) {
             result = TextUtils.concat(result, " ", Video.TERTIARY_TEXT_DELIM, " ", video.subscriberCount.replace(" ", Helpers.NON_BREAKING_SPACE));
