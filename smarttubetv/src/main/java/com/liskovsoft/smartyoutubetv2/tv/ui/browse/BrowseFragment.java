@@ -38,6 +38,7 @@ import com.liskovsoft.smartyoutubetv2.tv.presenter.IconHeaderItemPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.dialog.ErrorDialogFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.headers.ExtendedHeadersSupportFragment;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.ProgressBarManager;
+import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.browse.NavigateTitleView;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -133,7 +134,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
                         getHeadersSupportFragment().setSelectedPosition(newPosition);
                     } else {
                         // update section when clicked or pressed
-                        mBrowsePresenter.onSectionFocused((int) headerId);
+                        onSectionFocused((int) headerId);
                         startHeadersTransitionSafe(false);
                     }
                 }
@@ -154,7 +155,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
         mSectionFragmentFactory = new BrowseSectionFragmentFactory(
                 (row) -> {
                     focusOnContentIfNeeded();
-                    mBrowsePresenter.onSectionFocused(getSelectedHeaderId());
+                    onSectionFocused(getSelectedHeaderId());
                 }
         );
 
@@ -263,12 +264,14 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
         Fragment mainFragment = getMainFragment();
 
         if (mainFragment != null && fragment != null && mainFragment != fragment) {
+            boolean hasFocus = hasFocus(); // the new fragment has no view yet
+
             Helpers.setField(this, "mMainFragment", fragment);
 
             FragmentTransaction ft = getChildFragmentManager().beginTransaction();
             ft.replace(R.id.scale_frame, fragment);
             //mFocusOnContent = !isShowingHeaders(); // Fix focus lost when error fragment shown and sidebar is hidden
-            mFocusOnContent = hasFocus(); // Maintain focus
+            mFocusOnContent = hasFocus; // Maintain focus
             ft.runOnCommit(this::focusOnContentIfNeeded);
             ft.commitAllowingStateLoss(); // FIX: "Can not perform this action after onSaveInstanceState"
         }
@@ -308,7 +311,12 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
 
     @Override
     public void updateSection(VideoGroup group) {
-        restoreMainFragment();
+        boolean hasNewContent = !group.isEmpty() && group.getAction() != VideoGroup.ACTION_SYNC;
+
+        // A sync from the player or an empty page shouldn't hide the error
+        if (hasNewContent || group.getAction() == VideoGroup.ACTION_REPLACE) {
+            restoreMainFragment();
+        }
 
         mSectionFragmentFactory.updateCurrentFragment(group);
 
@@ -332,7 +340,7 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
                 // update section manually
                 // headers transition event not fired on the same index
                 focusOnContentIfNeeded();
-                mBrowsePresenter.onSectionFocused(getSelectedHeaderId());
+                onSectionFocused(getSelectedHeaderId());
             }
 
             // Need select again if current header is removed previously (can't check for it right now)
@@ -480,6 +488,14 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
     private void fixInvisibleSearchOrb() {
         if (isShowingTitle() && getTitleView() != null && getTitleView().getVisibility() != View.VISIBLE) {
             getTitleView().setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void onSectionFocused(int sectionId) {
+        mBrowsePresenter.onSectionFocused(sectionId);
+
+        if (getTitleView() instanceof NavigateTitleView) {
+            ((NavigateTitleView) getTitleView()).updateVideoFilterVisibility();
         }
     }
 

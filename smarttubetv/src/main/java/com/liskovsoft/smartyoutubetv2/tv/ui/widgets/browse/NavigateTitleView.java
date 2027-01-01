@@ -2,8 +2,13 @@ package com.liskovsoft.smartyoutubetv2.tv.ui.widgets.browse;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.View;
@@ -19,10 +24,13 @@ import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.request.target.SimpleTarget;
 import com.bumptech.glide.request.transition.Transition;
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
+import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.locale.LocaleUtility;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.AccountSelectionPresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.VideoFilterPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AccountSettingsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.LanguageSettingsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
@@ -32,6 +40,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.AccountCha
 import com.liskovsoft.smartyoutubetv2.common.prefs.common.DataChangeBase.OnDataChange;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.VideoLengthData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tooltips.TooltipCompatHandler;
@@ -54,6 +63,8 @@ import static androidx.leanback.widget.TitleViewAdapter.SEARCH_VIEW_VISIBLE;
 public class NavigateTitleView extends TitleView implements OnDataChange, AccountChangeListener {
     private LongClickSearchOrbView mAccountView;
     private SearchOrbView mLanguageView;
+    private LongClickSearchOrbView mVideoFilterView;
+    private Colors mVideoFilterColors;
     private SearchOrbView mExitPip;
     private TextView mPipTitle;
     private int mSearchVisibility = View.INVISIBLE;
@@ -69,6 +80,8 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
     private boolean mIsAccountViewEnabled;
     private boolean mIsLanguageViewEnabled;
     private boolean mIsGlobalClockEnabled;
+    // Should be a field because the listeners are stored as weak references
+    private final OnDataChange mOnVideoFilterChange = this::updateVideoFilter;
 
     public NavigateTitleView(Context context) {
         super(context);
@@ -160,6 +173,8 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
             mLanguageView.setVisibility(mSearchVisibility);
         }
 
+        updateVideoFilterVisibility();
+
         if (mExitPip != null && (PlaybackPresenter.instance(getContext()).isRunningInBackground() || mSearchVisibility != View.VISIBLE)) {
             mExitPip.setVisibility(mSearchVisibility);
             mPipTitle.setVisibility(mSearchVisibility);
@@ -185,6 +200,7 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
 
         MainUIData mainUIData = MainUIData.instance(getContext());
         mainUIData.setOnChange(this);
+        VideoLengthData.instance(getContext()).setOnChange(mOnVideoFilterChange);
 
         mInitDone = true;
     }
@@ -205,6 +221,21 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
         mLanguageView = findViewById(R.id.language_orb);
         mLanguageView.setOnOrbClickedListener(v -> LanguageSettingsPresenter.instance(getContext()).show());
         TooltipCompatHandler.setTooltipText(mLanguageView, getContext().getString(R.string.settings_language_country));
+
+        mVideoFilterView = findViewById(R.id.video_filter_orb);
+        mVideoFilterColors = mVideoFilterView.getOrbColors();
+        mVideoFilterView.setOnOrbClickedListener(v -> VideoFilterPresenter.instance(getContext()).show());
+        mVideoFilterView.setOnOrbLongClickedListener(v -> {
+            // The short click also comes here when the long press is disabled
+            if (GeneralData.instance(getContext()).isOkButtonLongPressDisabled()) {
+                VideoFilterPresenter.instance(getContext()).show();
+            } else {
+                VideoFilterPresenter.instance(getContext()).toggleFilter();
+            }
+            return true;
+        });
+        TooltipCompatHandler.setTooltipText(mVideoFilterView, getContext().getString(R.string.video_filter));
+        updateVideoFilter();
 
         mExitPip = findViewById(R.id.exit_pip);
         mPipTitle = findViewById(R.id.pip_title);
@@ -276,6 +307,53 @@ public class NavigateTitleView extends TitleView implements OnDataChange, Accoun
                 mPipTitle.setText(video != null ? String.format("%s - %s", video.getTitle(), video.getAuthor()) : "");
             }
         }
+    }
+
+    /**
+     * The filter affects Home only
+     */
+    public void updateVideoFilterVisibility() {
+        if (mVideoFilterView == null) {
+            return;
+        }
+
+        boolean isButtonEnabled = MainUIData.instance(getContext()).isTopButtonEnabled(MainUIData.TOP_BUTTON_VIDEO_FILTER);
+        boolean isHome = BrowsePresenter.instance(getContext()).isHomeSection();
+
+        mVideoFilterView.setVisibility(isButtonEnabled && isHome ? mSearchVisibility : View.GONE);
+    }
+
+    private void updateVideoFilter() {
+        updateVideoFilterVisibility();
+
+        if (VideoLengthData.instance(getContext()).isFilterEnabled()) {
+            int accentColor = ContextCompat.getColor(getContext(), Helpers.getThemeAttr(getContext(), R.attr.brandAccentColor));
+            mVideoFilterView.setOrbColors(new Colors(accentColor, accentColor, mVideoFilterColors.iconColor));
+            mVideoFilterView.setOrbIcon(createTextIcon(VideoFilterPresenter.instance(getContext()).getLimitsLabel()));
+        } else {
+            mVideoFilterView.setOrbColors(mVideoFilterColors);
+            mVideoFilterView.setOrbIcon(ContextCompat.getDrawable(getContext(), R.drawable.browse_title_video_filter));
+        }
+    }
+
+    /**
+     * Shrinks the text if it doesn't fit the button
+     */
+    private Drawable createTextIcon(String text) {
+        int size = getResources().getDimensionPixelSize(R.dimen.lb_search_orb_size);
+        float maxTextWidth = size * 0.8f;
+
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.WHITE);
+        paint.setTypeface(Typeface.DEFAULT_BOLD);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(size * 0.4f);
+        paint.setTextSize(paint.getTextSize() * Math.min(maxTextWidth / paint.measureText(text), 1));
+
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        new Canvas(bitmap).drawText(text, size / 2f, (size - paint.ascent() - paint.descent()) / 2f, paint);
+
+        return new BitmapDrawable(getResources(), bitmap);
     }
 
     private void updateAccountIcon() {

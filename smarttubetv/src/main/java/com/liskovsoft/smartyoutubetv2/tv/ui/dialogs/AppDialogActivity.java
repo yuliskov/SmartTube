@@ -18,6 +18,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.PlayerKeyTranslator;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity;
+import com.liskovsoft.smartyoutubetv2.tv.ui.dialogs.other.StepperPreference;
 import com.liskovsoft.smartyoutubetv2.tv.ui.playback.PlaybackActivity;
 
 public class AppDialogActivity extends MotherActivity {
@@ -67,6 +68,11 @@ public class AppDialogActivity extends MotherActivity {
     
     private boolean handleNavigation(KeyEvent event) {
         if (event == null) {
+            return false;
+        }
+
+        // The stepper uses these keys to change its value
+        if (KeyHelpers.isLeftRightKey(event.getKeyCode()) && StepperPreference.isStepper(getCurrentFocus())) {
             return false;
         }
 
