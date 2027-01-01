@@ -254,6 +254,16 @@ public class AppDialogPresenter extends BasePresenter<AppDialogView> {
         return optionCategory.type == OptionCategory.TYPE_COMMENTS;
     }
 
+    public boolean isChat() {
+        if (mBackupCategories == null || mBackupCategories.isEmpty()) {
+            return false;
+        }
+
+        OptionCategory optionCategory = mBackupCategories.get(0);
+
+        return optionCategory.type == OptionCategory.TYPE_CHAT;
+    }
+
     /**
      * Show a category contents instead of title if a single category has been added
      */

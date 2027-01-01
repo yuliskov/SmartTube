@@ -65,7 +65,9 @@ public abstract class BasePlayerController implements PlayerEventListener {
             return; // shorts overzoom fix
         }
         getPlayer().setZoomPercents(Math.round(totalZoom));
-        getPlayer().setVideoGravity(settingsPresenter.isComments() && getPlayerTweaksData().isCommentsPlacedLeft() ?
+        boolean isPlacedLeft = (settingsPresenter.isComments() && getPlayerTweaksData().isCommentsPlacedLeft())
+                || (settingsPresenter.isChat() && getPlayerTweaksData().isChatPlacedLeft());
+        getPlayer().setVideoGravity(isPlacedLeft ?
                 Gravity.END | Gravity.CENTER_VERTICAL : Gravity.START | Gravity.CENTER_VERTICAL);
     };
     private final Runnable mFitVideoFinish = () -> {

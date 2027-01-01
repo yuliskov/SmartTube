@@ -28,6 +28,7 @@ public class ChatController extends BasePlayerController {
     private LiveChatService mChatService;
     private Disposable mChatAction;
     private String mLiveChatKey;
+    private String mTitle;
 
     @Override
     public void onInit() {
@@ -41,6 +42,7 @@ public class ChatController extends BasePlayerController {
         }
 
         mLiveChatKey = metadata != null ? metadata.getLiveChatKey() : null;
+        mTitle = metadata != null ? metadata.getTitle() : null;
 
         if (mLiveChatKey != null) {
             getPlayer().setButtonState(R.id.action_chat, getPlayerData().isLiveChatEnabled() ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
@@ -59,7 +61,11 @@ public class ChatController extends BasePlayerController {
         }
 
         ChatReceiver chatReceiver = new ChatReceiverImpl();
-        getPlayer().setChatReceiver(chatReceiver);
+        if (isChatSidePanel()) {
+            openChatDialog(chatReceiver);
+        } else {
+            getPlayer().setChatReceiver(chatReceiver);
+        }
 
         mChatAction = mChatService.openLiveChatObserve(mLiveChatKey)
                 .subscribe(
@@ -77,6 +83,31 @@ public class ChatController extends BasePlayerController {
                 );
     }
 
+    private void openChatDialog(ChatReceiver chatReceiver) {
+        getPlayer().setChatReceiver(null);
+        getPlayer().showControls(false);
+        fitVideoIntoDialog();
+
+        AppDialogPresenter appDialogPresenter = getAppDialogPresenter();
+        String title = getPlayer().getVideo() != null ? getPlayer().getVideo().getTitleFull() : mTitle;
+        if (title == null) {
+            title = getContext().getString(R.string.chat);
+        }
+
+        appDialogPresenter.appendChatCategory(title, UiOptionItem.from(title, chatReceiver));
+        appDialogPresenter.setOnFinish(() -> {
+            if (!isChatSidePanel()) {
+                return;
+            }
+            disposeActions();
+            getPlayerData().setLiveChatEnabled(false);
+            if (getPlayer() != null && mLiveChatKey != null) {
+                getPlayer().setButtonState(R.id.action_chat, PlayerUI.BUTTON_OFF);
+            }
+        });
+        appDialogPresenter.showDialog();
+    }
+
     @Override
     public void onButtonClicked(int buttonId, int buttonState) {
         if (buttonId == R.id.action_chat) {
@@ -89,7 +120,7 @@ public class ChatController extends BasePlayerController {
     @Override
     public void onButtonLongClicked(int buttonId, int buttonState) {
         if (buttonId == R.id.action_chat) {
-            String chatCategoryTitle = getContext().getString(R.string.open_chat);
+            String chatCategoryTitle = getContext().getString(mLiveChatKey != null ? R.string.chat : R.string.comments);
 
             AppDialogPresenter settingsPresenter = AppDialogPresenter.instance(getContext());
 
@@ -105,20 +136,46 @@ public class ChatController extends BasePlayerController {
             options.add(UiOptionItem.from(getContext().getString(R.string.chat_left),
                     optionItem -> {
                         placeChatLeft(true);
-                        enableLiveChat(true);
                         settingsPresenter.closeDialog();
+                        enableLiveChat(true);
                     },
                     getPlayerData().isLiveChatEnabled() && isChatPlacedLeft()));
 
             options.add(UiOptionItem.from(getContext().getString(R.string.chat_right),
                     optionItem -> {
                         placeChatLeft(false);
-                        enableLiveChat(true);
                         settingsPresenter.closeDialog();
+                        enableLiveChat(true);
                     },
                     getPlayerData().isLiveChatEnabled() && !isChatPlacedLeft()));
 
             settingsPresenter.appendRadioCategory(chatCategoryTitle, options);
+
+            if (mLiveChatKey != null) {
+                List<OptionItem> layoutOptions = new ArrayList<>();
+
+                layoutOptions.add(UiOptionItem.from(getContext().getString(R.string.chat_layout_overlay),
+                        optionItem -> {
+                            setChatSidePanelEnabled(false);
+                            settingsPresenter.closeDialog();
+                            if (getPlayerData().isLiveChatEnabled()) {
+                                openLiveChat();
+                            }
+                        },
+                        !isChatSidePanel()));
+
+                layoutOptions.add(UiOptionItem.from(getContext().getString(R.string.chat_layout_side_panel),
+                        optionItem -> {
+                            setChatSidePanelEnabled(true);
+                            settingsPresenter.closeDialog();
+                            if (getPlayerData().isLiveChatEnabled()) {
+                                openLiveChat();
+                            }
+                        },
+                        isChatSidePanel()));
+
+                settingsPresenter.appendRadioCategory(getContext().getString(R.string.chat_layout), layoutOptions);
+            }
 
             settingsPresenter.showDialog(chatCategoryTitle);
         }
@@ -137,7 +194,9 @@ public class ChatController extends BasePlayerController {
     private void disposeActions() {
         if (RxHelper.isAnyActionRunning(mChatAction)) {
             RxHelper.disposeActions(mChatAction);
-            getPlayer().setChatReceiver(null);
+            if (getPlayer() != null) {
+                getPlayer().setChatReceiver(null);
+            }
         }
     }
 
@@ -180,5 +239,13 @@ public class ChatController extends BasePlayerController {
 
     private boolean isChatPlacedLeft() {
         return mLiveChatKey != null ? getPlayerTweaksData().isChatPlacedLeft() : getPlayerTweaksData().isCommentsPlacedLeft();
+    }
+
+    private boolean isChatSidePanel() {
+        return getPlayerTweaksData().isChatSidePanelEnabled();
+    }
+
+    private void setChatSidePanelEnabled(boolean enable) {
+        getPlayerTweaksData().setChatSidePanelEnabled(enable);
     }
 }

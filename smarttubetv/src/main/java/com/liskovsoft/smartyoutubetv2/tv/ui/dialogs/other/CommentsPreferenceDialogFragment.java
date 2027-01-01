@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.dialogs.other;
 
+import android.app.Fragment;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
@@ -160,18 +161,25 @@ public class CommentsPreferenceDialogFragment extends LeanbackPreferenceDialogFr
             adapter.setFocusedMessage(mFocusedMessage);
         }
 
-        if (mIsTransparent) {
-            // Enable transparent shadow outline on parent (R.id.settings_preference_fragment_container)
-            ViewUtil.enableTransparentDialog(getActivity(), getParentFragment().getView());
-            // Enable transparency on child fragment itself (isn't attached to parent yet)
-            ViewUtil.enableTransparentDialog(getActivity(), view);
-        }
-
-        if (PlayerTweaksData.instance(getActivity()).isCommentsPlacedLeft()) {
-            ViewUtil.enableLeftDialog(getActivity(), container);
-        }
+        applyDialogLayout(this, view, container, mIsTransparent,
+                PlayerTweaksData.instance(getActivity()).isCommentsPlacedLeft());
 
         return view;
+    }
+
+    static void applyDialogLayout(Fragment fragment, View view, ViewGroup container, boolean isTransparent, boolean isPlacedLeft) {
+        if (isTransparent) {
+            if (fragment.getParentFragment() != null) {
+                // Enable transparent shadow outline on parent (R.id.settings_preference_fragment_container)
+                ViewUtil.enableTransparentDialog(fragment.getActivity(), fragment.getParentFragment().getView());
+            }
+            // Enable transparency on child fragment itself (isn't attached to parent yet)
+            ViewUtil.enableTransparentDialog(fragment.getActivity(), view);
+        }
+
+        if (isPlacedLeft) {
+            ViewUtil.enableLeftDialog(fragment.getActivity(), container);
+        }
     }
 
     private void appendMessage(MessagesListAdapter<ChatItemMessage> adapter, ChatItemMessage message) {
