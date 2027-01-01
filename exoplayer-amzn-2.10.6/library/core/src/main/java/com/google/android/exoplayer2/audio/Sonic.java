@@ -158,6 +158,14 @@ import java.util.Arrays;
     maxDiff = 0;
   }
 
+  /**
+   * MOD: backport from later ExoPlayer versions. Returns the size of input that has been queued, but
+   * not processed into output yet, in bytes.
+   */
+  public int getPendingInputBytes() {
+    return inputFrameCount * channelCount * BYTES_PER_SAMPLE;
+  }
+
   /** Returns the size of output that can be read with {@link #getOutput(ShortBuffer)}, in bytes. */
   public int getOutputSize() {
     return outputFrameCount * channelCount * BYTES_PER_SAMPLE;

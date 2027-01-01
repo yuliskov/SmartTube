@@ -209,6 +209,15 @@ public final class DefaultAudioSink implements AudioSink {
 
   private static final String TAG = "AudioTrack";
 
+  /**
+   * SmartTube fix: how long a refused AudioTrack creation is retried (see {@link
+   * AudioTrackInitRetry}). The old track's memory is freed once the mixer has played out its last
+   * frames: about 25 ms after a seek on a Shield, bounded by the output latency (42 ms there).
+   */
+  private static final long AUDIO_TRACK_INIT_RETRY_DURATION_MS = 200;
+  /** SmartTube fix: the minimum time between two AudioTrack creation attempts. */
+  private static final long AUDIO_TRACK_INIT_RETRY_INTERVAL_MS = 20;
+
 
   /** Represents states of the {@link #startMediaTimeUs} value. */
   @Documented
@@ -246,6 +255,7 @@ public final class DefaultAudioSink implements AudioSink {
   private final AudioProcessor[] toIntPcmAvailableAudioProcessors;
   private final AudioProcessor[] toFloatPcmAvailableAudioProcessors;
   private final ConditionVariable releasingConditionVariable;
+  private final AudioTrackInitRetry audioTrackInitRetry;
   private final AudioTrackPositionTracker audioTrackPositionTracker;
   private final ArrayDeque<PlaybackParametersCheckpoint> playbackParametersCheckpoints;
 
@@ -265,6 +275,11 @@ public final class DefaultAudioSink implements AudioSink {
 
   @Nullable private ByteBuffer avSyncHeader;
   private int bytesUntilNextAvSync;
+  /**
+   * SmartTube fix: of the last buffer written in tunneling mode, for what's left of it at the end of
+   * the stream (see {@link #writeBuffer}).
+   */
+  private long lastTunnelingAvSyncPresentationTimeUs = C.TIME_UNSET;
 
   private long submittedPcmBytes;
   private long submittedEncodedFrames;
@@ -354,6 +369,9 @@ public final class DefaultAudioSink implements AudioSink {
     this.audioProcessorChain = Assertions.checkNotNull(audioProcessorChain);
     this.enableConvertHighResIntPcmToFloat = enableConvertHighResIntPcmToFloat;
     releasingConditionVariable = new ConditionVariable(true);
+    audioTrackInitRetry =
+        new AudioTrackInitRetry(
+            AUDIO_TRACK_INIT_RETRY_DURATION_MS, AUDIO_TRACK_INIT_RETRY_INTERVAL_MS);
     audioTrackPositionTracker = new AudioTrackPositionTracker(new PositionTrackerListener(),
                                       isLatencyQuirkEnabled); // AMZN_CHANGE_ONELINE
     channelMappingAudioProcessor = new ChannelMappingAudioProcessor();
@@ -416,6 +434,18 @@ public final class DefaultAudioSink implements AudioSink {
           && (channelCount == Format.NO_VALUE
               || channelCount <= audioCapabilities.getMaxChannelCount());
     }
+  }
+
+  /** For diagnostics, of the AudioTrack in use. */
+  public AudioClockInfo getClockInfo() {
+    return audioTrackPositionTracker.getClockInfo();
+  }
+
+  /**
+   * @param disabled Whether the position goes by the playhead alone, not AudioTrack#getTimestamp, for all the tracks to come.
+   */
+  public void setAudioTimestampsDisabled(boolean disabled) {
+    audioTrackPositionTracker.setTimestampsDisabled(disabled);
   }
 
   @Override
@@ -558,6 +588,7 @@ public final class DefaultAudioSink implements AudioSink {
         }
         if (keepSessionIdAudioTrack == null) {
           keepSessionIdAudioTrack = initializeKeepSessionIdAudioTrack(audioSessionId);
+          AudioTrackCounts.onBuilt();
         }
       }
     }
@@ -628,7 +659,25 @@ public final class DefaultAudioSink implements AudioSink {
     }
 
     if (!isInitialized()) {
-      initialize(presentationTimeUs);
+      // SmartTube fix: a refused AudioTrack is retried on the next calls (see AudioTrackInitRetry)
+      long nowMs = SystemClock.elapsedRealtime();
+      if (!audioTrackInitRetry.isAttemptDue(nowMs)) {
+        return false;
+      }
+      try {
+        initialize(presentationTimeUs);
+      } catch (InitializationException e) {
+        try {
+          audioTrackInitRetry.onFailure(e, nowMs);
+        } catch (InitializationException failed) {
+          // Refused past the retries: the player is told
+          AudioTrackCounts.onFailed();
+          throw failed;
+        }
+        Log.w(TAG, "Retrying AudioTrack creation: " + e.getMessage());
+        return false;
+      }
+      audioTrackInitRetry.reset();
       if (playing) {
         play();
       }
@@ -810,6 +859,14 @@ public final class DefaultAudioSink implements AudioSink {
         }
       }
     } else if (tunneling) {
+      // SmartTube fix: what's drained at the end of the stream has no time of its own. It's what was
+      // left of the last buffer when the AudioTrack was full: in tunneling, audio processors give out
+      // their last input's output at once, so it's that buffer's.
+      if (avSyncPresentationTimeUs == C.TIME_END_OF_SOURCE) {
+        avSyncPresentationTimeUs = lastTunnelingAvSyncPresentationTimeUs;
+      } else {
+        lastTunnelingAvSyncPresentationTimeUs = avSyncPresentationTimeUs;
+      }
       Assertions.checkState(avSyncPresentationTimeUs != C.TIME_UNSET);
       bytesWritten = writeNonBlockingWithAvSyncV21(audioTrack, buffer, bytesRemaining,
           avSyncPresentationTimeUs);
@@ -860,7 +917,7 @@ public final class DefaultAudioSink implements AudioSink {
       if (audioProcessorNeedsEndOfStream) {
         audioProcessor.queueEndOfStream();
       }
-      processBuffers(C.TIME_UNSET);
+      processBuffers(C.TIME_END_OF_SOURCE); // SmartTube fix: was C.TIME_UNSET (see writeBuffer)
       if (!audioProcessor.isEnded()) {
         return false;
       }
@@ -870,7 +927,7 @@ public final class DefaultAudioSink implements AudioSink {
 
     // Finish writing any remaining output to the track.
     if (outputBuffer != null) {
-      writeBuffer(outputBuffer, C.TIME_UNSET);
+      writeBuffer(outputBuffer, C.TIME_END_OF_SOURCE); // SmartTube fix: was C.TIME_UNSET
       if (outputBuffer != null) {
         return false;
       }
@@ -1013,6 +1070,7 @@ public final class DefaultAudioSink implements AudioSink {
   @Override
   public void flush() {
     log.i("calling flush/reset");
+    audioTrackInitRetry.reset();
     if (isInitialized()) {
       submittedPcmBytes = 0;
       submittedEncodedFrames = 0;
@@ -1037,6 +1095,7 @@ public final class DefaultAudioSink implements AudioSink {
       drainingAudioProcessorIndex = C.INDEX_UNSET;
       avSyncHeader = null;
       bytesUntilNextAvSync = 0;
+      lastTunnelingAvSyncPresentationTimeUs = C.TIME_UNSET;
       startMediaTimeState = START_NOT_SET;
       if (audioTrackPositionTracker.isPlaying()) {
         audioTrack.pause();
@@ -1050,6 +1109,7 @@ public final class DefaultAudioSink implements AudioSink {
       }
       audioTrackPositionTracker.reset();
       releasingConditionVariable.close();
+      AudioTrackCounts.onReleaseStarted();
       new Thread() {
         @Override
         public void run() {
@@ -1059,6 +1119,7 @@ public final class DefaultAudioSink implements AudioSink {
             log.i("audioTrack.release");
             toRelease.release();
           } finally {
+            AudioTrackCounts.onReleased();
             releasingConditionVariable.open();
           }
         }
@@ -1092,11 +1153,16 @@ public final class DefaultAudioSink implements AudioSink {
     // AudioTrack.release can take some time, so we call it on a background thread.
     final AudioTrack toRelease = keepSessionIdAudioTrack;
     keepSessionIdAudioTrack = null;
+    AudioTrackCounts.onReleaseStarted();
     new Thread() {
       @Override
       public void run() {
-        log.i("audioTrack.release");
-        toRelease.release();
+        try {
+          log.i("audioTrack.release");
+          toRelease.release();
+        } finally {
+          AudioTrackCounts.onReleased();
+        }
       }
     }.start();
   }
@@ -1510,6 +1576,7 @@ public final class DefaultAudioSink implements AudioSink {
       }
       int state = audioTrack.getState();
       if (state != STATE_INITIALIZED) {
+        AudioTrackCounts.onRefused();
         try {
           audioTrack.release();
         } catch (Exception e) {
@@ -1518,6 +1585,7 @@ public final class DefaultAudioSink implements AudioSink {
         }
         throw new InitializationException(state, outputSampleRate, outputChannelConfig, bufferSize);
       }
+      AudioTrackCounts.onBuilt();
       return audioTrack;
     }
 

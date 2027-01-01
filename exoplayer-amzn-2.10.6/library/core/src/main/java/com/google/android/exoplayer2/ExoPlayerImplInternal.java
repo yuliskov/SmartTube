@@ -29,7 +29,9 @@ import com.google.android.exoplayer2.Player.DiscontinuityReason;
 import com.google.android.exoplayer2.source.MediaPeriod;
 import com.google.android.exoplayer2.source.MediaSource;
 import com.google.android.exoplayer2.source.MediaSource.MediaPeriodId;
+import com.google.android.exoplayer2.source.EmptySampleStream;
 import com.google.android.exoplayer2.source.SampleStream;
+import com.google.android.exoplayer2.source.chunk.ChunkSampleStream;
 import com.google.android.exoplayer2.source.TrackGroupArray;
 import com.google.android.exoplayer2.trackselection.TrackSelection;
 import com.google.android.exoplayer2.trackselection.TrackSelector;
@@ -57,6 +59,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
   private static final String TAG = "ExoPlayerImplInternal";
 
+  /**
+   * MOD: backport from ExoPlayer 2.13.0 (#4352). How long {@link #release()} and {@link
+   * #setForegroundMode(boolean) setForegroundMode(false)} block the calling thread for the playback
+   * thread. A platform call stuck there (a codec or AudioTrack release) used to hang the caller
+   * with it. Same as upstream's default. A timed-out release does not free the codec: the next
+   * player may find it still held. The app's own sequence (stop, clear surface, release) waits at
+   * most this plus {@code SimpleExoPlayer.DETACH_SURFACE_TIMEOUT_MS}, under the 5 s of an input
+   * ANR.
+   */
+  private static final long RELEASE_TIMEOUT_MS = 500;
+
   // External messages
   public static final int MSG_PLAYBACK_INFO_CHANGED = 0;
   public static final int MSG_PLAYBACK_PARAMETERS_CHANGED = 1;
@@ -81,6 +94,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
   private static final int MSG_SEND_MESSAGE = 15;
   private static final int MSG_SEND_MESSAGE_TO_TARGET_THREAD = 16;
   private static final int MSG_PLAYBACK_PARAMETERS_CHANGED_INTERNAL = 17;
+  private static final int MSG_SET_POSITION_KEEPING_VIDEO = 18; // MOD
 
   private static final int PREPARING_SOURCE_INTERVAL_MS = 10;
   private static final int RENDERING_INTERVAL_MS = 10;
@@ -98,7 +112,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
   private final Timeline.Window window;
   private final Timeline.Period period;
   private final long backBufferDurationUs;
-  private final boolean retainBackBufferFromKeyframe;
   private final DefaultMediaClock mediaClock;
   private final PlaybackInfoUpdate playbackInfoUpdate;
   private final ArrayList<PendingMessageInfo> pendingMessages;
@@ -147,7 +160,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
     this.queue = new MediaPeriodQueue();
 
     backBufferDurationUs = loadControl.getBackBufferDurationUs();
-    retainBackBufferFromKeyframe = loadControl.retainBackBufferFromKeyframe();
 
     seekParameters = SeekParameters.DEFAULT;
     playbackInfo =
@@ -196,6 +208,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
         .sendToTarget();
   }
 
+  /** MOD: see {@link ExoPlayerImpl#setPositionKeepingVideo(long)}. */
+  public void setPositionKeepingVideo(long periodPositionUs) {
+    handler.obtainMessage(MSG_SET_POSITION_KEEPING_VIDEO, periodPositionUs).sendToTarget();
+  }
+
   public void setPlaybackParameters(PlaybackParameters playbackParameters) {
     handler.obtainMessage(MSG_SET_PLAYBACK_PARAMETERS, playbackParameters).sendToTarget();
   }
@@ -226,33 +243,48 @@ import java.util.concurrent.atomic.AtomicBoolean;
       handler
           .obtainMessage(MSG_SET_FOREGROUND_MODE, /* foregroundMode */ 0, 0, processedFlag)
           .sendToTarget();
-      boolean wasInterrupted = false;
-      while (!processedFlag.get() && !released) {
-        try {
-          wait();
-        } catch (InterruptedException e) {
-          wasInterrupted = true;
-        }
-      }
-      if (wasInterrupted) {
-        // Restore the interrupted status.
-        Thread.currentThread().interrupt();
+      // MOD: backport from ExoPlayer 2.13.0, a deadline (see RELEASE_TIMEOUT_MS)
+      waitUninterruptibly(() -> processedFlag.get() || released, RELEASE_TIMEOUT_MS);
+      if (!processedFlag.get() && !released) {
+        Log.w(TAG, "Leaving foreground mode timed out after " + RELEASE_TIMEOUT_MS + " ms");
       }
     }
   }
 
   public synchronized void release() {
-    if (released) {
+    // MOD: backport from ExoPlayer 2.13.0. A dead playback thread can't release anything, and the
+    // wait has a deadline (see RELEASE_TIMEOUT_MS).
+    if (released || !internalPlaybackThread.isAlive()) {
       return;
     }
     handler.sendEmptyMessage(MSG_RELEASE);
+    waitUninterruptibly(() -> released, RELEASE_TIMEOUT_MS);
+    if (!released) {
+      Log.w(TAG, "Release timed out after " + RELEASE_TIMEOUT_MS + " ms");
+    }
+  }
+
+  /** MOD: backport from ExoPlayer 2.13.0. A condition for {@link #waitUninterruptibly}. */
+  private interface WaitCondition {
+    boolean isMet();
+  }
+
+  /**
+   * MOD: backport from ExoPlayer 2.13.0. Waits until {@code condition} is met or {@code timeoutMs}
+   * elapsed. The condition must become true under this object's lock, followed by {@link
+   * #notifyAll()}. An interrupt while waiting is restored once the wait is over.
+   */
+  private synchronized void waitUninterruptibly(WaitCondition condition, long timeoutMs) {
+    long deadlineMs = System.nanoTime() / 1_000_000 + timeoutMs;
+    long remainingMs = timeoutMs;
     boolean wasInterrupted = false;
-    while (!released) {
+    while (!condition.isMet() && remainingMs > 0) {
       try {
-        wait();
+        wait(remainingMs);
       } catch (InterruptedException e) {
         wasInterrupted = true;
       }
+      remainingMs = deadlineMs - System.nanoTime() / 1_000_000;
     }
     if (wasInterrupted) {
       // Restore the interrupted status.
@@ -359,6 +391,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
         case MSG_PLAYBACK_PARAMETERS_CHANGED_INTERNAL:
           handlePlaybackParameters((PlaybackParameters) msg.obj);
           break;
+        case MSG_SET_POSITION_KEEPING_VIDEO:
+          setPositionKeepingVideoInternal((Long) msg.obj);
+          break;
         case MSG_SEND_MESSAGE:
           sendMessageInternal((PlayerMessage) msg.obj);
           break;
@@ -439,6 +474,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
     resetInternal(
         /* resetRenderers= */ false, /* releaseMediaSource= */ true, resetPosition, resetState);
     loadControl.onPrepared();
+    StartPlaybackCheck.clear(); // MOD: the last source's checks aren't this one's
     this.mediaSource = mediaSource;
     setState(Player.STATE_BUFFERING);
     mediaSource.prepareSource(/* listener= */ this, bandwidthMeter.getTransferListener());
@@ -500,6 +536,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
   private void startRenderers() throws ExoPlaybackException {
     rebuffering = false;
+    StartPlaybackCheck.onPlaying(true); // MOD: when it plays from, whenever the listeners hear of it
     mediaClock.start();
     for (Renderer renderer : enabledRenderers) {
       renderer.start();
@@ -507,6 +544,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
   }
 
   private void stopRenderers() throws ExoPlaybackException {
+    StartPlaybackCheck.onPlaying(false); // MOD
     mediaClock.stop();
     for (Renderer renderer : enabledRenderers) {
       ensureStopped(renderer);
@@ -563,11 +601,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
     updatePlaybackPositions();
     long rendererPositionElapsedRealtimeUs = SystemClock.elapsedRealtime() * 1000;
 
+    // MOD: asked each time, not once: a load control may let it go when the memory is needed ahead (see the app's TimedLoadControl)
     playingPeriodHolder.mediaPeriod.discardBuffer(playbackInfo.positionUs - backBufferDurationUs,
-        retainBackBufferFromKeyframe);
+        loadControl.retainBackBufferFromKeyframe());
 
     boolean renderersEnded = true;
     boolean renderersReadyOrEnded = true;
+    // MOD: the renderers not ready, as bits of their track types (see StartPlaybackCheck)
+    int notReadyTrackTypes = 0;
     for (Renderer renderer : enabledRenderers) {
       // TODO: Each renderer should return the maximum delay before which it wishes to be called
       // again. The minimum of these values should then be used as the delay before the next
@@ -580,7 +621,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
       // https://github.com/google/ExoPlayer/issues/1874
       boolean rendererReadyOrEnded = renderer.isReady() || renderer.isEnded()
           || rendererWaitingForNextStream(renderer);
+      // MOD: which renderer the player waits for (see RendererReadiness)
+      RendererReadiness.onReadiness(renderer, rendererReadyOrEnded);
       if (!rendererReadyOrEnded) {
+        notReadyTrackTypes |= StartPlaybackCheck.trackTypeBit(renderer.getTrackType());
         renderer.maybeThrowStreamError();
       }
       renderersReadyOrEnded = renderersReadyOrEnded && rendererReadyOrEnded;
@@ -597,7 +641,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
       setState(Player.STATE_ENDED);
       stopRenderers();
     } else if (playbackInfo.playbackState == Player.STATE_BUFFERING
-        && shouldTransitionToReadyState(renderersReadyOrEnded)) {
+        && shouldTransitionToReadyState(renderersReadyOrEnded, notReadyTrackTypes)) {
       setState(Player.STATE_READY);
       if (playWhenReady) {
         startRenderers();
@@ -605,6 +649,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
     } else if (playbackInfo.playbackState == Player.STATE_READY
         && !(enabledRenderers.length == 0 ? isTimelineReady() : renderersReadyOrEnded)) {
       rebuffering = playWhenReady;
+      // MOD: which renderer stopped being ready, for a start that needs the rebuffer's duration
+      StartPlaybackCheck.onNotReadyAnymore(notReadyTrackTypes);
       setState(Player.STATE_BUFFERING);
       stopRenderers();
     }
@@ -751,7 +797,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
       if (newPlayingPeriodHolder.hasEnabledTracks) {
         periodPositionUs = newPlayingPeriodHolder.mediaPeriod.seekToUs(periodPositionUs);
         newPlayingPeriodHolder.mediaPeriod.discardBuffer(
-            periodPositionUs - backBufferDurationUs, retainBackBufferFromKeyframe);
+            periodPositionUs - backBufferDurationUs, loadControl.retainBackBufferFromKeyframe());
       }
       resetRendererPosition(periodPositionUs);
       maybeContinueLoading();
@@ -766,6 +812,66 @@ import java.util.concurrent.atomic.AtomicBoolean;
     handleLoadingMediaPeriodChanged(/* loadingTrackSelectionChanged= */ false);
     handler.sendEmptyMessage(MSG_DO_SOME_WORK);
     return periodPositionUs;
+  }
+
+  /**
+   * MOD: moves the position like a seek, but every renderer except the video one moves on its own (with its sample stream),
+   * so the video decoder keeps the frames it holds.
+   */
+  private void setPositionKeepingVideoInternal(long periodPositionUs) throws ExoPlaybackException {
+    if (playbackInfo.timeline.isEmpty()) {
+      playbackInfoUpdate.incrementPendingOperationAcks(/* operationAcks= */ 1);
+      return;
+    }
+
+    MediaPeriodHolder playingPeriodHolder = queue.getPlayingPeriod();
+    boolean canKeepVideo =
+        playingPeriodHolder != null && playingPeriodHolder == queue.getReadingPeriod();
+    for (Renderer renderer : enabledRenderers) {
+      SampleStream stream = renderer.getStream();
+      if (renderer.getTrackType() != C.TRACK_TYPE_VIDEO
+          && !(stream instanceof ChunkSampleStream)
+          && !(stream instanceof EmptySampleStream)) {
+        canKeepVideo = false;
+      }
+    }
+
+    if (!canKeepVideo) {
+      // A stream that can't move on its own (or a period change in progress): an ordinary seek
+      playbackInfo.timeline.getPeriodByUid(playbackInfo.periodId.periodUid, period);
+      seekToInternal(
+          new SeekPosition(
+              playbackInfo.timeline,
+              period.windowIndex,
+              periodPositionUs + period.getPositionInWindowUs()));
+      return;
+    }
+
+    playbackInfoUpdate.incrementPendingOperationAcks(/* operationAcks= */ 1);
+    // As a seek does: playback resumes once the reset renderers are ready again
+    stopRenderers();
+    rebuffering = false;
+    setState(Player.STATE_BUFFERING);
+    rendererPositionUs = playingPeriodHolder.toRendererTime(periodPositionUs);
+    mediaClock.resetPosition(rendererPositionUs);
+    for (Renderer renderer : enabledRenderers) {
+      if (renderer.getTrackType() != C.TRACK_TYPE_VIDEO) {
+        SampleStream stream = renderer.getStream();
+        if (stream instanceof ChunkSampleStream) {
+          ((ChunkSampleStream<?>) stream).seekToUs(periodPositionUs);
+        }
+        renderer.resetPosition(rendererPositionUs);
+      }
+    }
+    notifyTrackSelectionDiscontinuity();
+    playbackInfo =
+        playbackInfo.copyWithNewPosition(
+            playbackInfo.periodId,
+            periodPositionUs,
+            playbackInfo.contentPositionUs,
+            getTotalBufferedDurationUs());
+    maybeContinueLoading();
+    handler.sendEmptyMessage(MSG_DO_SOME_WORK);
   }
 
   private void resetRendererPosition(long periodPositionUs) throws ExoPlaybackException {
@@ -1207,7 +1313,23 @@ import java.util.concurrent.atomic.AtomicBoolean;
     }
   }
 
-  private boolean shouldTransitionToReadyState(boolean renderersReadyOrEnded) {
+  /**
+   * MOD: what the check was given, kept for a start that doesn't play (see StartPlaybackCheck)
+   *
+   * @param notReadyTrackTypes the renderers not ready, as bits (see StartPlaybackCheck#trackTypeBit)
+   */
+  private boolean shouldTransitionToReadyState(
+      boolean renderersReadyOrEnded, int notReadyTrackTypes) {
+    StartPlaybackCheck.onCheckStarted(rebuffering);
+    long bufferedDurationUs = getTotalBufferedDurationUs();
+    boolean canStart = canTransitionToReadyState(renderersReadyOrEnded, bufferedDurationUs);
+    StartPlaybackCheck.onChecked(
+        bufferedDurationUs, playbackInfo.isLoading, notReadyTrackTypes, canStart);
+    return canStart;
+  }
+
+  private boolean canTransitionToReadyState(
+      boolean renderersReadyOrEnded, long bufferedDurationUs) {
     if (enabledRenderers.length == 0) {
       // If there are no enabled renderers, determine whether we're ready based on the timeline.
       return isTimelineReady();
@@ -1225,7 +1347,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
     boolean bufferedToEnd = loadingHolder.isFullyBuffered() && loadingHolder.info.isFinal;
     return bufferedToEnd
         || loadControl.shouldStartPlayback(
-            getTotalBufferedDurationUs(), mediaClock.getPlaybackParameters().speed, rebuffering);
+            bufferedDurationUs, mediaClock.getPlaybackParameters().speed, rebuffering);
   }
 
   private boolean isTimelineReady() {

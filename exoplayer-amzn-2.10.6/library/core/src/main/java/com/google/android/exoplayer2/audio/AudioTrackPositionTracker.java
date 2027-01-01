@@ -126,6 +126,12 @@ import java.lang.reflect.Method;
    * <p>This is a fail safe that should not be required on correctly functioning devices.
    */
   private static final long MAX_LATENCY_US = 5 * C.MICROS_PER_SECOND;
+  /**
+   * The playhead this far past a timestamp that doesn't advance, the position goes by the playhead. On a SHIELD it may not advance till
+   * it's rejected for being {@link #MAX_AUDIO_TIMESTAMP_OFFSET_US} off: the position and the picture would stand still that long. Once
+   * one was, the next ones aren't waited on (see #isTimestampFreezeSeen).
+   */
+  private static final long MAX_TIMESTAMP_HOLD_US = 500_000;
 
   private static final long FORCE_RESET_WORKAROUND_TIMEOUT_MS = 200;
 
@@ -159,6 +165,26 @@ import java.lang.reflect.Method;
 
   private @Nullable Method getLatencyMethod;
   private long latencyUs;
+  private final AudioClockInfo clockInfo = new AudioClockInfo();
+  private volatile boolean timestampsDisabled;
+  /** The position stopped waiting on the timestamp that doesn't advance: counted once, till the poller has another. */
+  private boolean isHoldReleased;
+  /** The position didn't wait on the timestamp that doesn't advance (see #isTimestampFreezeSeen): counted once a track. */
+  private boolean isHoldSkipped;
+  /**
+   * Of the track: the farthest its playhead got past a timestamp that stood still, waited on or not. One that got as far as a hold
+   * lasts (see #MAX_TIMESTAMP_HOLD_US) froze, and its timestamp advancing later doesn't clear #isTimestampFreezeSeen.
+   */
+  private long longestStuckLeadUs;
+  /**
+   * A timestamp that didn't advance was rejected for its time being too far off the system clock, or its position too far behind the
+   * playhead (see #maybePollAndCheckTimestamp): it had stood still since it was got, a SHIELD's AudioTrack's, and the device's next
+   * ones do the same till a track's advances before it froze (see
+   * #longestStuckLeadUs). The next tracks' positions don't wait on theirs: each 4K60 start of EMY0D3Q2's SHIELD from its 8th hour on
+   * waited 496 ms on one and dropped 34-39 frames catching up after, its timestamp rejected 9-11 times a start. Of the process: the
+   * device's audio, whatever the track.
+   */
+  private static volatile boolean isTimestampFreezeSeen;
   private boolean hasData;
 
   private boolean isOutputPcm;
@@ -213,6 +239,10 @@ import java.lang.reflect.Method;
     this.bufferSize = bufferSize;
     this.applyDolbyPassThroughQuirk = applyDolbyPassThroughQuirk; // AMZN_CHANGE_ONELINE
     audioTimestampPoller = new AudioTimestampPoller(audioTrack);
+    clockInfo.reset();
+    isHoldReleased = false;
+    isHoldSkipped = false;
+    longestStuckLeadUs = 0;
     outputSampleRate = audioTrack.getSampleRate();
     needsPassthroughWorkarounds = needsPassthroughWorkarounds(outputEncoding);
     isOutputPcm = Util.isEncodingLinearPcm(outputEncoding);
@@ -224,6 +254,25 @@ import java.lang.reflect.Method;
     stopTimestampUs = C.TIME_UNSET;
     forceResetWorkaroundTimeMs = C.TIME_UNSET;
     latencyUs = 0;
+  }
+
+  /** For diagnostics, of the AudioTrack in use. */
+  /** The device's timestamps are waited on again, as at the process's start: a test's. */
+  /* package */ static void resetTimestampFreeze() {
+    isTimestampFreezeSeen = false;
+  }
+
+  public AudioClockInfo getClockInfo() {
+    return clockInfo;
+  }
+
+  /**
+   * Goes by the playhead alone: for the tracks to come too, each has its own poller.
+   *
+   * @param disabled Whether AudioTrack#getTimestamp isn't used. Set before the track is, it's not undone for a timestamp in use.
+   */
+  public void setTimestampsDisabled(boolean disabled) {
+    timestampsDisabled = disabled;
   }
 
   public long getCurrentPositionUs(boolean sourceEnded) {
@@ -252,16 +301,13 @@ import java.lang.reflect.Method;
         log.v("getCurrentPositionUs : applyDolbyPassThroughQuirk positionUs = "  + positionUs);
       }
       return positionUs;
-    } else if (audioTimestampPoller.hasTimestamp()) { // AMZN_CHANGE_END
+    } else if (holdsStuckTimestamp(audioTimestampPoller)) {
+      // The playhead may lead what's heard (no latency is known for passthrough): wait for the timestamp to advance, as it soon does
+      return framesToDurationUs(audioTimestampPoller.getTimestampPositionFrames());
+    } else if (audioTimestampPoller.isTimestampAdvancing()) { // AMZN_CHANGE_END
       // Calculate the speed-adjusted position using the timestamp (which may be in the future).
       long timestampPositionFrames = audioTimestampPoller.getTimestampPositionFrames();
       long timestampPositionUs = framesToDurationUs(timestampPositionFrames);
-      if (!audioTimestampPoller.isTimestampAdvancing()) {
-        if (VDBG) {
-          log.v("getCurrentPositionUs : hasTimestamp: not advancing: positionUs = "  + timestampPositionUs);
-        }
-        return timestampPositionUs;
-      }
       // AMZN_CHANGE_BEGIN
       long timestampSysTimeUs = audioTimestampPoller.getTimestampSystemTimeUs();
       long elapsedSinceTimestampUs = systemTimeUs - timestampSysTimeUs ;
@@ -441,10 +487,61 @@ import java.lang.reflect.Method;
     resetSyncParams();
     audioTrack = null;
     audioTimestampPoller = null;
+    // None in use: what the one before went by isn't told as the next one's
+    clockInfo.reset();
+    isHoldReleased = false;
+    isHoldSkipped = false;
+    longestStuckLeadUs = 0;
+  }
+
+  /**
+   * The timestamp doesn't advance, and the playhead isn't {@link #MAX_TIMESTAMP_HOLD_US} past it: the position waits on it. How long
+   * it waited, and when it stopped waiting, go to the clock info.
+   */
+  private boolean holdsStuckTimestamp(AudioTimestampPoller audioTimestampPoller) {
+    if (!audioTimestampPoller.hasTimestamp() || audioTimestampPoller.isTimestampAdvancing()) {
+      // The device's timestamps advance again: the next one that doesn't is waited on. Only when a track's advanced before it stood still
+      // as long as a hold lasts: a frozen one advances too, later in its play. 5DATRWDH: 11 of 14 starts of a SHIELD's evening held 496
+      // ms on a timestamp that advanced minutes on, which cleared the skip, and dropped 10-36 frames catching up after each.
+      if (audioTimestampPoller.isTimestampAdvancing() && longestStuckLeadUs < MAX_TIMESTAMP_HOLD_US) {
+        isTimestampFreezeSeen = false;
+      }
+
+      isHoldReleased = false;
+      return false;
+    }
+
+    long leadUs = getPlaybackHeadPositionUs() - framesToDurationUs(audioTimestampPoller.getTimestampPositionFrames());
+    longestStuckLeadUs = Math.max(longestStuckLeadUs, leadUs);
+
+    // The device's timestamps stand still: the playhead goes
+    if (isTimestampFreezeSeen) {
+      if (!isHoldSkipped) {
+        isHoldSkipped = true;
+        clockInfo.holdSkips++;
+        clockInfo.totalHoldSkips++;
+      }
+
+      return false;
+    }
+
+    if (leadUs < MAX_TIMESTAMP_HOLD_US) {
+      clockInfo.longestHoldMs = Math.max(clockInfo.longestHoldMs, leadUs / 1000);
+      return true;
+    }
+
+    if (!isHoldReleased) {
+      isHoldReleased = true;
+      clockInfo.holdReleases++;
+      clockInfo.totalHoldReleases++;
+    }
+
+    return false;
   }
 
   private void maybeSampleSyncParams() {
     long playbackPositionUs = getPlaybackHeadPositionUs();
+    clockInfo.playheadMs = playbackPositionUs / 1000;
     if (playbackPositionUs == 0) {
       // The AudioTrack hasn't output anything yet.
       return;
@@ -472,9 +569,15 @@ import java.lang.reflect.Method;
 
     maybePollAndCheckTimestamp(systemTimeUs, playbackPositionUs);
     maybeUpdateLatency(systemTimeUs);
+    clockInfo.timestampState = Assertions.checkNotNull(audioTimestampPoller).getState();
+    clockInfo.latencyMs = latencyUs / 1000;
   }
 
   private void maybePollAndCheckTimestamp(long systemTimeUs, long playbackPositionUs) {
+    if (timestampsDisabled) {
+      return;
+    }
+
     AudioTimestampPoller audioTimestampPoller = Assertions.checkNotNull(this.audioTimestampPoller);
     if (!audioTimestampPoller.maybePollTimestamp(systemTimeUs)) {
       return;
@@ -484,6 +587,13 @@ import java.lang.reflect.Method;
     long audioTimestampSystemTimeUs = audioTimestampPoller.getTimestampSystemTimeUs();
     long audioTimestampPositionFrames = audioTimestampPoller.getTimestampPositionFrames();
     if (Math.abs(audioTimestampSystemTimeUs - systemTimeUs) > MAX_AUDIO_TIMESTAMP_OFFSET_US) {
+      // One that never advanced, gone stale: frozen (see #isTimestampFreezeSeen)
+      if (audioTimestampPoller.hasTimestamp() && !audioTimestampPoller.isTimestampAdvancing()) {
+        isTimestampFreezeSeen = true;
+      }
+
+      clockInfo.clockMismatches++;
+      clockInfo.totalClockMismatches++;
       listener.onSystemTimeUsMismatch(
           audioTimestampPositionFrames,
           audioTimestampSystemTimeUs,
@@ -492,6 +602,17 @@ import java.lang.reflect.Method;
       audioTimestampPoller.rejectTimestamp();
     } else if (Math.abs(framesToDurationUs(audioTimestampPositionFrames) - playbackPositionUs)
         > MAX_AUDIO_TIMESTAMP_OFFSET_US) {
+      // One that never advanced, left that far behind the playhead: frozen too. A frozen timestamp's position falls behind the playhead
+      // by the track's latency sooner than its time falls behind the clock, so this check rejects it first, and the poller's error
+      // state after it has no timestamp for the clock check to see. ZDE2XT95: ten SHIELD starts in a row, across two processes, each
+      // held 496 ms on its timestamp and dropped 9-44 frames, 1 rejection here then 10-11 on the clock, and none skipped the hold.
+      if (audioTimestampPoller.hasTimestamp() && !audioTimestampPoller.isTimestampAdvancing()
+          && framesToDurationUs(audioTimestampPositionFrames) < playbackPositionUs) {
+        isTimestampFreezeSeen = true;
+      }
+
+      clockInfo.framesMismatches++;
+      clockInfo.totalFramesMismatches++;
       listener.onPositionFramesMismatch(
           audioTimestampPositionFrames,
           audioTimestampSystemTimeUs,
@@ -523,6 +644,7 @@ import java.lang.reflect.Method;
         latencyUs = Math.max(latencyUs, 0);
         // Sanity check that the latency isn't too large.
         if (latencyUs > MAX_LATENCY_US) {
+          clockInfo.badLatencies++;
           listener.onInvalidLatency(latencyUs);
           latencyUs = 0;
         }

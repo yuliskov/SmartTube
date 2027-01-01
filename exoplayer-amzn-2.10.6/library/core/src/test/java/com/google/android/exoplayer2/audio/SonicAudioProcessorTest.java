@@ -20,6 +20,9 @@ import static org.junit.Assert.fail;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.google.android.exoplayer2.C;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Random;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -129,6 +132,35 @@ public final class SonicAudioProcessorTest {
       fail();
     } catch (AudioProcessor.UnhandledFormatException e) {
       // Expected.
+    }
+  }
+
+  /**
+   * MOD: the input Sonic still holds has given no output yet. Counted, the ratio went ahead of the
+   * speed by all of it: 2.3 in place of 2 after the first 10 buffers here.
+   */
+  @Test
+  public void testDurationIsScaledByTheInputProcessed() throws Exception {
+    sonicAudioProcessor.setSpeed(2f);
+    sonicAudioProcessor.configure(48000, 2, C.ENCODING_PCM_16BIT);
+    sonicAudioProcessor.flush();
+    Random random = new Random(1);
+
+    for (int i = 0; i < 50; i++) {
+      // 20 ms, as Opus's, of noise.
+      ByteBuffer input = ByteBuffer.allocateDirect(960 * 4).order(ByteOrder.nativeOrder());
+      while (input.hasRemaining()) {
+        input.putShort((short) (random.nextInt(20000) - 10000));
+      }
+      input.flip();
+      sonicAudioProcessor.queueInput(input);
+      sonicAudioProcessor.getOutput();
+
+      if (i >= 10) {
+        assertThat((double) sonicAudioProcessor.scaleDurationForSpeedup(1_000_000))
+            .isWithin(20_000)
+            .of(2_000_000);
+      }
     }
   }
 

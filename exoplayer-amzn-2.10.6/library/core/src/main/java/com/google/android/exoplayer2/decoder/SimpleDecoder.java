@@ -154,11 +154,22 @@ public abstract class SimpleDecoder<
       released = true;
       lock.notify();
     }
+    if (!waitsForThreadOnRelease()) {
+      return;
+    }
     try {
       decodeThread.join();
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
+  }
+
+  /**
+   * MOD: Whether {@link #release()} returns only once the decode thread has ended, which it does after the buffer it's decoding. A
+   * decoder that holds something of its own to release (e.g. a native one's) has to wait for it.
+   */
+  protected boolean waitsForThreadOnRelease() {
+    return true;
   }
 
   /**

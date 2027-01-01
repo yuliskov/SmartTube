@@ -450,6 +450,8 @@ import org.checkerframework.checker.nullness.compatqual.NullableType;
       return C.RESULT_NOTHING_READ;
     }
     maybeNotifyDownstreamFormat(track);
+    // MOD: the audio before the position isn't decoded
+    sampleQueues[track].skipAudioTo(lastSeekPositionUs);
     int result =
         sampleQueues[track].read(
             formatHolder, buffer, formatRequired, loadingFinished, lastSeekPositionUs);

@@ -404,6 +404,8 @@ public class DefaultLoadControl implements LoadControl {
       long bufferedDurationUs, float playbackSpeed, boolean rebuffering) {
     bufferedDurationUs = Util.getPlayoutDurationForMediaDuration(bufferedDurationUs, playbackSpeed);
     long minBufferDurationUs = rebuffering ? bufferForPlaybackAfterRebufferUs : bufferForPlaybackUs;
+    // MOD: what it was given and needs, for a start that doesn't play (see StartPlaybackCheck)
+    StartPlaybackCheck.onLoadControl(bufferedDurationUs, minBufferDurationUs);
     return minBufferDurationUs <= 0
         || bufferedDurationUs >= minBufferDurationUs
         || (!prioritizeTimeOverSizeThresholds

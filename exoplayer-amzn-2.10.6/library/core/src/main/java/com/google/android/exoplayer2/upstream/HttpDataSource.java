@@ -15,6 +15,7 @@
  */
 package com.google.android.exoplayer2.upstream;
 
+import android.net.Uri;
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
 import android.text.TextUtils;
@@ -302,6 +303,11 @@ public interface HttpDataSource extends DataSource {
      * An unmodifiable map of the response header fields and values.
      */
     public final Map<String, List<String>> headerFields;
+
+    /**
+     * MOD: the URI that answered, another than the request's after a redirect. Null when its source doesn't tell.
+     */
+    @Nullable public Uri answeredUri;
 
     /** @deprecated Use {@link #InvalidResponseCodeException(int, String, Map, DataSpec)}. */
     @Deprecated

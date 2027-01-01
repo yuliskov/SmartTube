@@ -28,6 +28,8 @@ public final class DefaultHttpDataSourceFactory extends BaseFactory {
   private final int connectTimeoutMillis;
   private final int readTimeoutMillis;
   private final boolean allowCrossProtocolRedirects;
+  // MOD: see #setSslSocketFactory
+  @Nullable private javax.net.ssl.SSLSocketFactory sslSocketFactory;
 
   /**
    * Constructs a DefaultHttpDataSourceFactory. Sets {@link
@@ -115,6 +117,15 @@ public final class DefaultHttpDataSourceFactory extends BaseFactory {
     if (listener != null) {
       dataSource.addTransferListener(listener);
     }
+    dataSource.setSslSocketFactory(sslSocketFactory);
     return dataSource;
+  }
+
+  /**
+   * MOD: the TLS sockets of its sources' HTTPS connections, null for the default ones (see DefaultHttpDataSource#setSslSocketFactory)
+   */
+  public DefaultHttpDataSourceFactory setSslSocketFactory(@Nullable javax.net.ssl.SSLSocketFactory sslSocketFactory) {
+    this.sslSocketFactory = sslSocketFactory;
+    return this;
   }
 }

@@ -149,9 +149,13 @@ public final class SonicAudioProcessor implements AudioProcessor {
    */
   public long scaleDurationForSpeedup(long duration) {
     if (outputBytes >= MIN_BYTES_FOR_SPEEDUP_CALCULATION) {
+      // MOD: backport from later ExoPlayer versions. The input Sonic still holds has given no output
+      // yet: counted, the ratio (and the position, the video frames' clock) jumped ahead by up to
+      // 35 ms with each buffer queued and stood still till the output caught up.
+      long processedInputBytes = inputBytes - Assertions.checkNotNull(sonic).getPendingInputBytes();
       return outputSampleRateHz == sampleRateHz
-          ? Util.scaleLargeTimestamp(duration, inputBytes, outputBytes)
-          : Util.scaleLargeTimestamp(duration, inputBytes * outputSampleRateHz,
+          ? Util.scaleLargeTimestamp(duration, processedInputBytes, outputBytes)
+          : Util.scaleLargeTimestamp(duration, processedInputBytes * outputSampleRateHz,
               outputBytes * sampleRateHz);
     } else {
       return (long) ((double) speed * duration);

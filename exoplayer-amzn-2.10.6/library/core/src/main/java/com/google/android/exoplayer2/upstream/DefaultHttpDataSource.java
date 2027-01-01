@@ -16,6 +16,7 @@
 package com.google.android.exoplayer2.upstream;
 
 import android.net.Uri;
+import android.os.SystemClock;
 import androidx.annotation.Nullable;
 import android.text.TextUtils;
 import com.google.android.exoplayer2.C;
@@ -68,6 +69,12 @@ public class DefaultHttpDataSource extends BaseDataSource implements HttpDataSou
   private static final int HTTP_STATUS_TEMPORARY_REDIRECT = 307;
   private static final int HTTP_STATUS_PERMANENT_REDIRECT = 308;
   private static final long MAX_BYTES_TO_DRAIN = 2048;
+  /**
+   * SmartTube fix: how long the last connect() on the thread took, -1 for none since it was taken (see #takeLastConnectMs). The
+   * diagnostics told only "connect and response" of this engine, so a slow connect and a server holding the request looked the same
+   * (DA5VWJ06, J6KE16NP, PEXG2QKG).
+   */
+  private static final ThreadLocal<Long> lastConnectMs = new ThreadLocal<>();
   private static final Pattern CONTENT_RANGE_HEADER =
       Pattern.compile("^bytes (\\d+)-(\\d+)/(\\d+)$");
   private static final AtomicReference<byte[]> skipBufferReference = new AtomicReference<>();
@@ -75,6 +82,8 @@ public class DefaultHttpDataSource extends BaseDataSource implements HttpDataSou
   private final boolean allowCrossProtocolRedirects;
   private final int connectTimeoutMillis;
   private final int readTimeoutMillis;
+  // MOD: the TLS sockets of its HTTPS connections, null for the default ones (see #setSslSocketFactory)
+  @Nullable private javax.net.ssl.SSLSocketFactory sslSocketFactory;
   private final String userAgent;
   private final @Nullable Predicate<String> contentTypePredicate;
   private final @Nullable RequestProperties defaultRequestProperties;
@@ -265,6 +274,14 @@ public class DefaultHttpDataSource extends BaseDataSource implements HttpDataSou
     return connection == null ? Collections.emptyMap() : connection.getHeaderFields();
   }
 
+  /**
+   * MOD: the TLS sockets of its HTTPS connections, null for the default ones. One instance for every source of a pool: the engine keeps
+   * a connection for the requests of the same one.
+   */
+  public void setSslSocketFactory(@Nullable javax.net.ssl.SSLSocketFactory sslSocketFactory) {
+    this.sslSocketFactory = sslSocketFactory;
+  }
+
   @Override
   public void setRequestProperty(String name, String value) {
     Assertions.checkNotNull(name);
@@ -309,9 +326,11 @@ public class DefaultHttpDataSource extends BaseDataSource implements HttpDataSou
     // Check for a valid response code.
     if (responseCode < 200 || responseCode > 299) {
       Map<String, List<String>> headers = connection.getHeaderFields();
+      Uri answeredUri = Uri.parse(connection.getURL().toString()); // MOD
       closeConnectionQuietly();
       InvalidResponseCodeException exception =
           new InvalidResponseCodeException(responseCode, responseMessage, headers, dataSpec);
+      exception.answeredUri = answeredUri; // MOD
       if (responseCode == 416) {
         exception.initCause(new DataSourceException(DataSourceException.POSITION_OUT_OF_RANGE));
       }
@@ -528,6 +547,10 @@ public class DefaultHttpDataSource extends BaseDataSource implements HttpDataSou
     HttpURLConnection connection = (HttpURLConnection) url.openConnection();
     // TODO: Exceptions on API 34 (maybe lowers too). Enable for old api or at least switch to Cronet on error
     //HttpURLConnection connection = NetworkHelpers.getHttpsURLConnection(url);
+    // MOD: the TLS sockets given (e.g. a handshake under a read timeout of its own, see the app's HandshakeTimeout)
+    if (sslSocketFactory != null && connection instanceof javax.net.ssl.HttpsURLConnection) {
+      ((javax.net.ssl.HttpsURLConnection) connection).setSSLSocketFactory(sslSocketFactory);
+    }
     connection.setConnectTimeout(connectTimeoutMillis);
     connection.setReadTimeout(readTimeoutMillis);
     if (defaultRequestProperties != null) {
@@ -565,16 +588,29 @@ public class DefaultHttpDataSource extends BaseDataSource implements HttpDataSou
     connection.setInstanceFollowRedirects(followRedirects);
     connection.setDoOutput(httpBody != null);
     connection.setRequestMethod(DataSpec.getStringForHttpMethod(httpMethod));
+    long connectStartMs = SystemClock.elapsedRealtime();
     if (httpBody != null) {
       connection.setFixedLengthStreamingMode(httpBody.length);
       connection.connect();
+      lastConnectMs.set(SystemClock.elapsedRealtime() - connectStartMs);
       OutputStream os = connection.getOutputStream();
       os.write(httpBody);
       os.close();
     } else {
       connection.connect();
+      lastConnectMs.set(SystemClock.elapsedRealtime() - connectStartMs);
     }
     return connection;
+  }
+
+  /**
+   * SmartTube fix: how long the last connect() of a request opened on this thread took (its lookup, TCP and TLS; near 0 for a connection
+   * kept alive), -1 for none. Taken once. Of the last redirect's request when there were redirects.
+   */
+  public static long takeLastConnectMs() {
+    Long connectMs = lastConnectMs.get();
+    lastConnectMs.remove();
+    return connectMs != null ? connectMs : -1;
   }
 
   /**

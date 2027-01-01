@@ -295,6 +295,8 @@ public class MediaCodecAudioRenderer extends MediaCodecRenderer implements Media
         playClearSamplesWithoutKeys,
         enableDecoderFallback,
         /* assumedMinimumCodecOperatingRate= */ 44100);
+    // MOD: the sound before a seek's position isn't played, whatever timestamps the decoder puts out (see MediaCodecRenderer)
+    setDecodeOnlyBeforeResetPosition(true);
     this.context = context.getApplicationContext();
     this.audioSink = audioSink;
     lastInputTimeUs = C.TIME_UNSET;
@@ -897,6 +899,11 @@ public class MediaCodecAudioRenderer extends MediaCodecRenderer implements Media
       mediaFormat.setInteger("ac4-is-sync", 1);
     }
     return mediaFormat;
+  }
+
+  /** The sink audio is output to. */
+  public AudioSink getAudioSink() {
+    return audioSink;
   }
 
   private void updateCurrentPosition() {

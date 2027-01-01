@@ -167,6 +167,73 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
 
   }
 
+  /**
+   * SmartTube fix: a MediaCodec error the in-place recovery couldn't fix (see {@code
+   * maybeRecoverFromCodecError}). Names the decoder and the format it was decoding, so the app can
+   * tell which track failed.
+   */
+  public static final class DecoderErrorException extends IllegalStateException {
+
+    /** The {@code C.TRACK_TYPE_*} of the renderer whose decoder failed. */
+    public final int trackType;
+
+    /** The name of the decoder that failed. */
+    public final String decoderName;
+
+    /** The format the decoder was decoding. Null if unknown. */
+    public final @Nullable Format format;
+
+    /* package */ DecoderErrorException(
+        int trackType,
+        String decoderName,
+        @Nullable Format format,
+        @Nullable String diagnosticInfo,
+        IllegalStateException cause) {
+      super(buildMessage(trackType, decoderName, format, diagnosticInfo), cause);
+      this.trackType = trackType;
+      this.decoderName = decoderName;
+      this.format = format;
+    }
+
+    /**
+     * E.g. "MediaCodec video decoder error (OMX.allwinner.video.decoder.vp9, vp9 3840x2160@60)".
+     */
+    @VisibleForTesting
+    /* package */ static String buildMessage(
+        int trackType, String decoderName, @Nullable Format format, @Nullable String diagnosticInfo) {
+      StringBuilder message = new StringBuilder("MediaCodec ");
+      if (trackType == C.TRACK_TYPE_VIDEO) {
+        message.append("video ");
+      } else if (trackType == C.TRACK_TYPE_AUDIO) {
+        message.append("audio ");
+      }
+      message.append("decoder error (").append(decoderName);
+      String codecs =
+          format == null ? null : format.codecs != null ? format.codecs : format.sampleMimeType;
+      if (codecs != null) {
+        message.append(", ").append(codecs);
+        if (format.width != Format.NO_VALUE && format.height != Format.NO_VALUE) {
+          message.append(' ').append(format.width).append('x').append(format.height);
+          if (format.frameRate != Format.NO_VALUE) {
+            message.append('@').append(Math.round(format.frameRate));
+          }
+        }
+        if (format.channelCount != Format.NO_VALUE) {
+          message.append(' ').append(format.channelCount).append("ch");
+        }
+        if (format.sampleRate != Format.NO_VALUE) {
+          message.append(' ').append(format.sampleRate).append("Hz");
+        }
+      }
+      message.append(')');
+      if (diagnosticInfo != null) {
+        message.append(": ").append(diagnosticInfo);
+      }
+      return message.toString();
+    }
+
+  }
+
   /** Indicates no codec operating rate should be set. */
   protected static final float CODEC_OPERATING_RATE_UNSET = -1;
 
@@ -324,6 +391,9 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
   private boolean codecNeedsDiscardToSpsWorkaround;
   private boolean codecNeedsFlushWorkaround;
   private boolean codecNeedsEosFlushWorkaround;
+  // MOD: backport from ExoPlayer 2.11.4 (#6671), see codecNeedsSosFlushWorkaround
+  private boolean codecNeedsSosFlushWorkaround;
+  private boolean codecHasOutputMediaFormat;
   private boolean codecNeedsEosOutputExceptionWorkaround;
   private boolean codecNeedsMonoChannelCountWorkaround;
   private boolean codecNeedsAdaptationWorkaroundBuffer;
@@ -355,6 +425,11 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
   private long lastCodecRecoveryMs = C.TIME_UNSET;
   private long lastBufferInStreamPresentationTimeUs;
   private long largestQueuedPresentationTimeUs;
+  // MOD: the position the renderer was last reset to (a seek's, an enable's), in the renderer's time, C.TIME_UNSET before the first.
+  // With isDecodeOnlyBeforeResetPosition, an output buffer before it is decode-only whatever its timestamp (see
+  // setDecodeOnlyBeforeResetPosition).
+  private long lastResetPositionUs = C.TIME_UNSET;
+  private boolean isDecodeOnlyBeforeResetPosition;
   private boolean inputStreamEnded;
   private boolean outputStreamEnded;
   private boolean waitingForKeys;
@@ -574,13 +649,30 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     decoderCounters = new DecoderCounters();
   }
 
+  /**
+   * MOD: Output buffers before the position the renderer was last reset to are decode-only too, not only those whose timestamps are
+   * the ones queued as decode-only (as Media3's MediaCodecRenderer does, which compares with the reset position alone). A decoder that
+   * puts out other timestamps than it was given leaves them all played: 98JSRGK2, an Android 16 tablet (c2.android.opus.decoder), played
+   * the sound of every resume from its segment's start (0:40.0 for a resume to 0:43.6), and the first frame waited 2.5-7.0 s for the
+   * clock; no other device did.
+   */
+  protected final void setDecodeOnlyBeforeResetPosition(boolean enabled) {
+    isDecodeOnlyBeforeResetPosition = enabled;
+  }
+
   @Override
   protected void onPositionReset(long positionUs, boolean joining) throws ExoPlaybackException {
     log.i("onPositionReset: "+ positionUs + ", joining: " + joining);
+    lastResetPositionUs = positionUs;
     inputStreamEnded = false;
     outputStreamEnded = false;
     flushOrReinitializeCodec();
     formatQueue.clear();
+  }
+
+  /** MOD: The playback speed, 1 for the normal one (see {@link #setOperatingRate(float)}). */
+  protected final float getRendererOperatingRate() {
+    return rendererOperatingRate;
   }
 
   @Override
@@ -618,6 +710,7 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     availableCodecInfos = null;
     codecInfo = null;
     codecFormat = null;
+    codecHasOutputMediaFormat = false; // MOD: backport from ExoPlayer 2.11.4 (#6671)
     resetInputBuffer();
     resetOutputBuffer();
     resetCodecBuffers();
@@ -632,7 +725,11 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
         try {
           codec.stop();
         } finally {
-          codec.release();
+          try {
+            codec.release();
+          } finally {
+            onCodecReleased(); // MOD: see VideoDecoderCounts
+          }
         }
       }
     } finally {
@@ -680,7 +777,9 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
       TraceUtil.beginSection("drainAndFeed");
       try {
         while (drainOutputBuffer(positionUs, elapsedRealtimeUs)) {}
-        while (feedInputBuffer() && shouldContinueFeeding(drainStartTimeMs)) {}
+        while (shouldFeedInput(positionUs)
+            && feedInputBuffer()
+            && shouldContinueFeeding(drainStartTimeMs)) {}
       } catch (IllegalStateException e) {
         // SmartTube fix: a native MediaCodec error would otherwise propagate as
         // TYPE_UNEXPECTED. Try to recover in place; only surface a (typed) error if that fails.
@@ -746,8 +845,8 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
 
   /**
    * Wraps a MediaCodec {@link IllegalStateException} (which normally carries a {@code null} message)
-   * with the decoder name and, when available, the codec's diagnostic info, and reports it as an
-   * {@code UNEXPECTED} error.
+   * in a {@link DecoderErrorException} with the track type, the decoder name, the format and, when
+   * available, the codec's diagnostic info, and reports it as an {@code UNEXPECTED} error.
    *
    * <p>We deliberately do NOT use {@link ExoPlaybackException#createForRenderer} here. A
    * {@code TYPE_RENDERER} video error routes into the app's ErrorFixerController, which reacts by
@@ -757,10 +856,11 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
    * one so it's no longer reported as "Unexpected playback error null".
    */
   private ExoPlaybackException createDecoderException(IllegalStateException error) {
-    String diagnosticInfo = getCodecDiagnosticInfo(error);
-    String message = "MediaCodec decoder error (" + codecName + ")"
-        + (diagnosticInfo != null ? ": " + diagnosticInfo : "");
-    return ExoPlaybackException.createForUnexpected(new IllegalStateException(message, error));
+    // The codec format is gone when the error came from re-initializing a released codec
+    Format format = codecFormat != null ? codecFormat : inputFormat;
+    return ExoPlaybackException.createForUnexpected(
+        new DecoderErrorException(
+            getTrackType(), codecName, format, getCodecDiagnosticInfo(error), error));
   }
 
   private static String getCodecDiagnosticInfo(IllegalStateException error) {
@@ -819,6 +919,7 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     }
     if (codecDrainAction == DRAIN_ACTION_REINITIALIZE
         || codecNeedsFlushWorkaround
+        || (codecNeedsSosFlushWorkaround && !codecHasOutputMediaFormat) // MOD: 2.11.4 backport
         || (codecNeedsEosFlushWorkaround && codecReceivedEos)) {
       releaseCodec();
       return true;
@@ -895,13 +996,27 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
           DecoderInitializationException.NO_SUITABLE_DECODER_ERROR);
     }
 
+    MediaCodecInfo preferredCodecInfo = availableCodecInfos.peekFirst();
     while (codec == null) {
       MediaCodecInfo codecInfo = availableCodecInfos.peekFirst();
       if (!shouldInitCodec(codecInfo)) {
         return;
       }
       try {
-        initCodec(codecInfo, crypto);
+        try {
+          initCodec(codecInfo, crypto);
+        } catch (Exception e) {
+          // MOD: backport from ExoPlayer 2.17.0 (#8696). Creating the preferred decoder can fail
+          // briefly on some devices, e.g. when a surface moves from a secure codec to another one.
+          // With decoder fallback off it is the only decoder, so one failure was a player error.
+          if (codecInfo == preferredCodecInfo) {
+            Log.w(TAG, "Preferred decoder instantiation failed. Sleeping for 50ms then retrying.");
+            Thread.sleep(/* millis= */ 50);
+            initCodec(codecInfo, crypto);
+          } else {
+            throw e;
+          }
+        }
       } catch (Exception e) {
         Log.w(TAG, "Failed to initialize decoder: " + codecInfo, e);
         // This codec failed to initialize, so fall back to the next codec in the list (if any). We
@@ -950,11 +1065,29 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     return codecInfos;
   }
 
+  /** MOD: the codec named codecName is there from now (see VideoDecoderCounts). */
+  private void onCodecMade() {
+    if (getTrackType() == C.TRACK_TYPE_VIDEO) {
+      VideoDecoderCounts.onMade(codecName);
+    }
+  }
+
+  /** MOD: and gone (see VideoDecoderCounts). */
+  private void onCodecReleased() {
+    if (getTrackType() == C.TRACK_TYPE_VIDEO) {
+      VideoDecoderCounts.onReleased(codecName);
+    }
+  }
+
   private void initCodec(MediaCodecInfo codecInfo, MediaCrypto crypto) throws Exception {
     long codecInitializingTimestamp;
+    // MOD: the init split into its calls (see CodecInitTimes)
+    long codecCreatedTimestamp;
+    long codecConfiguredTimestamp;
     long codecInitializedTimestamp;
     MediaCodec codec = null;
-    String codecName = codecInfo.name;
+    // SmartTube fix: sets the field (a local used to shadow it), so errors and logs name the decoder
+    codecName = codecInfo.name;
 
     float codecOperatingRate =
         Util.SDK_INT < 23
@@ -967,10 +1100,13 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
       codecInitializingTimestamp = SystemClock.elapsedRealtime();
       TraceUtil.beginSection("createCodec:" + codecName);
       codec = MediaCodec.createByCodecName(codecName);
+      onCodecMade(); // MOD: see VideoDecoderCounts
       TraceUtil.endSection();
+      codecCreatedTimestamp = SystemClock.elapsedRealtime();
       TraceUtil.beginSection("configureCodec");
       configureCodec(codecInfo, codec, inputFormat, crypto, codecOperatingRate);
       TraceUtil.endSection();
+      codecConfiguredTimestamp = SystemClock.elapsedRealtime();
       TraceUtil.beginSection("startCodec");
       codec.start();
       TraceUtil.endSection();
@@ -979,7 +1115,11 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     } catch (Exception e) {
       if (codec != null) {
         resetCodecBuffers();
-        codec.release();
+        try {
+          codec.release();
+        } finally {
+          onCodecReleased(); // MOD: see VideoDecoderCounts
+        }
       }
       throw e;
     }
@@ -992,6 +1132,7 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     codecNeedsReconfigureWorkaround = codecNeedsReconfigureWorkaround(codecName);
     codecNeedsDiscardToSpsWorkaround = codecNeedsDiscardToSpsWorkaround(codecName, codecFormat);
     codecNeedsFlushWorkaround = codecNeedsFlushWorkaround(codecName);
+    codecNeedsSosFlushWorkaround = codecNeedsSosFlushWorkaround(codecName); // MOD: 2.11.4 backport
     codecNeedsEosFlushWorkaround = codecNeedsEosFlushWorkaround(codecName);
     codecNeedsEosOutputExceptionWorkaround = codecNeedsEosOutputExceptionWorkaround(codecName);
     codecNeedsMonoChannelCountWorkaround =
@@ -1018,8 +1159,36 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     waitingForFirstSyncSample = true;
 
     decoderCounters.decoderInitCount++;
+    // MOD: which of its calls the init waited for (see CodecInitTimes)
+    CodecInitTimes.onInit(
+        getTrackType(),
+        codecCreatedTimestamp - codecInitializingTimestamp,
+        codecConfiguredTimestamp - codecCreatedTimestamp,
+        codecInitializedTimestamp - codecConfiguredTimestamp);
     long elapsed = codecInitializedTimestamp - codecInitializingTimestamp;
     onCodecInitialized(codecName, codecInitializedTimestamp, elapsed);
+  }
+
+  /**
+   * SmartTube fix: whether the codec is given another input buffer now. A subclass holds input back
+   * when the codec has enough to go on (see MediaCodecVideoRenderer's tunneling): what isn't given
+   * stays in the stream, where it keeps the renderer ready. True by default.
+   *
+   * @param positionUs The current playback position, as passed to {@link #render(long, long)}.
+   */
+  protected boolean shouldFeedInput(long positionUs) {
+    return true;
+  }
+
+  /**
+   * MOD: whether the sample is left out, not given to the codec (as {@code
+   * shouldDiscardDecoderInputBuffer} of later ExoPlayer versions). Only for one no other sample is
+   * decoded from. False by default. Not asked of an encrypted sample, nor of the first of a format.
+   *
+   * @param buffer The sample, its data from 0 to its position.
+   */
+  protected boolean shouldDropInputBuffer(DecoderInputBuffer buffer) {
+    return false;
   }
 
   private boolean shouldContinueFeeding(long drainStartTimeMs) {
@@ -1231,6 +1400,15 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
       }
       codecNeedsDiscardToSpsWorkaround = false;
     }
+    // MOD: see shouldDropInputBuffer. Not one that carries the codec's reconfiguration data.
+    if (!bufferEncrypted
+        && !waitingForFirstSampleInFormat
+        && codecReconfigurationState != RECONFIGURATION_STATE_QUEUE_PENDING
+        && shouldDropInputBuffer(buffer)) {
+      buffer.clear();
+      decoderCounters.skippedInputBufferCount++;
+      return true;
+    }
     try {
       long presentationTimeUs = buffer.timeUs;
       if (buffer.isDecodeOnly()) {
@@ -1332,6 +1510,11 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     }
 
     if (codec == null) {
+      // MOD: as later ExoPlayer versions do (legacyKeepAvailableCodecInfosWithoutCodec): the codec list
+      // belongs to the old format. maybeInitCodecWithFallback fills it and returns without a codec while
+      // shouldInitCodec is false (no surface), so a list made for a VP9 format played behind the screen
+      // configured the next AVC format on the VP9 decoder.
+      availableCodecInfos = null;
       maybeInitCodec();
       return;
     }
@@ -1625,7 +1808,8 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
         outputBuffer.position(outputBufferInfo.offset);
         outputBuffer.limit(outputBufferInfo.offset + outputBufferInfo.size);
       }
-      isDecodeOnlyOutputBuffer = isDecodeOnlyBuffer(outputBufferInfo.presentationTimeUs);
+      isDecodeOnlyOutputBuffer = isDecodeOnlyBuffer(outputBufferInfo.presentationTimeUs)
+          || isBeforeResetPosition(outputBufferInfo.presentationTimeUs);
       isLastOutputBuffer =
           lastBufferInStreamPresentationTimeUs == outputBufferInfo.presentationTimeUs;
       updateOutputFormatForTime(outputBufferInfo.presentationTimeUs);
@@ -1686,6 +1870,7 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
    * Processes a new output format.
    */
   private void processOutputFormat() throws ExoPlaybackException {
+    codecHasOutputMediaFormat = true; // MOD: backport from ExoPlayer 2.11.4 (#6671)
     MediaFormat format = codec.getOutputFormat();
     if (codecAdaptationWorkaroundMode != ADAPTATION_WORKAROUND_MODE_NEVER
         && format.getInteger(MediaFormat.KEY_WIDTH) == ADAPTATION_WORKAROUND_SLICE_WIDTH_HEIGHT
@@ -1828,6 +2013,15 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     codecDrainAction = DRAIN_ACTION_NONE;
   }
 
+  /**
+   * MOD: see setDecodeOnlyBeforeResetPosition
+   */
+  private boolean isBeforeResetPosition(long presentationTimeUs) {
+    return isDecodeOnlyBeforeResetPosition
+        && lastResetPositionUs != C.TIME_UNSET
+        && presentationTimeUs < lastResetPositionUs;
+  }
+
   private boolean isDecodeOnlyBuffer(long presentationTimeUs) {
     // We avoid using decodeOnlyPresentationTimestamps.remove(presentationTimeUs) because it would
     // box presentationTimeUs, creating a Long object that would need to be garbage collected.
@@ -1961,6 +2155,24 @@ public abstract class MediaCodecRenderer extends BaseRenderer {
     return (Util.SDK_INT <= 25 && "OMX.rk.video_decoder.avc".equals(name))
         || (Util.SDK_INT <= 17 && "OMX.allwinner.video.decoder.avc".equals(name))
         || ("Amazon".equals(Util.MANUFACTURER) && "AFTS".equals(Util.MODEL) && codecInfo.secure);
+  }
+
+  /**
+   * MOD: backport from ExoPlayer 2.11.4 (#6671). Returns whether the decoder is known to behave
+   * incorrectly if flushed prior to having output a {@link MediaFormat}.
+   *
+   * <p>If true is returned, the renderer will work around the issue by instantiating a new decoder
+   * when this case occurs. On Android 10 the stock AAC decoder flushed this way (a seek shortly
+   * after playback starts) can then decode slower than real time.
+   *
+   * <p>See [Internal: b/141097367].
+   *
+   * @param name The name of the decoder.
+   * @return True if the decoder is known to behave incorrectly if flushed prior to having output a
+   *     {@link MediaFormat}. False otherwise.
+   */
+  private static boolean codecNeedsSosFlushWorkaround(String name) {
+    return Util.SDK_INT == 29 && "c2.android.aac.decoder".equals(name);
   }
 
   /**

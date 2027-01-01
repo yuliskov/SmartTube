@@ -34,6 +34,17 @@ import com.google.android.exoplayer2.util.Util;
  */
 public final class VideoFrameReleaseTimeHelper {
 
+  /**
+   * MOD: whether the vsync is sampled again when the display's refresh rate changes (see
+   * DefaultDisplayListener#onDisplayChanged). Off, as the stock player: the app turns it on with its auto frame rate.
+   */
+  private static volatile boolean resampleOnRefreshRateChange;
+
+  /** MOD: see {@link #resampleOnRefreshRateChange}. */
+  public static void setResampleOnRefreshRateChange(boolean resample) {
+    resampleOnRefreshRateChange = resample;
+  }
+
   private static final long CHOREOGRAPHER_SAMPLE_DELAY_MILLIS = 500;
   private static final long MAX_ALLOWED_DRIFT_NS = 20000000;
 
@@ -256,12 +267,21 @@ public final class VideoFrameReleaseTimeHelper {
     @Override
     public void onDisplayChanged(int displayId) {
       if (displayId == Display.DEFAULT_DISPLAY) {
+        long previousVsyncDurationNs = vsyncDurationNs;
         // MOD: swallow an exception
         try {
           updateDefaultDisplayRefreshRateParams();
         } catch (IllegalStateException e) {
           // IllegalStateException: Unable to locate mode -1
           e.printStackTrace();
+        }
+        // MOD: the vsync sampled before a refresh rate switch (up to 500 ms before) is of the old
+        // rate: frames were snapped to vsyncs the display didn't have until the next sample, and
+        // some shown a vsync early or late. Sampled again at the next vsync, only when the refresh
+        // rate changed: the display changes for other reasons too (e.g. HDR, brightness), and then
+        // nothing differs from before.
+        if (resampleOnRefreshRateChange && vsyncDurationNs != previousVsyncDurationNs) {
+          vsyncSampler.resample();
         }
       }
     }
@@ -280,6 +300,7 @@ public final class VideoFrameReleaseTimeHelper {
     private static final int CREATE_CHOREOGRAPHER = 0;
     private static final int MSG_ADD_OBSERVER = 1;
     private static final int MSG_REMOVE_OBSERVER = 2;
+    private static final int MSG_RESAMPLE = 3;
 
     private static final VSyncSampler INSTANCE = new VSyncSampler();
 
@@ -316,6 +337,14 @@ public final class VideoFrameReleaseTimeHelper {
       handler.sendEmptyMessage(MSG_REMOVE_OBSERVER);
     }
 
+    /**
+     * MOD: samples the next vsync at once, e.g. when the display's refresh rate changed. The last
+     * sample is kept till then.
+     */
+    public void resample() {
+      handler.sendEmptyMessage(MSG_RESAMPLE);
+    }
+
     @Override
     public void doFrame(long vsyncTimeNs) {
       sampledVsyncTimeNs = vsyncTimeNs;
@@ -337,6 +366,10 @@ public final class VideoFrameReleaseTimeHelper {
           removeObserverInternal();
           return true;
         }
+        case MSG_RESAMPLE: {
+          resampleInternal();
+          return true;
+        }
         default: {
           return false;
         }
@@ -350,6 +383,17 @@ public final class VideoFrameReleaseTimeHelper {
     private void addObserverInternal() {
       observerCount++;
       if (observerCount == 1) {
+        choreographer.postFrameCallback(this);
+      }
+    }
+
+    /**
+     * MOD: samples at the next vsync instead of up to 500 ms later. The last sample stays till then
+     * (as it would have), so no frame goes without a vsync to snap to meanwhile.
+     */
+    private void resampleInternal() {
+      if (observerCount > 0) {
+        choreographer.removeFrameCallback(this);
         choreographer.postFrameCallback(this);
       }
     }

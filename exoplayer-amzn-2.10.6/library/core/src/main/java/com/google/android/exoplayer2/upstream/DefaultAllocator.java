@@ -171,6 +171,14 @@ public final class DefaultAllocator implements Allocator {
     return allocatedCount * individualAllocationSize;
   }
 
+  /**
+   * MOD: the bytes of the allocations released and kept for the next ones (see {@link #trim()}): held as the allocated ones are,
+   * e.g. for the app's count of what its heap holds.
+   */
+  public synchronized int getTotalBytesPooled() {
+    return availableCount * individualAllocationSize;
+  }
+
   @Override
   public int getIndividualAllocationLength() {
     return individualAllocationSize;
