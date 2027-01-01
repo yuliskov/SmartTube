@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Tonen in YouTube cast-lijst (DIAL)</string>
     <string name="live_edge">Niet achterlopen op de livestream</string>
     <string name="player_quick_skip_chapters">Volgende aflevering met de knop Omhoog</string>
+    <string name="card_size">Kaartgrootte</string>
+    <string name="card_size_small">Klein</string>
+    <string name="card_size_medium">Gemiddeld</string>
+    <string name="card_size_large">Groot</string>
     <plurals name="hours">
         <item quantity="one">%s uur</item>
         <item quantity="other">%s uur</item>

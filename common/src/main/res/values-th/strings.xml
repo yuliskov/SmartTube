@@ -755,6 +755,10 @@
     <string name="prefer_sabr_live_desc">สตรีมสด SABR แบบทดลอง เปิดใช้เฉพาะเมื่อมีปัญหากับสตรีมสดปกติ</string>
     <string name="live_edge">ไม่ตามหลังสตรีมสด</string>
     <string name="player_quick_skip_chapters">ตอนถัดไปด้วยปุ่มขึ้น</string>
+    <string name="card_size">ขนาดการ์ด</string>
+    <string name="card_size_small">เล็ก</string>
+    <string name="card_size_medium">กลาง</string>
+    <string name="card_size_large">ใหญ่</string>
     <plurals name="hours">
         <item quantity="other">%s ชั่วโมง</item>
     </plurals>

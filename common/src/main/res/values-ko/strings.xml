@@ -755,6 +755,10 @@
     <string name="remote_control_dial">YouTube 전송 목록에 표시 (DIAL)</string>
     <string name="live_edge">생방송에 뒤처지지 않기</string>
     <string name="player_quick_skip_chapters">위쪽 버튼으로 다음 에피소드</string>
+    <string name="card_size">카드 크기</string>
+    <string name="card_size_small">작게</string>
+    <string name="card_size_medium">중간</string>
+    <string name="card_size_large">크게</string>
     <plurals name="hours">
         <item quantity="other">%s 시간</item>
     </plurals>

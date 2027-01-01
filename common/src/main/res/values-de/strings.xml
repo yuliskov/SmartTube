@@ -755,6 +755,10 @@
     <string name="remote_control_dial">In der YouTube-Cast-Liste anzeigen (DIAL)</string>
     <string name="live_edge">Nicht hinter dem Livestream zurückfallen</string>
     <string name="player_quick_skip_chapters">Nächste Folge mit der Hoch-Taste</string>
+    <string name="card_size">Kartengröße</string>
+    <string name="card_size_small">Klein</string>
+    <string name="card_size_medium">Mittel</string>
+    <string name="card_size_large">Groß</string>
     <plurals name="hours">
         <item quantity="one">%s Stunde</item>
         <item quantity="other">%s Stunden</item>

@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Vis i YouTube-castlisten (DIAL)</string>
     <string name="live_edge">Hold trit med livestreamen</string>
     <string name="player_quick_skip_chapters">Næste afsnit med knappen Op</string>
+    <string name="card_size">Kortstørrelse</string>
+    <string name="card_size_small">Lille</string>
+    <string name="card_size_medium">Mellem</string>
+    <string name="card_size_large">Stor</string>
     <plurals name="hours">
         <item quantity="one">%s time</item>
         <item quantity="other">%s timer</item>

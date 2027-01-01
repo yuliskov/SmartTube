@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Tampilkan di daftar transmisi YouTube (DIAL)</string>
     <string name="live_edge">Jangan tertinggal dari siaran langsung</string>
     <string name="player_quick_skip_chapters">Episode berikutnya dengan tombol Atas</string>
+    <string name="card_size">Ukuran kartu</string>
+    <string name="card_size_small">Kecil</string>
+    <string name="card_size_medium">Sedang</string>
+    <string name="card_size_large">Besar</string>
     <plurals name="hours">
         <item quantity="other">%s jam</item>
     </plurals>

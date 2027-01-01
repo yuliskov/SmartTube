@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Shfaq në listën e transmetimit të YouTube (DIAL)</string>
     <string name="live_edge">Mos mbetu pas transmetimit live</string>
     <string name="player_quick_skip_chapters">Episodi tjetër me butonin Lart</string>
+    <string name="card_size">Madhësia e skedave</string>
+    <string name="card_size_small">E vogël</string>
+    <string name="card_size_medium">Mesatare</string>
+    <string name="card_size_large">E madhe</string>
     <plurals name="hours">
         <item quantity="one">%s orë</item>
         <item quantity="other">%s orë</item>

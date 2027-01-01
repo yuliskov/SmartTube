@@ -758,6 +758,10 @@
     <string name="remote_control_dial">Показывать в списке трансляции YouTube (DIAL)</string>
     <string name="live_edge">Не отставать от прямого эфира</string>
     <string name="player_quick_skip_chapters">Следующий эпизод по кнопке Вверх</string>
+    <string name="card_size">Размер карточек</string>
+    <string name="card_size_small">Маленький</string>
+    <string name="card_size_medium">Средний</string>
+    <string name="card_size_large">Большой</string>
     <plurals name="hours">
         <item quantity="one">%s час</item>
         <item quantity="few">%s часа</item>

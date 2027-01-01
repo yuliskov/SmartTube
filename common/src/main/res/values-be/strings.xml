@@ -755,6 +755,10 @@
     <string name="prefer_sabr_live_desc">Эксперыментальныя прамыя трансляцыі SABR. Уключайце толькі, калі ў вас узнікаюць праблемы са звычайнымі прамымі трансляцыямі.</string>
     <string name="live_edge">Не адставаць ад прамой трансляцыі</string>
     <string name="player_quick_skip_chapters">Пераходзіць да наступнага раздзела кнопкай уверх</string>
+    <string name="card_size">Памер картак</string>
+    <string name="card_size_small">Малы</string>
+    <string name="card_size_medium">Сярэдні</string>
+    <string name="card_size_large">Вялікі</string>
     <plurals name="hours">
         <item quantity="one">%s гадзіна</item>
         <item quantity="few">%s гадзіны</item>

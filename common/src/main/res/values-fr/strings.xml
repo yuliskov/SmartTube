@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Afficher dans la liste de diffusion YouTube (DIAL)</string>
     <string name="live_edge">Ne pas prendre de retard sur le direct</string>
     <string name="player_quick_skip_chapters">Épisode suivant avec le bouton Haut</string>
+    <string name="card_size">Taille des tuiles</string>
+    <string name="card_size_small">Petite</string>
+    <string name="card_size_medium">Moyenne</string>
+    <string name="card_size_large">Grande</string>
     <plurals name="hours">
         <item quantity="one">%s heure</item>
         <item quantity="other">%s heures</item>

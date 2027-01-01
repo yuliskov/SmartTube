@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Mostrar en la lista de transmisión de YouTube (DIAL)</string>
     <string name="live_edge">No quedarse atrás de la transmisión en vivo</string>
     <string name="player_quick_skip_chapters">Siguiente episodio con el botón Arriba</string>
+    <string name="card_size">Tamaño de las tarjetas</string>
+    <string name="card_size_small">Pequeño</string>
+    <string name="card_size_medium">Mediano</string>
+    <string name="card_size_large">Grande</string>
     <plurals name="hours">
         <item quantity="one">%s hora</item>
         <item quantity="other">%s horas</item>

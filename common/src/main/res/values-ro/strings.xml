@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Afișează în lista de proiectare YouTube (DIAL)</string>
     <string name="live_edge">Nu rămâne în urma transmisiunii live</string>
     <string name="player_quick_skip_chapters">Episodul următor cu butonul Sus</string>
+    <string name="card_size">Dimensiunea cardurilor</string>
+    <string name="card_size_small">Mică</string>
+    <string name="card_size_medium">Medie</string>
+    <string name="card_size_large">Mare</string>
     <plurals name="hours">
         <item quantity="one">%s oră</item>
         <item quantity="few">%s ore</item>

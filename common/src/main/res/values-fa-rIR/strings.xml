@@ -755,6 +755,10 @@
     <string name="remote_control_dial">نمایش در فهرست پخش یوتیوب (DIAL)</string>
     <string name="live_edge">عقب نماندن از پخش زنده</string>
     <string name="player_quick_skip_chapters">قسمت بعدی با دکمه بالا</string>
+    <string name="card_size">اندازه کارت‌ها</string>
+    <string name="card_size_small">کوچک</string>
+    <string name="card_size_medium">متوسط</string>
+    <string name="card_size_large">بزرگ</string>
     <plurals name="hours">
         <item quantity="one">%s ساعت</item>
         <item quantity="other">%s ساعت</item>

@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Megjelenítés a YouTube-casting listában (DIAL)</string>
     <string name="live_edge">Ne maradjon le az élő közvetítéstől</string>
     <string name="player_quick_skip_chapters">Következő epizód a Fel gombbal</string>
+    <string name="card_size">Kártyaméret</string>
+    <string name="card_size_small">Kicsi</string>
+    <string name="card_size_medium">Közepes</string>
+    <string name="card_size_large">Nagy</string>
     <plurals name="hours">
         <item quantity="one">%s óra</item>
         <item quantity="other">%s óra</item>

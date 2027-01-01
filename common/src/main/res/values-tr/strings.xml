@@ -755,6 +755,10 @@
     <string name="remote_control_dial">YouTube yayın listesinde göster (DIAL)</string>
     <string name="live_edge">Canlı yayından geri kalmama</string>
     <string name="player_quick_skip_chapters">Yukarı tuşuyla sonraki bölüm</string>
+    <string name="card_size">Kart boyutu</string>
+    <string name="card_size_small">Küçük</string>
+    <string name="card_size_medium">Orta</string>
+    <string name="card_size_large">Büyük</string>
     <plurals name="hours">
         <item quantity="one">%s saat</item>
         <item quantity="other">%s saat</item>

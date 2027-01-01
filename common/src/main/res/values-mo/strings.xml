@@ -755,6 +755,10 @@
     <string name="prefer_sabr_live_desc">Transmisiuni live SABR experimentale. Activați doar dacă aveți probleme cu transmisiunile live obișnuite.</string>
     <string name="live_edge">Nu rămâne în urma transmisiunii live</string>
     <string name="player_quick_skip_chapters">Episodul următor cu butonul Sus</string>
+    <string name="card_size">Dimensiunea cardurilor</string>
+    <string name="card_size_small">Mică</string>
+    <string name="card_size_medium">Medie</string>
+    <string name="card_size_large">Mare</string>
     <plurals name="hours">
         <item quantity="one">%s oră</item>
         <item quantity="other">%s de ore</item>

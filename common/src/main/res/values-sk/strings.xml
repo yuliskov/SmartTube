@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Zobraziť v zozname zariadení na prenos YouTube (DIAL)</string>
     <string name="live_edge">Nezaostávať za živým vysielaním</string>
     <string name="player_quick_skip_chapters">Ďalšia epizóda tlačidlom Hore</string>
+    <string name="card_size">Veľkosť kariet</string>
+    <string name="card_size_small">Malá</string>
+    <string name="card_size_medium">Stredná</string>
+    <string name="card_size_large">Veľká</string>
     <plurals name="hours">
         <item quantity="one">%s hodina</item>
         <item quantity="few">%s hodiny</item>

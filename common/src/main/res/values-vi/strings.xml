@@ -755,6 +755,10 @@
     <string name="remote_control_dial">Hiển thị trong danh sách truyền của YouTube (DIAL)</string>
     <string name="live_edge">Không bị chậm so với phát trực tiếp</string>
     <string name="player_quick_skip_chapters">Tập tiếp theo bằng nút Lên</string>
+    <string name="card_size">Kích thước thẻ</string>
+    <string name="card_size_small">Nhỏ</string>
+    <string name="card_size_medium">Trung bình</string>
+    <string name="card_size_large">Lớn</string>
     <plurals name="hours">
         <item quantity="other">%s giờ</item>
     </plurals>

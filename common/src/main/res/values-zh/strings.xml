@@ -756,6 +756,10 @@
     <string name="remote_control_dial">在 YouTube 投射列表中显示 (DIAL)</string>
     <string name="live_edge">不落后于直播</string>
     <string name="player_quick_skip_chapters">按向上键播放下一集</string>
+    <string name="card_size">卡片大小</string>
+    <string name="card_size_small">小</string>
+    <string name="card_size_medium">中</string>
+    <string name="card_size_large">大</string>
     <plurals name="hours">
         <item quantity="other">%s 小时</item>
     </plurals>
