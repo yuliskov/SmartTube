@@ -744,6 +744,8 @@
     <string name="app_backup_desc">注意：備份檔案將以 zip 格式建立。</string>
     <string name="app_restore_desc">注意：備份的 zip 壓縮檔需手動複製到此資料夾，或在檔案管理員中使用「開啟方式」選項。</string>
     <string name="remove_from_search_history">從搜尋紀錄中移除</string>
+    <string name="vpn_proxy_fallback">VPN 代理故障備援</string>
+    <string name="vpn_proxy_fallback_desc">本機代理在 HTTPS 交握前異常中斷時，僅透過原 VPN 重試一次。啟用後請重新啟動應用程式。</string>
     <string name="enable_conscrypt">啟用 Conscrypt</string>
     <string name="enable_conscrypt_desc">改進某些裝置 HTTPS、TLS 和 VPN 的相容性，但偶爾可能會導致播放問題或降低網路效能</string>
     <string name="comments_disabled">此影片已關閉留言</string>
