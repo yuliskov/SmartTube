@@ -837,8 +837,7 @@ public class PlayerUIController extends BasePlayerController {
         }
 
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            getController(SuggestionsController.class).onNextChapter();
-            return true; // hide ui
+            return getController(SuggestionsController.class).onNextChapter(false);
         }
 
         return false;
