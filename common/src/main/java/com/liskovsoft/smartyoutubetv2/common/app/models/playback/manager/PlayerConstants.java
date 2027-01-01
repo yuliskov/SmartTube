@@ -22,6 +22,7 @@ public interface PlayerConstants {
     int BUFFER_MEDIUM = 0;
     int BUFFER_HIGH = 1;
     int BUFFER_HIGHEST = 2;
+    int BUFFER_AHEAD = 4;
     int RESIZE_MODE_DEFAULT = AspectRatioFrameLayout.RESIZE_MODE_FIT;
     int RESIZE_MODE_FIT_WIDTH = AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH;
     int RESIZE_MODE_FIT_HEIGHT = AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT;

@@ -120,6 +120,23 @@ public class ExoPlayerInitializer {
         baseBuilder.setBackBuffer(0, true);
 
         switch (mPlayerData.getVideoBufferType()) {
+            case PlayerData.BUFFER_AHEAD:
+                // Buffer as far ahead as memory allows so a paused video keeps
+                // loading on a limited-bandwidth connection instead of stopping
+                // after ~100 seconds. ExoPlayer keeps loading while paused
+                // until maxBufferMs or the target buffer bytes is reached.
+                // prioritizeTimeOverSizeThresholds stays false on purpose:
+                // the byte cap (a quarter of device RAM) is what keeps a long
+                // episode from exhausting memory, since buffered media lives
+                // in RAM, not on disk. YouTube/SABR segment pacing and backoff
+                // can still throttle how fast segments are delivered.
+                minBufferMs = 50_000;
+                maxBufferMs = 1_800_000; // 30 minutes ahead
+                baseBuilder
+                        .setTargetBufferBytes(mMaxBufferBytes * 4)
+                        .setPrioritizeTimeOverSizeThresholds(false);
+                baseBuilder.setBackBuffer(50_000, true);
+                break;
             case PlayerData.BUFFER_HIGHEST:
                 minBufferMs = 50_000;
                 maxBufferMs = 100_000;
