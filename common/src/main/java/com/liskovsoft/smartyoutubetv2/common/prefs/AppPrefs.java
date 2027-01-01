@@ -25,11 +25,40 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
     private static final String WEB_PROXY_URI = "web_proxy_uri";
     private static final String WEB_PROXY_ENABLED = "web_proxy_enabled";
     private static final String LAST_PROFILE_NAME = "last_profile_name";
+    /**
+     * Data keys that are stored per profile. Used by the settings migrations.
+     */
+    private static final String[] PROFILE_DATA_KEYS = {
+            "general_data",
+            "video_player_data",
+            "video_player_tweaks_data",
+            "main_ui_data2",
+            "blocked_channel_data",
+            "state_updater_data",
+            "channel_group_data",
+            "sidebar_data",
+            "content_block_data",
+            "search_data",
+            "DeArrowData"
+    };
+    /**
+     * Keys that were global in old builds (now per profile).
+     */
+    private static final String[] MOVED_GLOBAL_KEYS = {
+            "content_block_data",
+            "search_data",
+            "DeArrowData"
+    };
+    private static final String MOVED_GLOBAL_KEYS_MIGRATED = "moved_global_keys_migrated";
     private String mBootResolution;
     private final WeakHashSet<ProfileChangeListener> mListeners = new WeakHashSet<>();
 
     public interface ProfileChangeListener {
         void onProfileChanged();
+        /**
+         * Called before the active profile changes, so pending data can be saved under the old profile key.
+         */
+        default void onProfileChanging() {}
     }
 
     private AppPrefs(Context context) {
@@ -41,6 +70,7 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
 
     private void initProfiles() {
         MediaServiceManager.instance().addAccountListener(this);
+        migrateMovedGlobalKeys();
     }
 
     @Override
@@ -64,6 +94,11 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
     public void enableMultiProfiles(boolean enabled) {
         if (isMultiProfilesEnabled() == enabled) {
             return;
+        }
+
+        if (enabled) {
+            // Current global settings become the settings of the selected profile
+            migrateGlobalToProfile();
         }
 
         putBoolean(MULTI_PROFILES, enabled);
@@ -158,9 +193,130 @@ public class AppPrefs extends SharedPreferencesBase implements AccountChangeList
     }
 
     private void selectProfile(Account account) {
-        String profileName = account != null && account.getName() != null ? account.getName().replace(" ", "_") : ANONYMOUS_PROFILE_NAME;
+        String profileName = getProfileName(account);
+        String oldProfileName = getProfileName();
+
+        if (TextUtils.equals(profileName, oldProfileName)) {
+            return;
+        }
+
+        // Save pending changes with the old profile key
+        onProfileChanging();
+
+        // Old builds used the display name as a profile key
+        migrateLegacyProfile(getLegacyProfileName(account), profileName);
 
         setProfileName(profileName);
+    }
+
+    /**
+     * Stable profile name, also used as a file name prefix.<br/>
+     * The display name alone isn't unique: two accounts can share a name and
+     * one Google account can expose several channels with the same email.
+     */
+    private static String getProfileName(Account account) {
+        if (account == null) {
+            return ANONYMOUS_PROFILE_NAME;
+        }
+
+        String email = account.getEmail();
+        String name = account.getName();
+
+        if (TextUtils.isEmpty(email)) {
+            return TextUtils.isEmpty(name) ? ANONYMOUS_PROFILE_NAME : sanitizeProfileName(name);
+        }
+
+        return TextUtils.isEmpty(name) ? sanitizeProfileName(email) : sanitizeProfileName(email + "_" + name);
+    }
+
+    private static String sanitizeProfileName(String name) {
+        return name.replaceAll("[^A-Za-z0-9@._-]", "_");
+    }
+
+    /**
+     * Profile name used by old builds (display name with spaces replaced).
+     */
+    private static String getLegacyProfileName(Account account) {
+        if (account == null || account.getName() == null) {
+            return ANONYMOUS_PROFILE_NAME;
+        }
+
+        return account.getName().replace(" ", "_");
+    }
+
+    /**
+     * Copy the data of the old (display name based) profile to the new (account based) profile.
+     */
+    private void migrateLegacyProfile(String oldProfileName, String newProfileName) {
+        if (TextUtils.isEmpty(oldProfileName) || TextUtils.isEmpty(newProfileName) || TextUtils.equals(oldProfileName, newProfileName)) {
+            return;
+        }
+
+        for (String key : PROFILE_DATA_KEYS) {
+            String newKey = newProfileName + "_" + key;
+
+            if (getData(newKey) == null) {
+                String data = getData(oldProfileName + "_" + key);
+                if (data != null) {
+                    setData(newKey, data);
+                }
+            }
+        }
+    }
+
+    /**
+     * Copy the global settings to the selected profile (used when separate settings are enabled).
+     */
+    private void migrateGlobalToProfile() {
+        String profileName = getProfileName();
+
+        if (TextUtils.isEmpty(profileName)) {
+            return;
+        }
+
+        for (String key : PROFILE_DATA_KEYS) {
+            String profileKey = profileName + "_" + key;
+
+            if (getData(profileKey) == null) {
+                String globalData = getData(key);
+                if (globalData != null) {
+                    setData(profileKey, globalData);
+                }
+            }
+        }
+    }
+
+    /**
+     * Settings that were global in old builds now belong to the selected profile.
+     * Done once: the old global files stay untouched.
+     */
+    private void migrateMovedGlobalKeys() {
+        if (getBoolean(MOVED_GLOBAL_KEYS_MIGRATED, false)) {
+            return;
+        }
+
+        String profileName = getProfileName();
+
+        if (TextUtils.isEmpty(profileName) || !isMultiProfilesEnabled()) {
+            return;
+        }
+
+        for (String key : MOVED_GLOBAL_KEYS) {
+            String profileKey = profileName + "_" + key;
+
+            if (getData(profileKey) == null) {
+                String globalData = getData(key);
+                if (globalData != null) {
+                    setData(profileKey, globalData);
+                }
+            }
+        }
+
+        putBoolean(MOVED_GLOBAL_KEYS_MIGRATED, true);
+    }
+
+    private void onProfileChanging() {
+        mListeners.forEach(ProfileChangeListener::onProfileChanging);
     }
 
     private void onProfileChanged() {

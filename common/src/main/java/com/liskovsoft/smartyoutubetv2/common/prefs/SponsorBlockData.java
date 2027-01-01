@@ -8,6 +8,7 @@ import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SponsorBlockController.SegmentAction;
+import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs.ProfileChangeListener;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -17,7 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
-public class SponsorBlockData {
+public class SponsorBlockData implements ProfileChangeListener {
     public static final int ACTION_UNDEFINED = -1;
     public static final int ACTION_SKIP_ONLY = 0;
     public static final int ACTION_SKIP_WITH_TOAST = 1;
@@ -40,6 +41,7 @@ public class SponsorBlockData {
 
     private SponsorBlockData(Context context) {
         mAppPrefs = AppPrefs.instance(context);
+        mAppPrefs.addListener(this);
         initLocalizedMapping();
         initColorMapping();
         initAllCategories();
@@ -243,7 +245,7 @@ public class SponsorBlockData {
     }
 
     private void restoreState() {
-        String data = mAppPrefs.getData(SPONSOR_BLOCK_DATA);
+        String data = mAppPrefs.getProfileData(SPONSOR_BLOCK_DATA);
 
         String[] split = Helpers.splitData(data);
 
@@ -309,10 +311,15 @@ public class SponsorBlockData {
         String actions = Helpers.mergeArray(mActions.toArray());
         String excludedChannels = Helpers.mergeArray(mExcludedChannels.toArray());
 
-        mAppPrefs.setData(SPONSOR_BLOCK_DATA, Helpers.mergeData(
+        mAppPrefs.setProfileData(SPONSOR_BLOCK_DATA, Helpers.mergeData(
                 mIsSponsorBlockEnabled, null, null, null,
                 null, null, actions, colorCategories, mIsDontSkipSegmentAgainEnabled,
                 excludedChannels, mIsPaidContentNotificationEnabled, mIgnoredDurationMs
         ));
+    }
+
+    @Override
+    public void onProfileChanged() {
+        restoreState();
     }
 }

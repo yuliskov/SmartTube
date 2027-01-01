@@ -4,15 +4,17 @@ import android.content.Context;
 
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
+import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs.ProfileChangeListener;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-public abstract class DataSaverBase extends DataChangeBase {
+public abstract class DataSaverBase extends DataChangeBase implements ProfileChangeListener {
     private final AppPrefs mAppPrefs;
     private final boolean mPersistImmediately;
+    private final boolean mIsProfileAware;
     private final String mDataKey;
     private final List<Object> mValues;
     private final Runnable mPersistStateInt = this::persistStateInt;
@@ -28,9 +30,20 @@ public abstract class DataSaverBase extends DataChangeBase {
     public DataSaverBase(Context context, boolean persistImmediately) {
         mAppPrefs = AppPrefs.instance(context);
         mPersistImmediately = persistImmediately;
+        mIsProfileAware = isProfileAware();
         mDataKey = this.getClass().getSimpleName();
         mValues = new ArrayList<>();
+        if (mIsProfileAware) {
+            mAppPrefs.addListener(this);
+        }
         restoreState();
+    }
+
+    /**
+     * Global settings (e.g. network tweaks) should not change on profile switch. Override to return false.
+     */
+    protected boolean isProfileAware() {
+        return true;
     }
 
     protected boolean getBoolean(int index) {
@@ -89,9 +102,11 @@ public abstract class DataSaverBase extends DataChangeBase {
     }
 
     private void restoreState() {
-        String data = mAppPrefs.getData(mDataKey);
+        String data = mIsProfileAware ? mAppPrefs.getProfileData(mDataKey) : mAppPrefs.getData(mDataKey);
 
         String[] split = Helpers.splitData(data);
+
+        mValues.clear();
 
         if (split != null) {
             mValues.addAll(Arrays.asList(split));
@@ -113,8 +128,34 @@ public abstract class DataSaverBase extends DataChangeBase {
     }
 
     private void persistStateInt() {
-        mAppPrefs.setData(mDataKey, Helpers.mergeData(
-                mValues.toArray()
-        ));
+        String data = Helpers.mergeData(mValues.toArray());
+
+        if (mIsProfileAware) {
+            mAppPrefs.setProfileData(mDataKey, data);
+        } else {
+            mAppPrefs.setData(mDataKey, data);
+        }
+    }
+
+    @Override
+    public void onProfileChanging() {
+        if (!mIsProfileAware) {
+            return;
+        }
+
+        // Save pending changes before the profile key changes
+        Utils.removeCallbacks(mPersistStateInt);
+        persistStateInt();
+    }
+
+    @Override
+    public void onProfileChanged() {
+        if (!mIsProfileAware) {
+            return;
+        }
+
+        Utils.removeCallbacks(mPersistStateInt);
+        restoreState();
+        onDataChange();
     }
 }

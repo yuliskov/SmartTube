@@ -20,6 +20,12 @@ public class NetworkData extends DataSaverBase {
         return sInstance;
     }
 
+    @Override
+    protected boolean isProfileAware() {
+        // Global setting
+        return false;
+    }
+
     public boolean isConscryptEnabled() {
         // Android 4.x: no TLS 1.2 by default, no GCM/SHA-2 suites -> GitHub rejects the handshake
         // (breaks "Check for updates"). Other hosts work fine. Not needed on Android 5.0+.
