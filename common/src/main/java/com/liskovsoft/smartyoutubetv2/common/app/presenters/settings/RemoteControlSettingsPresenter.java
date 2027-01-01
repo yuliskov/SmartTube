@@ -86,6 +86,8 @@ public class RemoteControlSettingsPresenter extends BasePresenter<Void> {
         settingsPresenter.appendSingleSwitch(UiOptionItem.from(getContext().getString(R.string.remote_control_dial), optionItem -> {
             mRemoteControlData.enableDial(optionItem.isSelected());
             Utils.updateRemoteControlService(getContext());
+            // The call above does nothing when the service is already running
+            com.liskovsoft.smartyoutubetv2.common.misc.RemoteControlService.updateDialServer(getContext());
 
             // Opening the player on cast from the background needs the overlay permission on Android 10 and above
             if (optionItem.isSelected() && !PermissionHelpers.hasOverlayPermissions(getContext())) {
