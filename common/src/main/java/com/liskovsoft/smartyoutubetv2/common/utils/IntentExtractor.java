@@ -110,6 +110,16 @@ public class IntentExtractor {
             }
         }
 
+        // Assistant may send the recognized query as vq without a voice JSON payload.
+        // A concrete video, playlist or channel target should not be replaced by this fallback.
+        if (isStartVoiceCommand(intent) && extractVideoId(intent) == null
+                && extractPlaylistId(intent) == null && extractChannelId(intent) == null) {
+            String voiceText = parser.get("vq");
+            if (voiceText != null && !voiceText.trim().isEmpty()) {
+                return voiceText;
+            }
+        }
+
         return null;
     }
 

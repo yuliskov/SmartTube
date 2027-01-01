@@ -213,7 +213,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         mIntentChain.add(intent -> {
             String searchText = IntentExtractor.extractSearchText(intent);
 
-            if (searchText != null || IntentExtractor.isStartVoiceCommand(intent)) {
+            if (searchText != null) {
                 SearchPresenter searchPresenter = SearchPresenter.instance(getContext());
                 if (IntentExtractor.isInstantPlayCommand(intent)) {
                     searchPresenter.startPlay(searchText);
@@ -307,6 +307,15 @@ public class SplashPresenter extends BasePresenter<SplashView> {
                 return true;
             }
 
+            return false;
+        });
+
+        // A voice launch without a search query or concrete content target asks for recognition.
+        mIntentChain.add(intent -> {
+            if (IntentExtractor.isStartVoiceCommand(intent)) {
+                SearchPresenter.instance(getContext()).startVoice();
+                return true;
+            }
             return false;
         });
 
