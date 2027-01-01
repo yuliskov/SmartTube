@@ -59,7 +59,7 @@ public class UpdateChannelsWorker extends Worker {
     }
 
     public static void cancel(Context context) {
-        if (VERSION.SDK_INT >= 23 && GlobalPreferences.instance(context).isChannelsServiceEnabled()) {
+        if (VERSION.SDK_INT >= 23) {
             Log.d(TAG, "Unregistering Channels update job...");
 
             SafeWorkManager workManager = SafeWorkManager.getInstance(context);

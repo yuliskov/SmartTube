@@ -190,6 +190,7 @@ public class AccountSettingsPresenter extends BasePresenter<Void> {
 
     private void removeAccount(Account account) {
         getSignInService().removeAccount(account);
+        com.liskovsoft.leanbackassistant.channels.RecommendedOnlyPublisher.accountChanged(getContext());
         BrowsePresenter.instance(getContext()).refresh(false);
     }
 

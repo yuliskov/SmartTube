@@ -934,7 +934,10 @@ public class Utils {
     }
 
     public static void updateChannels(Context context) {
-        startReceiver(context, UPDATE_CHANNELS_RECEIVER_CLASS_NAME);
+        // App-owned startup/refresh only; do not broaden the exported legacy receiver.
+        if (!com.liskovsoft.leanbackassistant.channels.RecommendedOnlyPublisher.scheduleIfEnabled(context)) {
+            startReceiver(context, UPDATE_CHANNELS_RECEIVER_CLASS_NAME);
+        }
     }
 
     public static void startRemoteControl(Context context) {
