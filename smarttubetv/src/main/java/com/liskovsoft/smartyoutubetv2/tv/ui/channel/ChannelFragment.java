@@ -104,6 +104,10 @@ public class ChannelFragment extends MultipleRowsFragment implements ChannelView
         mChannelPresenter.onViewDestroyed();
     }
 
+    void cancelVideoFocus() {
+        mChannelPresenter.cancelVideoFocusByUser();
+    }
+
     public void onFinish() {
         mChannelPresenter.onFinish();
     }

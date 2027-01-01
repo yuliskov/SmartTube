@@ -104,6 +104,17 @@
     <string name="player_other">Sonstige</string>
     <string name="player_full_date">Genaues Datum in der Beschreibung</string>
     <string name="open_channel">Kanal öffnen</string>
+    <string name="show_video_in_channel">Video im Kanal anzeigen</string>
+    <string name="channel_video_search_page_limit">Video im Kanal anzeigen (Suchtiefe)</string>
+    <string name="channel_video_search_page_limit_desc">Die Suche endet beim ersten Treffer in der Videos-Zeile. Ein höheres Limit kann bei älteren Videos die Wartezeit verlängern.</string>
+    <string name="channel_video_search_canceled">Suche durch Tastendruck abgebrochen.</string>
+    <string name="channel_video_search_load_error">Die Videosuche wurde abgebrochen, weil Kanalvideos nicht geladen werden konnten.</string>
+    <string name="channel_video_search_load_error_fallback">Weitere Uploads konnten nicht geladen werden. Das Video wird in einer anderen Zeile angezeigt.</string>
+    <string name="channel_video_search_no_additional_pages">Nur bereits geladene Zeilen</string>
+    <string name="channel_video_search_page_limit_value">Bis zu %d zusätzliche Seiten</string>
+    <string name="channel_video_searching">Video wird im Kanal gesucht…</string>
+    <string name="channel_video_not_found">Video im Kanal nicht gefunden.</string>
+    <string name="channel_video_not_found_page_limit">Video nach %d zusätzlichen Seiten nicht gefunden.</string>
     <string name="open_playlist">Wiedergabeliste öffnen</string>
     <string name="not_interested">Kein Interesse</string>
     <string name="not_recommend_channel">Kanal nicht empfehlen</string>

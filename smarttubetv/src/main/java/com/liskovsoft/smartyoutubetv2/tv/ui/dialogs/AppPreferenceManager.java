@@ -151,6 +151,7 @@ public class AppPreferenceManager {
             Preference preference = new CheckBoxPreference(mContext);
             preference.setPersistent(false);
             preference.setTitle(item.getTitle());
+            preference.setSummary(item.getDescription());
             preference.setDefaultValue(item.isSelected());
             preference.setOnPreferenceChangeListener((pref, newValue) -> {
                 item.onSelect((boolean) newValue);
@@ -167,6 +168,9 @@ public class AppPreferenceManager {
         ListPreference pref = new ListPreference(mContext);
 
         initSingleSelectListPreference(category, pref);
+        if (category.description != null) {
+            pref.setSummary(category.description);
+        }
 
         return pref;
     }

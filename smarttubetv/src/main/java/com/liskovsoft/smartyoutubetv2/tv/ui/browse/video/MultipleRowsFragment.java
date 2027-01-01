@@ -307,6 +307,37 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         // NOP
     }
 
+    public boolean focusVideo(String videoId, Integer groupId) {
+        if (mRowsAdapter == null || getVerticalGridView() == null) {
+            return false;
+        }
+
+        for (int rowIndex = 0; rowIndex < mRowsAdapter.size(); rowIndex++) {
+            Object row = mRowsAdapter.get(rowIndex);
+            if (!(row instanceof ListRow)) {
+                continue;
+            }
+
+            ListRow listRow = (ListRow) row;
+            if (groupId != null && listRow.getAdapter() != mVideoGroupAdapters.get(groupId)) {
+                continue;
+            }
+
+            for (int itemIndex = 0; itemIndex < listRow.getAdapter().size(); itemIndex++) {
+                Object card = listRow.getAdapter().get(itemIndex);
+                if (card instanceof Video && videoId.equals(((Video) card).videoId)) {
+                    mSelectedRowIndex = -1;
+                    ListRowPresenter.SelectItemViewHolderTask task = new ListRowPresenter.SelectItemViewHolderTask(itemIndex);
+                    task.setSmoothScroll(false);
+                    setSelectedPosition(rowIndex, false, task);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Disable scrolling on partially updated rows. This prevent cards from misbehaving.
      */

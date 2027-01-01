@@ -105,6 +105,17 @@
     <string name="player_other">Misc</string>
     <string name="player_full_date">Precise date in description</string>
     <string name="open_channel">Open channel</string>
+    <string name="show_video_in_channel">Show video in channel</string>
+    <string name="channel_video_search_page_limit">Show video in channel (search depth)</string>
+    <string name="channel_video_search_page_limit_desc">The search stops when the video is found in the Videos row. A higher limit can increase the wait for older videos.</string>
+    <string name="channel_video_search_canceled">Search canceled by key press.</string>
+    <string name="channel_video_search_load_error">Video search stopped. The channel videos could not be loaded.</string>
+    <string name="channel_video_search_load_error_fallback">Could not load more uploads. Showing the video in another row.</string>
+    <string name="channel_video_search_no_additional_pages">Only already loaded rows</string>
+    <string name="channel_video_search_page_limit_value">Up to %d additional pages</string>
+    <string name="channel_video_searching">Looking for the video…</string>
+    <string name="channel_video_not_found">Video not found in the channel.</string>
+    <string name="channel_video_not_found_page_limit">Video not found after %d additional pages.</string>
     <string name="open_playlist">Open playlist</string>
     <string name="not_interested">Not interested</string>
     <string name="not_recommend_channel">Don\'t recommend channel</string>
