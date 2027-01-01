@@ -747,6 +747,8 @@
     <string name="app_backup_desc">NOTE: The backup will be created in zip format</string>
     <string name="add_video_to_watch_later">Add to Watch later</string>
     <string name="remove_video_to_watch_later">Remove from Watch later</string>
+    <string name="vpn_proxy_fallback">VPN proxy fallback</string>
+    <string name="vpn_proxy_fallback_desc">If the local proxy closes an HTTPS tunnel before TLS starts, retry once on the same VPN. Restart the app to enable.</string>
     <string name="enable_conscrypt">Enable Conscrypt</string>
     <string name="enable_conscrypt_desc">Improves HTTPS, TLS, and VPN compatibility on some devices, but may occasionally cause playback issues or slower network performance</string>
     <string name="network_settings">Network settings</string>

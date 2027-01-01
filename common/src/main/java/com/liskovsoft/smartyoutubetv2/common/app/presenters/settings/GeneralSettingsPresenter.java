@@ -2,6 +2,7 @@ package com.liskovsoft.smartyoutubetv2.common.app.presenters.settings;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.os.Build;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.sharedutils.helpers.Helpers;
@@ -648,6 +649,10 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
 
             appendProxyManager(settingsPresenter);
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+                appendVpnProxyFallback(settingsPresenter);
+            }
+
             appendConscrypt(settingsPresenter);
 
             appendDNSCategory(settingsPresenter);
@@ -677,6 +682,23 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                     },
                     mGeneralData.isProxyEnabled()));
         }
+    }
+
+    /**
+     * Enabling requires a restart. Disabling immediately blocks new recovery attempts.
+     *
+     * @param settingsPresenter network settings dialog
+     */
+    private void appendVpnProxyFallback(AppDialogPresenter settingsPresenter) {
+        settingsPresenter.appendSingleSwitch(UiOptionItem.from(getContext().getString(R.string.vpn_proxy_fallback),
+                getContext().getString(R.string.vpn_proxy_fallback_desc),
+                option -> {
+                    mNetworkData.setVpnProxyFallbackEnabled(option.isSelected());
+                    if (option.isSelected()) {
+                        mRestartApp = true;
+                    }
+                },
+                mNetworkData.isVpnProxyFallbackEnabled()));
     }
 
     private void appendConscrypt(AppDialogPresenter settingsPresenter) {

@@ -1,6 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.main;
 
 import android.os.Build.VERSION;
+import android.os.Build.VERSION_CODES;
 
 import androidx.annotation.NonNull;
 import androidx.multidex.MultiDexApplication;
@@ -8,6 +9,7 @@ import androidx.work.Configuration;
 
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
+import com.liskovsoft.sharedutils.okhttp.VpnProxyFallback;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.AddDeviceView;
@@ -22,6 +24,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.views.SplashView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.app.views.WebBrowserView;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.ExoMediaSourceFactory;
+import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
 import com.liskovsoft.smartyoutubetv2.common.prefs.NetworkData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
@@ -55,6 +58,9 @@ public class MainApplication extends MultiDexApplication implements Configuratio
         //System.setProperty("java.net.preferIPv4Stack" , "true");
     }
 
+    /**
+     * Register the user's VPN fallback preference before building shared OkHttp clients.
+     */
     @Override
     public void onCreate() {
         super.onCreate();
@@ -82,6 +88,14 @@ public class MainApplication extends MultiDexApplication implements Configuratio
             } catch (Throwable e) {
                 // UnsatisfiedLinkError
             }
+        }
+
+        if (VERSION.SDK_INT >= VERSION_CODES.N_MR1
+                && NetworkData.instance(this).isVpnProxyFallbackEnabled()) {
+            NetworkData networkData = NetworkData.instance(this);
+            AppPrefs appPrefs = AppPrefs.instance(this);
+            VpnProxyFallback.enableVpnProxyFallback(this,
+                    () -> networkData.isVpnProxyFallbackEnabled() && !appPrefs.isWebProxyEnabled());
         }
 
         setupGlobalExceptionHandler();
