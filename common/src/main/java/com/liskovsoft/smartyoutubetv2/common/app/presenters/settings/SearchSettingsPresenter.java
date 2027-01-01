@@ -74,6 +74,10 @@ public class SearchSettingsPresenter extends BasePresenter<Void> {
                 option -> mSearchData.setSearchHistoryDisabled(option.isSelected()),
                 mSearchData.isSearchHistoryDisabled()));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.multiline_search_history),
+                option -> mSearchData.setMultilineSearchHistoryEnabled(option.isSelected()),
+                mSearchData.isMultilineSearchHistoryEnabled()));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.search_background_playback),
                 option -> mSearchData.setTempBackgroundModeEnabled(option.isSelected()),
                 mSearchData.isTempBackgroundModeEnabled()));

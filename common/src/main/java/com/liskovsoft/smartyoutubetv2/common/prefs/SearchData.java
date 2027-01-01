@@ -9,6 +9,7 @@ public class SearchData {
     public static final int SPEECH_RECOGNIZER_INTENT = 1;
     public static final int SPEECH_RECOGNIZER_GOTEV = 2;
     private static final String SEARCH_DATA = "search_data";
+    private static final String MULTILINE_SEARCH_HISTORY = "multiline_search_history";
     @SuppressLint("StaticFieldLeak")
     private static SearchData sInstance;
     private final AppPrefs mAppPrefs;
@@ -125,6 +126,14 @@ public class SearchData {
     public void setSpeechRecognizerType(int type) {
         mSpeechRecognizerType = type;
         persistData();
+    }
+
+    public boolean isMultilineSearchHistoryEnabled() {
+        return mAppPrefs.getBoolean(MULTILINE_SEARCH_HISTORY, false);
+    }
+
+    public void setMultilineSearchHistoryEnabled(boolean enabled) {
+        mAppPrefs.putBoolean(MULTILINE_SEARCH_HISTORY, enabled);
     }
 
     public boolean isSearchHistoryDisabled() {
