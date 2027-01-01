@@ -728,6 +728,12 @@ public class VideoStateController extends BasePlayerController {
             return true;
         }
 
+        // A position saved during the current session
+        // must take priority over remote YouTube history.
+        if (state.timestamp >= getStateService().getSessionStartTimeMs()) {
+            return false;
+        }
+
         // Web live position is broken. Ignore it.
         if (item.isLive || item.getPositionMs() <= 0) {
             return false;
