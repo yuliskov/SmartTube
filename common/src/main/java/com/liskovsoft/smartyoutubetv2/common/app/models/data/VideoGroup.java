@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.ConcurrentModificationException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class VideoGroup {
     /**
@@ -42,6 +43,10 @@ public class VideoGroup {
     private int mAction = ACTION_APPEND;
     private int mType = -1;
     public boolean isQueue;
+    /**
+     * Removed by the user. A page requested before the removal can still contain them.
+     */
+    private final Set<String> mRemovedIds = new HashSet<>();
 
     public static VideoGroup from(BrowseSection section) {
         return from((MediaGroup) null, section);
@@ -410,6 +415,17 @@ public class VideoGroup {
         return mVideos.get(idx);
     }
 
+    /**
+     * Remove and ignore the video in the next pages
+     */
+    public void removeForever(Video video) {
+        if (video != null && video.videoId != null) {
+            mRemovedIds.add(video.videoId);
+        }
+
+        remove(video);
+    }
+
     public void remove(Video video) {
         if (mVideos == null) {
             return;
@@ -485,6 +501,10 @@ public class VideoGroup {
 
     private boolean tryAdd(int idx, Video video) {
         if (video == null || video.isEmpty() || isChannelBlocked(video) || isWatchedSuggestion(video)) {
+            return false;
+        }
+
+        if (mRemovedIds.contains(video.videoId)) {
             return false;
         }
 
