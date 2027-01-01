@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.os.Build.VERSION;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
@@ -255,6 +256,24 @@ public class MotherActivity extends FragmentActivity {
         if (rootThemeResId > 0) {
             setTheme(rootThemeResId);
         }
+    }
+
+    @Override
+    public Resources getResources() {
+        Resources res = super.getResources();
+        DisplayMetrics cached = sCachedDisplayMetrics;
+
+        if (res != null && cached != null) {
+            DisplayMetrics current = res.getDisplayMetrics();
+
+            if (current.density != cached.density || current.scaledDensity != cached.scaledDensity) {
+                Log.d("MotherActivity", "Restoring density: " + current.density + " -> " + cached.density);
+                current.density = cached.density;
+                current.scaledDensity = cached.scaledDensity;
+            }
+        }
+
+        return res;
     }
 
     private void initDpi() {
