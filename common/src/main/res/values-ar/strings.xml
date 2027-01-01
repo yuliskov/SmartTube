@@ -763,4 +763,5 @@
         <item quantity="one">%s ثانية</item>
         <item quantity="other">%s ثانية</item>
     </plurals>
+    <string name="bundled_font">خط مدمج (العربية واللاتينية)</string>
 </resources>

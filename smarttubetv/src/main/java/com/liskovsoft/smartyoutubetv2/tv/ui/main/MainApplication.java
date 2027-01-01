@@ -25,6 +25,7 @@ import com.liskovsoft.smartyoutubetv2.common.exoplayer.ExoMediaSourceFactory;
 import com.liskovsoft.smartyoutubetv2.common.prefs.NetworkData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
+import com.liskovsoft.smartyoutubetv2.common.utils.AppFont;
 import com.liskovsoft.smartyoutubetv2.tv.ui.adddevice.AddDeviceActivity;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.BrowseActivity;
 import com.liskovsoft.smartyoutubetv2.tv.ui.channel.ChannelActivity;
@@ -85,6 +86,8 @@ public class MainApplication extends MultiDexApplication implements Configuratio
         }
 
         setupGlobalExceptionHandler();
+        // Before any view is inflated
+        AppFont.applyIfEnabled(this);
         setupViewManager();
         // A live stream with only a SABR URL is asked its head over it, before the player exists (e.g. a prefetch)
         ExoMediaSourceFactory.installSabrLiveHead();

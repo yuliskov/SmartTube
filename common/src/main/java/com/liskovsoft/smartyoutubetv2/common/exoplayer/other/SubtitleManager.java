@@ -20,6 +20,7 @@ import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
 import com.liskovsoft.smartyoutubetv2.common.prefs.common.DataChangeBase.OnDataChange;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
+import com.liskovsoft.smartyoutubetv2.common.utils.AppFont;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -156,7 +157,7 @@ public class SubtitleManager implements TextOutput, OnDataChange {
                 new CaptionStyleCompat(textColor,
                         backgroundColor, Color.TRANSPARENT,
                         subtitleStyle.captionStyle,
-                        outlineColor, Typeface.DEFAULT_BOLD);
+                        outlineColor, getSubtitleTypeface());
         mSubtitleView.setStyle(style);
 
         float textSize = getTextSizePx();
@@ -175,12 +176,24 @@ public class SubtitleManager implements TextOutput, OnDataChange {
                     new CaptionStyleCompat(userStyle.foregroundColor,
                             userStyle.backgroundColor, VERSION.SDK_INT >= 21 ? userStyle.windowColor : Color.TRANSPARENT,
                             userStyle.edgeType,
-                            userStyle.edgeColor, userStyle.getTypeface());
+                            userStyle.edgeColor, getSystemStyleTypeface(userStyle));
             mSubtitleView.setStyle(style);
 
             float textSizePx = getTextSizePx();
             mSubtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx * captioningManager.getFontScale());
         }
+    }
+
+    private Typeface getSubtitleTypeface() {
+        Typeface bundled = AppFont.getBold(mContext);
+        return bundled != null ? bundled : Typeface.DEFAULT_BOLD;
+    }
+
+    @RequiresApi(19)
+    private Typeface getSystemStyleTypeface(CaptionStyle userStyle) {
+        Typeface bundled = AppFont.getRegular(mContext);
+        // The user's own caption font wins over the bundled one
+        return bundled != null && userStyle.getTypeface() == null ? bundled : userStyle.getTypeface();
     }
 
     private float getTextSizePx() {

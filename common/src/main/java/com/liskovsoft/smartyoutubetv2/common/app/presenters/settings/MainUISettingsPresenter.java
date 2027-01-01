@@ -296,6 +296,19 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
                 },
                 mMainUIData.isUnlocalizedTitlesEnabled()));
 
+        options.add(UiOptionItem.from(getContext().getString(R.string.bundled_font),
+                option -> {
+                    if (option.isSelected()) {
+                        mMainUIData.setUiTweakEnabled(MainUIData.UI_TWEAK_BUNDLED_FONT);
+                    } else {
+                        mMainUIData.setUiTweakDisabled(MainUIData.UI_TWEAK_BUNDLED_FONT);
+                    }
+                    // Read at the app start: save now, not after the usual delay
+                    mMainUIData.persistNow();
+                    mRestartApp = true;
+                },
+                mMainUIData.isUiTweakEnabled(MainUIData.UI_TWEAK_BUNDLED_FONT)));
+
         options.add(UiOptionItem.from(getContext().getString(R.string.time_format_24) + " " + getContext().getString(R.string.time_format),
                 option -> {
                     mGeneralData.set24HourLocaleEnabled(option.isSelected());

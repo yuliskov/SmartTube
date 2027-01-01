@@ -763,4 +763,5 @@
         <item quantity="one">%s second</item>
         <item quantity="other">%s seconds</item>
     </plurals>
+    <string name="bundled_font">Built-in font (Arabic and Latin)</string>
 </resources>
