@@ -151,7 +151,7 @@ public class MarqueeTextViewCompat extends TextView {
         // When executing the parent constructor, if AttributeSet contains textSize,
         // setTextSize will be called first, and mTextView is not initialized yet
         if (mTextView != null) {
-            mTextView.setTextSize(size);
+            mTextView.setTextSize(unit, size);
             if (!isLayoutRequested()) {
                 requestLayout();
             }

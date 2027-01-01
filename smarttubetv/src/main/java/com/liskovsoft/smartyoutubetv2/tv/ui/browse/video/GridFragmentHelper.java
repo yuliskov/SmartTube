@@ -12,6 +12,7 @@ import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
+import com.liskovsoft.smartyoutubetv2.common.prefs.common.DataChangeBase.OnDataChange;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.adapter.VideoGroupObjectAdapter;
 
@@ -22,6 +23,7 @@ public class GridFragmentHelper {
     private static final Map<Integer, Pair<Integer, Integer>> sCardDimensPx = new HashMap<>();
     private static final Map<Integer, Float> sMaxColsNum = new HashMap<>();
     private static final Runnable sInvalidate = GridFragmentHelper::invalidate;
+    private static final OnDataChange sOnSettingsChange = GridFragmentHelper::invalidate;
     private static final int MIN_ADAPTER_SIZE = 6;
 
     private static void invalidate() {
@@ -51,6 +53,7 @@ public class GridFragmentHelper {
         }
 
         ViewManager.instance(context).addOnFinish(sInvalidate);
+        MainUIData.instance(context).setOnChange(sOnSettingsChange);
 
         maxColsNum = getMaxColsNumFloatInt(context, cardWidthResId, cardScale);
 
