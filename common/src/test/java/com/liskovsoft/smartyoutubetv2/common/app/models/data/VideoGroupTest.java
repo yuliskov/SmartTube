@@ -12,6 +12,7 @@ import com.liskovsoft.youtubeapi.service.data.YouTubeMediaGroup;
 
 import org.junit.Before;
 import org.junit.Test;
+import java.util.Collections;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
@@ -111,5 +112,18 @@ public class VideoGroupTest {
         public void add(int index, Video element) {
             videos.add(index, element);
         }
+    }
+
+    @Test
+    public void removedVideoIsNotAddedAgain() {
+        VideoGroup group = VideoGroup.from(new ArrayList<>(Collections.<Video>emptyList()));
+        Video video = new Video();
+        video.videoId = "video1";
+
+        group.add(video);
+        group.removeForever(video);
+        group.add(video);
+
+        assertTrue(group.isEmpty());
     }
 }
