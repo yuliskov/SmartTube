@@ -34,9 +34,12 @@ info:
 
     On connect it sends a `hello` message, then streams `state_update` messages
     (the `PlayerState` schema, wrapped as `{ "type": "state_update", "data": {...} }`)
-    at ~2 Hz. Clients may send the same actions as the REST endpoints as JSON
-    `{ "action": "...", ... }` frames. See `docs/remote-control-api.md` §4.10 for the
-    full command list.
+    at ~2 Hz. A `suggestions_updated` message signals a change to the current
+    video, ordered related cards or Next target. Its `data` includes
+    `suggestions_count`, `suggestions_generation`, and when available `video_id`
+    and `next_video`. Fetch `GET /api/content/suggestions` on first connection
+    and whenever the generation changes. See `docs/remote-control-api.md` for
+    supported WebSocket commands.
 
     ## Service discovery (UDP)
 
@@ -56,7 +59,7 @@ servers:
         description: TV IP address (find via UDP discovery or manual entry)
       port:
         default: "8497"
-        description: Remote API port
+        description: Configurable TCP and UDP port (1024–65535)
 
 security:
   - bearerAuth: []   # Enforced only in paired mode; ignored in open mode.
@@ -142,20 +145,18 @@ paths:
   /api/pair:
     get:
       tags: [Pairing]
-      summary: Get a pairing code
-      description: Returns a 6-digit code (also shown on the TV) valid for 5 minutes. Paired mode only, but works in open mode too.
+      summary: Display a pairing code on the TV
+      description: The TV displays the current six-digit code for entry on the client. The code expires after five minutes or one successful use. The response only gives the remaining lifetime.
       security: []
       responses:
         "200":
-          description: Pairing code
+          description: Remaining pairing window
           content:
             application/json:
               schema:
                 type: object
+                required: [expires_in]
                 properties:
-                  code:
-                    type: string
-                    example: "482 917"
                   expires_in:
                     type: integer
                     description: Seconds until the code expires
@@ -215,6 +216,7 @@ paths:
                 $ref: "#/components/schemas/PlayerState"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   # ─────────────────────────── Transport ────────────────────────
   /api/player/play:
@@ -776,6 +778,7 @@ paths:
         "200": { $ref: "#/components/responses/Ok" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /api/content/search:
     post:
@@ -829,7 +832,13 @@ paths:
     get:
       tags: [Content]
       summary: Related videos of the current video
-      description: The player's suggestion rows (related to what's playing), flattened.
+      description: |
+        Distinct, playable related videos in TV row and card order for the current video.
+        Chapters, the current video, the queue and the source section are excluded.
+        A video appearing independently in a related row is retained. While the TV is
+        still showing the previous overlay, the current video's loaded metadata is used.
+        Returns an empty array until the current video has related cards.
+        Use `PlayerState.next_video` for the separate Next button target.
       responses:
         "200":
           description: Suggestion list
@@ -839,6 +848,7 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/VideoSummary" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /api/content/suggestions/{idOrIndex}:
     post:
@@ -847,7 +857,9 @@ paths:
       description: |
         Prefer the **video ID** form (e.g. `/api/content/suggestions/dQw4w9WgXcQ`) — it
         keeps playback context and is robust to the list refreshing. The bare index form
-        (e.g. `/api/content/suggestions/3`) is kept for compatibility but goes stale.
+        (e.g. `/api/content/suggestions/3`) uses the current zero-based order and can
+        go stale. Eleven digits are always treated as a video ID. A valid ID that is
+        no longer in the current list can still open directly.
       parameters:
         - name: idOrIndex
           in: path
@@ -865,12 +877,18 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /api/content/recommended:
     get:
       tags: [Content]
       summary: The user's Home recommendations
-      description: Cached ~5 minutes on the device. Play an item via `POST /api/content/open` with its `video_id`.
+      description: |
+        Up to 50 distinct playable videos from Home. The TV supplies the loaded rows
+        when available. Otherwise the server loads Home with the same row and card
+        filters. Cached for up to five minutes and invalidated on a Home refresh,
+        profile switch or block-list change. Child mode returns an empty array.
+        For the playing video's related cards, use `GET /api/content/suggestions`.
       responses:
         "200":
           description: Recommended videos
@@ -878,8 +896,10 @@ paths:
             application/json:
               schema:
                 type: array
+                maxItems: 50
                 items: { $ref: "#/components/schemas/VideoSummary" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   # ─────────────────────────── Queue ────────────────────────────
   /api/player/queue:
@@ -1154,6 +1174,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    ServiceUnavailable:
+      description: The player thread or Home feed could not serve the request. Retry later.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     TooManyRequests:
       description: Pairing rate limit exceeded (5 failed attempts/min per IP)
       content:
@@ -1195,6 +1220,9 @@ components:
 
     OpenVideoRequest:
       type: object
+      anyOf:
+        - required: [url]
+        - required: [video_id]
       properties:
         url:
           type: string
@@ -1228,7 +1256,20 @@ components:
         volume: { type: number, format: float, example: 0.85 }
         selected_tracks: { $ref: "#/components/schemas/SelectedTracks" }
         video_transform: { $ref: "#/components/schemas/VideoTransform" }
-        suggestions_count: { type: integer, example: 12 }
+        next_video:
+          description: The TV's next video target, when known and playable. Queue, mix, section or shuffle selection can take priority over the first related card.
+          allOf:
+            - $ref: "#/components/schemas/VideoSummary"
+        suggestions_count:
+          type: integer
+          minimum: 0
+          description: Number of items returned by GET /api/content/suggestions for this snapshot.
+          example: 12
+        suggestions_generation:
+          type: integer
+          format: int64
+          description: Process-local revision of the current video, ordered related cards and Next target. Compare on updates even if the count is unchanged.
+          example: 18
         queue_size: { type: integer, example: 5 }
         queue_index: { type: integer, example: 0 }
         queue_generation:

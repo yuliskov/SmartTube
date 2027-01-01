@@ -217,7 +217,8 @@ dependencies {
     //////// END EXOPLAYER //////////
 
     testImplementation 'junit:junit:' + junitVersion
-    testImplementation 'org.robolectric:robolectric:' + robolectricVersion
+    testImplementation 'org.robolectric:robolectric:' + rootProject.ext.smartTubeRobolectricVersion
+    testImplementation 'org.mockito:mockito-core:' + mockitoVersion
     androidTestImplementation 'androidx.test.ext:junit:' + testXSupportVersion
     androidTestImplementation 'androidx.test.ext:truth:' + testXSupportVersion
     androidTestImplementation 'androidx.test:runner:' + testXSupportVersion
@@ -254,4 +255,10 @@ dependencies {
     implementation 'org.conscrypt:conscrypt-android:' + conscryptVersion
 
     implementation 'androidx.work:work-runtime:' + workVersion
+}
+
+// Robolectric supplies the host JVM build of Conscrypt. The Android JNI library
+// remains in the APK but cannot run inside a local unit test.
+configurations.matching { it.name.endsWith('UnitTestRuntimeClasspath') }.configureEach {
+    exclude group: 'org.conscrypt', module: 'conscrypt-android'
 }

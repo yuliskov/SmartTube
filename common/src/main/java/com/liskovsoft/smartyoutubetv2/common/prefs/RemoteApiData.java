@@ -2,6 +2,7 @@ package com.liskovsoft.smartyoutubetv2.common.prefs;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.os.Build;
 
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.common.misc.remoteapi.RemoteApiConstants;
@@ -19,24 +20,22 @@ public class RemoteApiData extends DataChangeBase {
 
     @SuppressLint("StaticFieldLeak")
     private static RemoteApiData sInstance;
-    private final Context mContext;
     private final AppPrefs mAppPrefs;
-    private boolean mIsApiEnabled;
-    private int mPort;
+    private volatile boolean mIsApiEnabled;
+    private volatile int mPort;
     private String mDeviceId;
-    private String mDeviceName;
+    private volatile String mDeviceName;
     private String mPairedTokens;
     private String mPairingCode;
     private long mPairingCodeExpiryMs;
-    private boolean mAllowAllConnections;
+    private volatile boolean mAllowAllConnections;
 
     private RemoteApiData(Context context) {
-        mContext = context;
-        mAppPrefs = AppPrefs.instance(mContext);
+        mAppPrefs = AppPrefs.instance(context);
         restoreState();
     }
 
-    public static RemoteApiData instance(Context context) {
+    public static synchronized RemoteApiData instance(Context context) {
         if (sInstance == null) {
             sInstance = new RemoteApiData(context.getApplicationContext());
         }
@@ -44,7 +43,7 @@ public class RemoteApiData extends DataChangeBase {
         return sInstance;
     }
 
-    public void enableApi(boolean enable) {
+    public synchronized void enableApi(boolean enable) {
         mIsApiEnabled = enable;
         persistState();
     }
@@ -58,7 +57,7 @@ public class RemoteApiData extends DataChangeBase {
         return mAllowAllConnections;
     }
 
-    public void setAllowAllConnections(boolean allow) {
+    public synchronized void setAllowAllConnections(boolean allow) {
         mAllowAllConnections = allow;
         persistState();
     }
@@ -67,7 +66,14 @@ public class RemoteApiData extends DataChangeBase {
         return mPort;
     }
 
-    public void setPort(int port) {
+    public static boolean isValidPort(int port) {
+        return port >= 1024 && port <= 65535;
+    }
+
+    public synchronized void setPort(int port) {
+        if (!isValidPort(port)) {
+            throw new IllegalArgumentException("Invalid Remote API port");
+        }
         mPort = port;
         persistState();
     }
@@ -80,12 +86,18 @@ public class RemoteApiData extends DataChangeBase {
         return mDeviceName;
     }
 
-    public void setDeviceName(String deviceName) {
-        mDeviceName = deviceName;
+    public synchronized boolean setDeviceName(String deviceName) {
+        String name = deviceName != null ? deviceName.trim() : "";
+        // Reject the separator used by Helpers.mergeData to protect adjacent settings.
+        if (name.isEmpty() || name.contains("%OB%") || "null".equals(name)) {
+            return false;
+        }
+        mDeviceName = name;
         persistState();
+        return true;
     }
 
-    public void addPairedToken(String token, String deviceName) {
+    public synchronized void addPairedToken(String token, String deviceName) {
         if (token == null || token.isEmpty()) {
             return;
         }
@@ -102,7 +114,7 @@ public class RemoteApiData extends DataChangeBase {
         persistState();
     }
 
-    public void removePairedToken(String token) {
+    public synchronized void removePairedToken(String token) {
         if (token == null || mPairedTokens == null || mPairedTokens.isEmpty()) {
             return;
         }
@@ -124,12 +136,14 @@ public class RemoteApiData extends DataChangeBase {
         persistState();
     }
 
-    public void removeAllTokens() {
+    public synchronized void removeAllTokens() {
+        mPairingCode = null;
+        mPairingCodeExpiryMs = 0;
         mPairedTokens = "";
         persistState();
     }
 
-    public boolean isTokenValid(String token) {
+    public synchronized boolean isTokenValid(String token) {
         if (token == null || mPairedTokens == null || mPairedTokens.isEmpty()) {
             return false;
         }
@@ -168,7 +182,7 @@ public class RemoteApiData extends DataChangeBase {
         return result == 0;
     }
 
-    public List<String[]> getPairedDevices() {
+    public synchronized List<String[]> getPairedDevices() {
         List<String[]> result = new ArrayList<>();
 
         if (mPairedTokens == null || mPairedTokens.isEmpty()) {
@@ -191,21 +205,21 @@ public class RemoteApiData extends DataChangeBase {
         return result;
     }
 
-    public void setPairingCode(String code, long expiryMs) {
+    public synchronized void setPairingCode(String code, long expiryMs) {
         mPairingCode = code;
         mPairingCodeExpiryMs = expiryMs;
         persistState();
     }
 
-    public String getPairingCode() {
+    public synchronized String getPairingCode() {
         return mPairingCode;
     }
 
-    public long getPairingCodeExpiryMs() {
+    public synchronized long getPairingCodeExpiryMs() {
         return mPairingCodeExpiryMs;
     }
 
-    public boolean isPairingCodeValid(String code) {
+    public synchronized boolean isPairingCodeValid(String code) {
         if (code == null || mPairingCode == null) {
             return false;
         }
@@ -239,6 +253,9 @@ public class RemoteApiData extends DataChangeBase {
 
         mIsApiEnabled = Helpers.parseBoolean(split, 0, true);
         mPort = Helpers.parseInt(split, 1, DEFAULT_PORT);
+        if (!isValidPort(mPort)) {
+            mPort = DEFAULT_PORT;
+        }
         mDeviceId = Helpers.parseStr(split, 2);
         mDeviceName = Helpers.parseStr(split, 3);
         mPairedTokens = Helpers.parseStr(split, 4);
@@ -253,7 +270,7 @@ public class RemoteApiData extends DataChangeBase {
         }
 
         if (mDeviceName == null || mDeviceName.isEmpty()) {
-            mDeviceName = DEVICE_NAME_DEFAULT;
+            mDeviceName = Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL : DEVICE_NAME_DEFAULT;
         }
     }
 

@@ -9,10 +9,13 @@ import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.base.BasePresenter;
 import com.liskovsoft.smartyoutubetv2.common.misc.remoteapi.RemoteApiAuthProvider;
 import com.liskovsoft.smartyoutubetv2.common.misc.remoteapi.RemoteApiServer;
 import com.liskovsoft.smartyoutubetv2.common.prefs.RemoteApiData;
+import com.liskovsoft.smartyoutubetv2.common.utils.SimpleEditDialog;
+import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -67,10 +70,14 @@ public class RemoteApiSettingsPresenter extends BasePresenter<Void> {
             mRemoteApiData.enableApi(optionItem.isSelected());
 
             if (optionItem.isSelected()) {
-                RemoteApiServer.startRemoteApi(getContext());
+                PlaybackPresenter.instance(getContext());
+                if (!RemoteApiServer.startRemoteApi(getContext())) {
+                    showStartError(mRemoteApiData.getPort());
+                }
             } else {
                 RemoteApiServer.stopRemoteApi(getContext());
             }
+            Utils.updateRemoteControlService(getContext());
         }, mRemoteApiData.isApiEnabled()));
     }
 
@@ -82,49 +89,67 @@ public class RemoteApiSettingsPresenter extends BasePresenter<Void> {
     }
 
     private void appendStatusText(AppDialogPresenter settingsPresenter) {
-        List<OptionItem> options = new ArrayList<>();
+        settingsPresenter.appendSingleButton(UiOptionItem.from(getContext().getString(R.string.remote_api_check_status),
+                option -> showStatus()));
+    }
 
-        String status;
-        if (mRemoteApiData.isApiEnabled()) {
-            status = getContext().getString(R.string.remote_api_status_running);
-        } else {
-            status = getContext().getString(R.string.remote_api_status_stopped);
-        }
+    private void showStatus() {
+        RemoteApiServer server = RemoteApiServer.getInstance();
+        boolean running = server != null && server.isAlive();
+        String status = getContext().getString(running ? R.string.remote_api_status_running : R.string.remote_api_status_stopped);
+        int port = running ? server.getListeningPort() : mRemoteApiData.getPort();
+        MessageHelpers.showMessage(getContext(), getContext().getString(R.string.remote_api_status, status, port));
+    }
 
-        String statusText = getContext().getString(R.string.remote_api_status, status, mRemoteApiData.getPort());
-        options.add(UiOptionItem.from(statusText));
-
-        settingsPresenter.appendStringsCategory(null, options);
+    private void showStartError(int port) {
+        MessageHelpers.showLongMessage(getContext(), getContext().getString(R.string.remote_api_start_failed, port));
     }
 
     private void appendShowCodeButton(AppDialogPresenter settingsPresenter) {
         settingsPresenter.appendSingleButton(UiOptionItem.from(
                 getContext().getString(R.string.remote_api_show_code), option -> {
-                    String code = mAuthProvider.generatePairingCode();
+                    String code = mAuthProvider.getOrCreatePairingCode();
                     String message = getContext().getString(R.string.remote_api_current_code, code);
-                    MessageHelpers.showMessage(getContext(), message);
+                    MessageHelpers.showLongMessage(getContext(), message);
                 }));
     }
 
     private void appendPortCategory(AppDialogPresenter settingsPresenter) {
-        List<OptionItem> options = new ArrayList<>();
+        String title = getContext().getString(R.string.remote_api_port);
+        settingsPresenter.appendSingleButton(UiOptionItem.from(title, option ->
+                SimpleEditDialog.show(getContext(), title, String.valueOf(mRemoteApiData.getPort()), this::changePort)));
+    }
 
-        options.add(UiOptionItem.from(String.valueOf(mRemoteApiData.getPort()), option -> {
-            mRemoteApiData.setPort(Integer.parseInt(option.getData().toString()));
-            MessageHelpers.showMessage(getContext(), getContext().getString(R.string.remote_api_restart_port));
-        }));
-
-        settingsPresenter.appendStringsCategory(getContext().getString(R.string.remote_api_port), options);
+    private boolean changePort(String value) {
+        int port;
+        try {
+            port = Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            port = -1;
+        }
+        if (!RemoteApiData.isValidPort(port)) {
+            MessageHelpers.showMessage(getContext(), R.string.remote_api_invalid_port);
+            return false;
+        }
+        if (!RemoteApiServer.changePort(getContext(), port)) {
+            showStartError(port);
+            return false;
+        }
+        showStatus();
+        return true;
     }
 
     private void appendDeviceNameCategory(AppDialogPresenter settingsPresenter) {
-        List<OptionItem> options = new ArrayList<>();
-
-        options.add(UiOptionItem.from(mRemoteApiData.getDeviceName(), option -> {
-            mRemoteApiData.setDeviceName(option.getData().toString());
-        }));
-
-        settingsPresenter.appendStringsCategory(getContext().getString(R.string.remote_api_device_name), options);
+        String title = getContext().getString(R.string.remote_api_device_name);
+        settingsPresenter.appendSingleButton(UiOptionItem.from(title, option ->
+                SimpleEditDialog.show(getContext(), title, mRemoteApiData.getDeviceName(), value -> {
+                    if (!mRemoteApiData.setDeviceName(value)) {
+                        MessageHelpers.showMessage(getContext(), R.string.remote_api_invalid_name);
+                        return false;
+                    }
+                    MessageHelpers.showMessage(getContext(), R.string.msg_done);
+                    return true;
+                })));
     }
 
     private void appendRemoveAllDevicesButton(AppDialogPresenter settingsPresenter) {

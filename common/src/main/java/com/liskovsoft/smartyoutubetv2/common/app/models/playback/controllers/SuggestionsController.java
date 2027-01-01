@@ -10,6 +10,7 @@ import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.data.ChapterItem;
 import com.liskovsoft.mediaserviceinterfaces.data.DislikeData;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
@@ -28,14 +29,16 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
-import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 import io.reactivex.Observable;
 import io.reactivex.disposables.Disposable;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 public class SuggestionsController extends BasePlayerController {
     private static final String TAG = SuggestionsController.class.getSimpleName();
@@ -46,9 +49,11 @@ public class SuggestionsController extends BasePlayerController {
     private Video mNextSectionVideo;
     private int mFocusCount;
     private int mNextRetryCount;
-    // Written on the main thread (metadata load), but also read from NanoHTTPD worker
-    // threads via the remote API (RemoteApiBridge.getChapters) — volatile for visibility.
-    private volatile List<ChapterItem> mChapters;
+    private List<ChapterItem> mChapters;
+    // Keep the actual metadata rows separate from the UI's chapter, queue and section rows.
+    // Continuations append to these same groups. Only access them on the player thread.
+    private final Set<VideoGroup> mRelatedGroups = new LinkedHashSet<>();
+    private MediaItemMetadata mDeferredSuggestions;
     private final Runnable mChapterHandler = this::startChapterNotificationServiceIfNeededInt;
     private static final int MAX_PLAYLIST_CONTINUATIONS = 20;
     private static final int CHAPTER_NOTIFICATION_Id = 565;
@@ -72,9 +77,10 @@ public class SuggestionsController extends BasePlayerController {
     public void onNewVideo(Video video) {
         // Remote control fix. Slow network fix. Suggestions may still be loading.
         // This could lead to changing current video info (title, id etc) to wrong one.
-        disposeActions();
-        //mCurrentGroup = video.getGroup(); // disable garbage collected
-        //appendNextSectionVideoIfNeeded(video); // ConcurrentModificationException error
+        clearVideo();
+        if (getPlayer() != null) {
+            getPlayer().setNextTitle(null);
+        }
     }
 
     /**
@@ -93,12 +99,12 @@ public class SuggestionsController extends BasePlayerController {
 
     @Override
     public void onEngineReleased() {
-        disposeActions();
+        clearVideo();
     }
 
     @Override
     public void onFinish() {
-        disposeActions();
+        clearVideo();
     }
 
     @Override
@@ -122,6 +128,10 @@ public class SuggestionsController extends BasePlayerController {
     public void onControlsShown(boolean shown) {
         if (shown) {
             focusCurrentChapter();
+        } else if (mDeferredSuggestions != null && getVideo() != null && getPlayer() != null) {
+            // Autoplay left the previous rows open while the user was browsing. Refresh
+            // them from the loaded metadata as soon as focus leaves the overlay.
+            appendSuggestions(getVideo(), mDeferredSuggestions, true);
         } else {
             startChapterNotificationServiceIfNeeded();
         }
@@ -175,7 +185,12 @@ public class SuggestionsController extends BasePlayerController {
             return;
         }
 
-        loadMetadata(video, metadata -> syncCurrentVideo(metadata, video));
+        loadMetadata(video, metadata -> {
+            if (getVideo() == video) {
+                syncCurrentVideo(metadata, video);
+                refreshNextTitle();
+            }
+        });
     }
 
     private void continueGroup(VideoGroup group) {
@@ -200,9 +215,13 @@ public class SuggestionsController extends BasePlayerController {
 
         MediaGroup mediaGroup = group.getMediaGroup();
 
+        Video current = getVideo();
         Disposable continueAction = mContentService.continueGroupObserve(mediaGroup)
                 .subscribe(
                         continueMediaGroup -> {
+                            if (getPlayer() == null || current != getVideo()) {
+                                return;
+                            }
                             getPlayer().showProgressBar(false);
 
                             VideoGroup videoGroup = VideoGroup.from(group, continueMediaGroup);
@@ -210,6 +229,9 @@ public class SuggestionsController extends BasePlayerController {
                             mBrowseProcessor.process(videoGroup);
 
                             mergeUserAndRemoteQueue(videoGroup);
+                            if (current != null && current.isRemote && current.nextMediaItem == null) {
+                                refreshNextTitle();
+                            }
 
                             if (callback != null) {
                                 callback.onVideoGroup(videoGroup);
@@ -240,14 +262,11 @@ public class SuggestionsController extends BasePlayerController {
 
         video.sync(mediaItemMetadata);
         getPlayer().setVideo(video);
-
-        getPlayer().setNextTitle(getNext());
-
         appendDislikes(video);
     }
 
     public void loadSuggestions(Video video) {
-        if (isEmbedPlayer()) {
+        if (video == null || video != getVideo() || isEmbedPlayer()) {
             return;
         }
 
@@ -287,6 +306,15 @@ public class SuggestionsController extends BasePlayerController {
     }
 
     public Video getNext() {
+        return resolveNext(true);
+    }
+
+    /** Inspect the same target as loadNext() without marking a queued video as selected. */
+    public Video peekNext() {
+        return resolveNext(false);
+    }
+
+    private Video resolveNext(boolean selecting) {
         if (getPlayer() == null || getVideo() == null) {
             return null;
         }
@@ -295,7 +323,9 @@ public class SuggestionsController extends BasePlayerController {
         Video next = Playlist.instance().getNext();
 
         if (next != null) {
-            next.fromQueue = true;
+            if (selecting) {
+                next.fromQueue = true;
+            }
             result = next;
         } else if (!getVideo().isShuffled &&
                 Helpers.startsWith(getVideo().getPlaylistId(), "RD") &&
@@ -305,6 +335,14 @@ public class SuggestionsController extends BasePlayerController {
             result = mNextSectionVideo;
         } else if (getVideo().nextMediaItem != null) {
             result = Video.from(getVideo().nextMediaItem);
+        } else if (getVideo().isRemote) {
+            // YouTube sometimes omits autoplay at the end of a cast queue. The
+            // first related shelf can be at any index, and may contain hidden cards.
+            for (Video card : getRelatedVideos()) {
+                if (card.isPlayableCard() && !card.videoId.equals(getVideo().videoId)) {
+                    return card;
+                }
+            }
         }
 
         return result;
@@ -365,107 +403,150 @@ public class SuggestionsController extends BasePlayerController {
         }
     }
 
-    private void updateSuggestions(MediaItemMetadata mediaItemMetadata, Video video) {
-        syncCurrentVideo(mediaItemMetadata, video);
-
-        appendSuggestions(video, mediaItemMetadata);
-
-        // After video suggestions
-        callListener(mediaItemMetadata);
-
-        // Notify remote API clients that suggestions have been updated
-        com.liskovsoft.smartyoutubetv2.common.misc.remoteapi.RemoteApiBridge.notifySuggestionsUpdated();
+    /** The label and remote state share the same visibility rules as the TV rows. */
+    public Video getNextPreview() {
+        Video next = peekNext();
+        if (next == null || !next.isPlayableCard() || next.videoId.equals(getVideo().videoId)) {
+            return null;
+        }
+        if (!areSuggestionsEnabled() && next != Playlist.instance().getNext() && !getVideo().hasNextPlaylist()) {
+            return null;
+        }
+        if (TextUtils.isEmpty(next.getTitleFull())) {
+            for (Video card : getRelatedVideos()) {
+                if (next.videoId.equals(card.videoId) && !TextUtils.isEmpty(card.getTitleFull())) {
+                    return card;
+                }
+            }
+        }
+        return next;
     }
 
-    private void appendSuggestions(Video video, MediaItemMetadata mediaItemMetadata) {
-        if (video == null || getPlayer() == null) {
+    public void refreshNextTitle() {
+        if (getPlayer() != null) {
+            getPlayer().setNextTitle(getNextPreview());
+        }
+    }
+
+    /** The TV grid can split or merge rows. Follow the final adapter order, matching
+     * by source group identity so a Home card also present in a related row survives. */
+    public List<Video> getRelatedVideos() {
+        if (mRelatedGroups.isEmpty() || getPlayer() == null || getVideo() == null
+                || (!areSuggestionsEnabled() && !getVideo().hasPlaylist())) {
+            return Collections.emptyList();
+        }
+        List<Video> result = new ArrayList<>();
+        if (mDeferredSuggestions == null && !getPlayer().isSuggestionsEmpty()) {
+            List<Video> row;
+            for (int i = 0; (row = getPlayer().getSuggestionRow(i)) != null; i++) {
+                for (Video item : row) {
+                    if (item != null && mRelatedGroups.contains(item.getGroup())) {
+                        result.add(item);
+                    }
+                }
+            }
+        } else {
+            // No adapter yet, or it still belongs to the previous video.
+            for (VideoGroup group : mRelatedGroups) {
+                result.addAll(group.getVideos());
+            }
+        }
+        return result;
+    }
+
+    private boolean areSuggestionsEnabled() {
+        return !getGeneralData().isChildModeEnabled() && !getPlayerTweaksData().isSuggestionsDisabled();
+    }
+
+    private void updateSuggestions(MediaItemMetadata mediaItemMetadata, Video video) {
+        // Metadata can finish after a skip, even when both videos have the same ID.
+        if (getPlayer() == null || video == null || video != getVideo()) {
             return;
         }
 
-        if (!video.isRemote && getPlayer().isSuggestionsShown()) {
-            Log.d(TAG, "Suggestions is opened. Seems that user want to stay here.");
-            return;
-        }
+        syncCurrentVideo(mediaItemMetadata, video);
+        appendSuggestions(video, mediaItemMetadata, video.isRemote || !getPlayer().isSuggestionsShown());
+        callListener(mediaItemMetadata);
+    }
 
-        getPlayer().clearSuggestions(); // clear previous videos
-
-        appendChaptersIfNeeded(mediaItemMetadata);
-
-        mergePlaybackAndRemoteQueueIfNeeded(video, mediaItemMetadata);
-
-        appendSectionPlaylistIfNeeded(video);
+    private void appendSuggestions(Video video, MediaItemMetadata mediaItemMetadata, boolean updatePlayer) {
+        // The TV can intentionally keep the old overlay open during autoplay. The remote
+        // still needs the new video's metadata and must never read the old adapter.
+        mDeferredSuggestions = updatePlayer ? null : mediaItemMetadata;
+        mRelatedGroups.clear();
+        mChapters = mediaItemMetadata.getChapters();
 
         List<MediaGroup> suggestions = mediaItemMetadata.getSuggestions();
+        boolean remoteQueue = video.isRemote && video.remotePlaylistId != null
+                && suggestions != null && !suggestions.isEmpty() && isPlaylistRow(video, suggestions.get(0));
+        if (updatePlayer) {
+            getPlayer().clearSuggestions();
+            appendChaptersIfNeeded();
+            if (remoteQueue) {
+                appendRemoteQueueIfNeeded(video, VideoGroup.from(suggestions.get(0)));
+            } else {
+                appendPlaybackQueueIfNeeded();
+            }
+            appendSectionPlaylistIfNeeded(video);
+        }
 
         if (suggestions == null) {
-            String msg = "loadSuggestions: Can't obtain suggestions for video: " + video.getTitle();
-            Log.e(TAG, msg);
+            refreshNextTitle();
+            Log.e(TAG, "loadSuggestions: Can't obtain suggestions for video: " + video.getTitle());
             return;
         }
 
-        int groupIndex = -1;
-        int suggestRows = -1;
-
-        if (GeneralData.instance(getContext()).isChildModeEnabled() || getPlayerTweaksData().isSuggestionsDisabled()) {
-            suggestRows = video.hasPlaylist() ? 1 : 0;
-        }
-
-        for (MediaGroup group : suggestions) {
-            groupIndex++;
-
-            if (groupIndex == suggestRows) {
-                break;
-            }
-
-            // Remove duplicated playlist
-            if (groupIndex == 0 && video.isSectionPlaylistEnabled(getContext()) && video.belongsToSamePlaylistGroup()) {
+        // Skip a remote playlist by index. The metadata can be cached or read-only.
+        int start = remoteQueue ? 1 : 0;
+        int end = areSuggestionsEnabled() ? suggestions.size() : Math.min(suggestions.size(), video.hasPlaylist() ? 1 : 0);
+        for (int i = start; i < end; i++) {
+            MediaGroup group = suggestions.get(i);
+            if (group == null || group.isEmpty()) {
                 continue;
             }
 
-            if (group != null && !group.isEmpty()) {
-                VideoGroup videoGroup = VideoGroup.from(group);
+            // The section playlist is already displayed above the related rows.
+            if (i == start && video.isSectionPlaylistEnabled(getContext()) && video.belongsToSamePlaylistGroup()
+                    && isPlaylistRow(video, group)) {
+                continue;
+            }
 
-                if (TextUtils.isEmpty(videoGroup.getTitle())) {
-                    videoGroup.setTitle(getContext().getString(R.string.suggestions));
-                    if (getPlayerTweaksData().isSuggestionsHorizontallyScrolled()) {
-                        videoGroup.setId(videoGroup.getTitle().hashCode()); // merge by the id
-                    }
-                }
+            VideoGroup videoGroup = VideoGroup.from(group);
+            mRelatedGroups.add(videoGroup);
+            if (!updatePlayer) {
+                continue;
+            }
 
-                getPlayer().updateSuggestions(videoGroup);
-                mBrowseProcessor.process(videoGroup);
-
-                if (groupIndex == 0) {
-                    focusAndContinueIfNeeded(videoGroup);
-                } else {
-                    continueGroupIfNeeded(videoGroup);
+            if (TextUtils.isEmpty(videoGroup.getTitle())) {
+                videoGroup.setTitle(getContext().getString(R.string.suggestions));
+                if (getPlayerTweaksData().isSuggestionsHorizontallyScrolled()) {
+                    videoGroup.setId(videoGroup.getTitle().hashCode()); // merge by the id
                 }
             }
+
+            getPlayer().updateSuggestions(videoGroup);
+            mBrowseProcessor.process(videoGroup);
+
+            if (i == start) {
+                focusAndContinueIfNeeded(videoGroup);
+            } else {
+                continueGroupIfNeeded(videoGroup);
+            }
         }
+        refreshNextTitle();
     }
 
-    /**
-     * Merge remote queue with player's queue (when phone cast just started or user clicked on playlist item)
-     */
-    private void mergePlaybackAndRemoteQueueIfNeeded(Video video, MediaItemMetadata metadata) {
-        // Ensure that the user pressed video thumb on the phone
-        if (video.isRemote && video.remotePlaylistId != null) {
-            // Create user queue from remote queue
-
-            List<MediaGroup> suggestions = metadata.getSuggestions();
-
-            if (suggestions != null && !suggestions.isEmpty()) {
-                MediaGroup remoteRow = suggestions.get(0);
-
-                VideoGroup remoteGroup = VideoGroup.from(remoteRow);
-
-                suggestions.remove(remoteRow);
-
-                appendRemoteQueueIfNeeded(video, remoteGroup);
-            }
-        } else {
-            appendPlaybackQueueIfNeeded();
+    private boolean isPlaylistRow(Video video, MediaGroup group) {
+        if (group == null || group.getMediaItems() == null) {
+            return false;
         }
+        for (MediaItem item : group.getMediaItems()) {
+            if (item != null && ((video.videoId != null && video.videoId.equals(item.getVideoId()))
+                    || (video.getPlaylistId() != null && video.getPlaylistId().equals(item.getPlaylistId())))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void mergeUserAndRemoteQueue(VideoGroup videoGroup) {
@@ -476,6 +557,7 @@ public class SuggestionsController extends BasePlayerController {
         if (videoGroup.isQueue) {
             Playlist.instance().addAll(videoGroup.getVideos());
             Playlist.instance().setCurrent(video);
+            refreshNextTitle();
         }
     }
 
@@ -509,6 +591,7 @@ public class SuggestionsController extends BasePlayerController {
             playlist.removeAllAfterCurrent();
             playlist.addAll(remoteGroup.getVideos());
             playlist.setCurrent(video);
+            refreshNextTitle();
         }
 
         remoteGroup.setTitle(getContext().getString(R.string.action_playback_queue));
@@ -579,9 +662,7 @@ public class SuggestionsController extends BasePlayerController {
         return mChapters;
     }
 
-    private void appendChaptersIfNeeded(MediaItemMetadata mediaItemMetadata) {
-        mChapters = mediaItemMetadata.getChapters();
-        
+    private void appendChaptersIfNeeded() {
         addChapterMarkersIfNeeded();
         appendChapterSuggestionsIfNeeded();
         startChapterNotificationServiceIfNeeded();
@@ -622,9 +703,9 @@ public class SuggestionsController extends BasePlayerController {
             return;
         }
 
-        VideoGroup group = getPlayer().getSuggestionsByIndex(0);
+        List<Video> row = getPlayer().getSuggestionRow(0);
 
-        if (group == null || group.isEmpty() || !group.getVideos().get(0).isChapter) {
+        if (row == null || row.isEmpty() || !row.get(0).isChapter) {
             return;
         }
 
@@ -750,7 +831,7 @@ public class SuggestionsController extends BasePlayerController {
         int nextIdx = Utils.getRandomIndex(currentIdx, group.getSize());
 
         mNextSectionVideo = group.get(nextIdx);
-        getPlayer().setNextTitle(mNextSectionVideo);
+        refreshNextTitle();
     }
 
     private void findNextSectionVideo(Video video) {
@@ -773,7 +854,7 @@ public class SuggestionsController extends BasePlayerController {
             if (found && current.hasVideo() && !current.isUpcoming) {
                 mNextRetryCount = 0;
                 mNextSectionVideo = current;
-                getPlayer().setNextTitle(mNextSectionVideo);
+                refreshNextTitle();
                 return;
             }
 
@@ -873,6 +954,15 @@ public class SuggestionsController extends BasePlayerController {
         if (mediaItemMetadata != null) {
             getMainController().onMetadata(mediaItemMetadata);
         }
+    }
+
+    private void clearVideo() {
+        disposeActions();
+        mRelatedGroups.clear();
+        mDeferredSuggestions = null;
+        mFocusCount = 0;
+        mNextRetryCount = 0;
+        Utils.removeCallbacks(mChapterHandler);
     }
 
     private void disposeActions() {

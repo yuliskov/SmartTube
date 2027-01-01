@@ -59,7 +59,7 @@ dependencies {
 
     implementation 'androidx.appcompat:appcompat:' + appCompatXVersion
     testImplementation 'junit:junit:' + junitVersion
-    testImplementation 'org.robolectric:robolectric:' + robolectricVersion
+    testImplementation 'org.robolectric:robolectric:' + rootProject.ext.smartTubeRobolectricVersion
     testImplementation 'org.mockito:mockito-core:' + mockitoVersion
 
     implementation project(':sharedutils')

@@ -62,7 +62,7 @@ When Remote API is enabled, the server listens for UDP broadcast probes on port 
 }
 ```
 
-The extension sends a broadcast to `255.255.255.255:8497` and each SmartTube instance responds with its info. If no TV is discovered, user enters IP manually.
+Discovery uses UDP on the configured API port, which defaults to 8497. Broadcast to that port or enter the TV address and port manually. In **Settings → Remote API**, use **Check API status** to see the active listener. The **Port** setting accepts 1024–65535. A port change takes effect immediately and preserves the old listener if the new port is busy. Reconnect clients after changing the port. The saved **Device Name** appears in discovery, ping and new WebSocket greetings.
 
 ---
 
@@ -84,8 +84,8 @@ A client discovers the current mode from `GET /api/system/ping` → `pairing_req
    → TV starts HTTP server on port 8497
 
 2. Client sends GET /api/pair
-   ← { "code": "482 917", "expires_in": 300 }
-   (the code is also shown on the TV via Settings → Remote API → Show pairing code)
+   ← { "expires_in": 300 }
+   The TV displays the six-digit code. Show Pairing Code in Settings displays it again.
 
 3. User enters code in the client
 
@@ -102,8 +102,8 @@ A client discovers the current mode from `GET /api/system/ping` → `pairing_req
 
 - 32-byte hex string, generated via `SecureRandom`
 - Persisted until explicitly revoked (no expiry)
-- Max 10 paired devices (oldest auto-revoked)
-- Pairing code: 6 digits, valid 5 minutes, 5 verification attempts/min per IP
+- The six-digit TV code expires after five minutes or one successful use. Enter six digits with or without the space. The server allows five failed attempts per minute per IP.
+- Revoking access or enabling paired mode also closes existing WebSockets that lack a valid token.
 - In **open** mode tokens are not required and pairing is optional.
 
 ---
@@ -127,6 +127,7 @@ A client discovers the current mode from `GET /api/system/ping` → `pairing_req
 | `404 Not Found` | Unknown endpoint |
 | `429 Too Many Requests` | Pairing rate limit exceeded (5 failed attempts/min per IP) |
 | `500 Internal Server Error` | Unexpected server-side error |
+| `503 Service Unavailable` | The player thread or Home feed is temporarily unavailable. Retry later. |
 
 ### 4.1 System
 
@@ -154,12 +155,12 @@ A client discovers the current mode from `GET /api/system/ping` → `pairing_req
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET` | `/api/pair` | No | Get pairing code |
+| `GET` | `/api/pair` | No | Show the code on the TV and return the remaining lifetime |
 | `POST` | `/api/pair/verify` | No | Verify code, get token |
 
 **`GET /api/pair` Response:**
 ```json
-{ "code": "482 917", "expires_in": 300 }
+{ "expires_in": 300 }
 ```
 
 **`POST /api/pair/verify` Request:**
@@ -261,9 +262,17 @@ A client discovers the current mode from `GET /api/system/ping` → `pairing_req
 | `POST` | `/api/content/open` | Yes | See below | Open video |
 | `POST` | `/api/content/search` | Yes | `{"query":"..."}` | Search YouTube and play first result |
 | `GET` | `/api/content/search/results?query=...&limit=20` | Yes | — | Search YouTube and return the result list as JSON **without** starting playback. `query` is required (`400` if missing); `limit` is optional (default `20`, capped at `50`). Items match the `/api/content/suggestions` shape. Play a result via `/api/content/open` with `video_id` |
-| `GET` | `/api/content/suggestions` | Yes | — | Related videos of the current video (player suggestions) |
-| `POST` | `/api/content/suggestions/:index` | Yes | — | Play a suggestion by index in the flattened list, or by **video ID** (e.g. `/api/content/suggestions/dQw4w9WgXcQ`) — ID is preferred since indexes go stale when the list refreshes |
-| `GET` | `/api/content/recommended` | Yes | — | The user's Home recommendations (cached ~5 min on device). Items: `video_id`, `title`, `author`, `thumbnail_url`, `duration_ms`, `is_live`. Play them via `/api/content/open` with `video_id`. |
+| `GET` | `/api/content/suggestions` | Yes | — | Playable related cards for the current video in TV order |
+| `POST` | `/api/content/suggestions/:idOrIndex` | Yes | — | Select a related card by video ID or zero-based index |
+| `GET` | `/api/content/recommended` | Yes | — | Up to 50 distinct playable Home videos |
+
+#### Choosing what to display during playback
+
+- Use `GET /api/player` → `next_video` for the **Next** label. The TV checks the queue, mix, section and autoplay or shuffle target. The target can be outside the related rows. When it is missing, clear the old label. Use `POST /api/player/next` for the TV button action. On a delayed live stream this can first seek to the live edge.
+- Use `GET /api/content/suggestions` for the **Related** grid. It follows the player’s loaded rows from top to bottom and cards from left to right. Each playable ID appears once. It skips chapters, the current video, upcoming or unavailable cards, the queue row and the source section row. A video that also appears in Home or the queue keeps its place when YouTube recommends it independently.
+- When playback changes, clear stale cards. The list can be empty while metadata loads. If autoplay leaves the previous overlay open, the API uses the new video’s loaded metadata. Closing the overlay updates the TV rows. Reading suggestions does not request another YouTube ranking.
+- Select cards by ID, for example `POST /api/content/suggestions/dQw4w9WgXcQ`. A valid ID can still open after a refresh. An index refers to the list at request time. Invalid or out-of-range indexes return HTTP 400. Exactly eleven digits are treated as a video ID.
+- Use `GET /api/content/recommended` for **Home**. The server reuses filtered Home rows from the TV for up to five minutes or loads Home if needed. Home refreshes, profile changes and block-list changes invalidate cached cards. Child mode returns an empty Home list. Use `POST /api/content/open` with a video ID or YouTube URL to play a Home card. An unusable ID or URL returns HTTP 400.
 
 ### 4.9 Queue Management
 
@@ -286,13 +295,16 @@ A client discovers the current mode from `GET /api/system/ping` → `pairing_req
 ]
 ```
 
-**`POST /api/content/open` body variants:**
-```json
-{ "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }
-{ "video_id": "dQw4w9WgXcQ" }
-{ "video_id": "dQw4w9WgXcQ", "position_ms": 30000 }
-{ "video_id": "dQw4w9WgXcQ", "playlist_id": "PLxxx", "playlist_index": 5 }
-```
+**Example request bodies for `POST /api/content/open`**
+
+Send one JSON object per request.
+
+| Use case | Request body |
+|---|---|
+| Watch URL | `{ "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }` |
+| Video ID | `{ "video_id": "dQw4w9WgXcQ" }` |
+| Start at 30 seconds | `{ "video_id": "dQw4w9WgXcQ", "position_ms": 30000 }` |
+| Playlist context | `{ "video_id": "dQw4w9WgXcQ", "playlist_id": "PLxxx", "playlist_index": 5 }` |
 
 If `playlist_id` is omitted but the `url` carries a `list=` query parameter (e.g. `https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLxxx`), the playlist id is parsed from the url and applied automatically.
 
@@ -543,13 +555,31 @@ Instead of polling `GET /api/player` every second, a client can open a WebSocket
       "rotation_angle": 0,
       "flip_enabled": false
     },
+    "next_video": { "video_id": "aB3dE5gH7jK", "title": "Next in the queue" },
     "suggestions_count": 12,
+    "suggestions_generation": 18,
     "queue_size": 5,
     "queue_index": 0,
     "queue_generation": 7
   }
 }
 ```
+
+**Related videos changed**
+
+```json
+{
+  "type": "suggestions_updated",
+  "data": {
+    "video_id": "dQw4w9WgXcQ",
+    "next_video": { "video_id": "aB3dE5gH7jK", "title": "Next in the queue" },
+    "suggestions_count": 12,
+    "suggestions_generation": 18
+  }
+}
+```
+
+Fetch the related list on first connection and when `suggestions_generation` changes. Compare the generation in `state_update` as well, since several updates can have the same count. Discard an in-flight list response if a newer generation has arrived. The server omits `video_id` and `next_video` when unavailable.
 
 #### Client → Server Commands
 
@@ -677,8 +707,7 @@ const formats = await api.getVideoFormats();
 #### Performance Notes
 
 - State updates are ~500 bytes each, sent at 2Hz = ~1 KB/s bandwidth
-- Server only sends updates when WebSocket clients are connected and player is active
-- No updates sent when player is idle (saves battery)
+- Connected clients receive idle updates too, so they can clear the previous video and related cards.
 - Auto-reconnect with exponential backoff (1s → 30s max)
 - WebSocket auth uses the same bearer token from pairing
 - Multiple clients can connect simultaneously
@@ -718,12 +747,16 @@ const formats = await api.getVideoFormats();
     "rotation_angle": 0,
     "flip_enabled": false
   },
+  "next_video": { "video_id": "aB3dE5gH7jK", "title": "Next in the queue" },
   "suggestions_count": 12,
+  "suggestions_generation": 18,
   "queue_size": 5,
   "queue_index": 0,
   "queue_generation": 7
 }
 ```
+
+`suggestions_count` is the length of the related list. `suggestions_generation` changes when the current video, ordered related cards or Next target changes. An updated card title or thumbnail also changes the generation. It resets with the app process. `next_video` is an optional video summary and is independent of the list count.
 
 `queue_generation` is a monotonic counter that increments on every queue change (add/remove/clear/shuffle/move). Clients can compare it across state updates to cheaply detect whether the queue changed without re-fetching `GET /api/player/queue`.
 
@@ -789,7 +822,7 @@ const formats = await api.getVideoFormats();
   "version": "1.0.0",
   "permissions": ["storage"],
   "host_permissions": ["http://*:*/*"],
-  "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" } },
   "background": { "service_worker": "background.js" },
   "options_page": "options.html"
 }
@@ -869,7 +902,8 @@ class SmartTubeAPI {
   // Content
   openVideo(urlOrId, extra = {})  { return this.request('POST', '/api/content/open', { ...extra, ...(urlOrId.includes('/') ? { url: urlOrId } : { video_id: urlOrId }) }); }
   getSuggestions()                { return this.request('GET', '/api/content/suggestions'); }
-  playSuggestion(index)           { return this.request('POST', `/api/content/suggestions/${index}`); }
+  playSuggestion(idOrIndex)       { return this.request('POST', `/api/content/suggestions/${idOrIndex}`); }
+  getRecommended()                { return this.request('GET', '/api/content/recommended'); }
 
   // System
   dpad(key)                       { return this.request('GET', `/api/system/dpad?key=${key}`); }
@@ -885,7 +919,7 @@ class SmartTubeAPI {
     return res.json();
   }
 
-  static async getCode(host, port) {
+  static async showCodeOnTV(host, port) {
     const res = await fetch(`http://${host}:${port}/api/pair`);
     return res.json();
   }

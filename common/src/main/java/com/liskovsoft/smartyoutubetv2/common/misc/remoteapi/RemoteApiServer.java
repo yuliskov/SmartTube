@@ -1,9 +1,10 @@
 package com.liskovsoft.smartyoutubetv2.common.misc.remoteapi;
 
 import android.content.Context;
-import android.os.Build;
 
+import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
+import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.prefs.RemoteApiData;
 
 import org.json.JSONArray;
@@ -34,14 +35,13 @@ public class RemoteApiServer extends NanoWSD {
     private final RemoteApiAuthProvider mAuth;
     private final RemoteApiData mApiData;
     private final Context mContext;
-    // Cached once: querying Build.MODEL / PackageManager on every request is wasteful.
-    private final String mDeviceName;
     private final String mAppVersion;
     private Thread mUdpThread;
     private volatile DatagramSocket mUdpSocket;
     private volatile boolean mRunning;
     private final CopyOnWriteArrayList<RemoteApiWebSocket> mWebSocketClients = new CopyOnWriteArrayList<>();
     private Thread mBroadcastThread;
+    private long mLastSuggestionsGeneration = -1;
 
     // Routes reachable without a token (discovery + pairing). Everything else goes
     // through the auth gate before its handler runs.
@@ -58,29 +58,55 @@ public class RemoteApiServer extends NanoWSD {
     }
 
     public RemoteApiServer(Context context, int port, RemoteApiData apiData) {
-        super(port);
+        this(context, null, port, apiData);
+    }
+
+    RemoteApiServer(Context context, String hostname, int port, RemoteApiData apiData) {
+        super(hostname, port);
         mContext = context.getApplicationContext();
         mApiData = apiData;
         mAuth = new RemoteApiAuthProvider(apiData);
-        mDeviceName = resolveDeviceName();
         mAppVersion = resolveAppVersion();
         registerRoutes();
     }
 
-    public static synchronized void startRemoteApi(Context context) {
-        if (sInstance != null && sInstance.isAlive()) {
-            return;
-        }
+    public static synchronized boolean startRemoteApi(Context context) {
         RemoteApiData data = RemoteApiData.instance(context);
         if (!data.isApiEnabled()) {
-            return;
+            stopRemoteApi(context);
+            return false;
         }
+        return startOnPort(context, data, data.getPort());
+    }
+
+    public static synchronized boolean changePort(Context context, int port) {
+        RemoteApiData data = RemoteApiData.instance(context);
+        if (!RemoteApiData.isValidPort(port) || (data.isApiEnabled() && !startOnPort(context, data, port))) {
+            return false;
+        }
+        data.setPort(port);
+        return true;
+    }
+
+    private static boolean startOnPort(Context context, RemoteApiData data, int port) {
+        RemoteApiServer previous = sInstance;
+        if (previous != null && previous.isAlive() && previous.getListeningPort() == port) {
+            return true;
+        }
+        // Keep the working listener and saved port if the new port is occupied.
+        String host = previous != null ? previous.getHostname() : null;
+        RemoteApiServer server = new RemoteApiServer(context, host, port, data);
         try {
-            sInstance = new RemoteApiServer(context, data);
-            sInstance.start();
+            server.start();
         } catch (IOException e) {
             Log.e(TAG, "Failed to start Remote API server: %s", e.getMessage());
+            return false;
         }
+        sInstance = server;
+        if (previous != null) {
+            previous.stop();
+        }
+        return true;
     }
 
     public static synchronized void stopRemoteApi(Context context) {
@@ -94,17 +120,10 @@ public class RemoteApiServer extends NanoWSD {
         return sInstance;
     }
 
-    public static void pushEvent(String eventType, JSONObject data) {
-        RemoteApiServer server = sInstance;
-        if (server != null) {
-            server.broadcastEvent(eventType, data);
-        }
-    }
-
     @Override
     public void start() throws IOException {
-        mRunning = true;
         super.start();
+        mRunning = true;
         startUdpListener();
         startBroadcastLoop();
         Log.i(TAG, "Remote API server started on port %d", getListeningPort());
@@ -143,7 +162,8 @@ public class RemoteApiServer extends NanoWSD {
         mUdpThread = new Thread(() -> {
             DatagramSocket socket = null;
             try {
-                socket = new DatagramSocket(getListeningPort());
+                InetAddress bindAddress = getHostname() != null ? InetAddress.getByName(getHostname()) : null;
+                socket = new DatagramSocket(getListeningPort(), bindAddress);
                 mUdpSocket = socket;
                 socket.setBroadcast(true);
                 byte[] buffer = new byte[1024];
@@ -199,28 +219,11 @@ public class RemoteApiServer extends NanoWSD {
         }
     }
 
-
-
     // ---- WebSocket Support ----
 
     @Override
     protected WebSocket openWebSocket(NanoHTTPD.IHTTPSession handshake) {
-        String uri = handshake.getUri();
-        if (!"/ws".equals(uri)) {
-            return null;
-        }
-
-        Map<String, String> parms = handshake.getParms();
-        String token = parms.get("token");
-        if (!mApiData.isAllowAllConnections() && (token == null || !mAuth.isTokenValid(token))) {
-            Log.w(TAG, "WebSocket connection rejected: invalid or missing token");
-            return null;
-        }
-
-        RemoteApiWebSocket ws = new RemoteApiWebSocket(handshake);
-        mWebSocketClients.add(ws);
-        Log.i(TAG, "WebSocket client connected (%d total)", mWebSocketClients.size());
-        return ws;
+        return new RemoteApiWebSocket(handshake);
     }
 
     private void startBroadcastLoop() {
@@ -257,7 +260,7 @@ public class RemoteApiServer extends NanoWSD {
     // liveness bookkeeping can't drift between them.
     private void forEachOpenClient(ClientSender sender) {
         for (RemoteApiWebSocket ws : mWebSocketClients) {
-            if (!ws.isOpen()) {
+            if (!ws.isOpen() || !ws.checkAccess()) {
                 mWebSocketClients.remove(ws);
                 continue;
             }
@@ -283,13 +286,26 @@ public class RemoteApiServer extends NanoWSD {
             return;
         }
         sendEnvelope("state_update", state);
-    }
 
-    public void broadcastEvent(String eventType, JSONObject data) {
-        if (mWebSocketClients.isEmpty()) {
-            return;
+        // Use the same snapshot as state_update. This also catches playlist continuations,
+        // shuffle and queue edits, and keeps all socket I/O off the player thread.
+        long generation = state.optLong("suggestions_generation");
+        if (generation != mLastSuggestionsGeneration) {
+            try {
+                JSONObject update = new JSONObject();
+                update.put("suggestions_count", state.getInt("suggestions_count"));
+                update.put("suggestions_generation", generation);
+                update.put("next_video", state.optJSONObject("next_video"));
+                JSONObject video = state.optJSONObject("video");
+                if (video != null) {
+                    update.put("video_id", video.optString("video_id"));
+                }
+                sendEnvelope("suggestions_updated", update);
+                mLastSuggestionsGeneration = generation;
+            } catch (JSONException e) {
+                Log.e(TAG, "Cannot publish suggestions: %s", e.getMessage());
+            }
         }
-        sendEnvelope(eventType, data);
     }
 
     // Wrap data in the {type, data} envelope and fan it out to every open client.
@@ -306,8 +322,24 @@ public class RemoteApiServer extends NanoWSD {
     }
 
     private class RemoteApiWebSocket extends WebSocket {
+        private final String mToken;
+
         RemoteApiWebSocket(NanoHTTPD.IHTTPSession handshake) {
             super(handshake);
+            mToken = handshake.getParms().get("token");
+        }
+
+        // Settings can revoke access while the connection is still open.
+        private boolean checkAccess() {
+            if (mApiData.isAllowAllConnections() || mAuth.isTokenValid(mToken)) {
+                return true;
+            }
+            try {
+                close(WebSocketFrame.CloseCode.PolicyViolation, "Pairing required", false);
+            } catch (IOException e) {
+                Log.e(TAG, "Cannot close unpaired socket: %s", e.getMessage());
+            }
+            return false;
         }
 
         @Override
@@ -319,6 +351,8 @@ public class RemoteApiServer extends NanoWSD {
                 hello.put("api_version", API_VERSION);
                 hello.put("device_name", getDeviceName());
                 send(hello.toString());
+                // An in-progress handshake is not open yet and would be pruned by the broadcaster.
+                mWebSocketClients.add(this);
             } catch (Exception e) {
                 Log.e(TAG, "WebSocket hello error: %s", e.getMessage());
             }
@@ -332,6 +366,9 @@ public class RemoteApiServer extends NanoWSD {
 
         @Override
         protected void onMessage(WebSocketFrame message) {
+            if (!checkAccess()) {
+                return;
+            }
             String text = message.getTextPayload();
             try {
                 JSONObject cmd = new JSONObject(text);
@@ -339,6 +376,8 @@ public class RemoteApiServer extends NanoWSD {
                 handleWebSocketCommand(action, cmd);
             } catch (JSONException e) {
                 Log.e(TAG, "Invalid WebSocket message: %s", e.getMessage());
+            } catch (IllegalStateException e) {
+                Log.e(TAG, "Player unavailable: %s", e.getMessage());
             }
         }
 
@@ -574,6 +613,13 @@ public class RemoteApiServer extends NanoWSD {
     @Override
     public Response serve(IHTTPSession session) {
         if (isWebsocketRequested(session)) {
+            // NanoWSD requires a non-null socket after it accepts an upgrade.
+            if (!"/ws".equals(session.getUri())) {
+                return errorResponse(Response.Status.NOT_FOUND, 404, "Not found");
+            }
+            if (!mApiData.isAllowAllConnections() && !mAuth.isTokenValid(session.getParms().get("token"))) {
+                return errorResponse(Response.Status.UNAUTHORIZED, 401, "Unauthorized");
+            }
             return super.serve(session);
         }
 
@@ -617,9 +663,12 @@ public class RemoteApiServer extends NanoWSD {
         } catch (JSONException e) {
             Log.e(TAG, "JSON parse error: %s", e.getMessage());
             return errorResponse(Response.Status.BAD_REQUEST, 400, "Invalid JSON");
+        } catch (IllegalStateException e) {
+            Log.e(TAG, "Service unavailable: %s", e.getMessage());
+            return errorResponse(Response.Status.SERVICE_UNAVAILABLE, 503, "Service unavailable");
         } catch (Exception e) {
             Log.e(TAG, "Request error: %s", e.getMessage());
-            return errorResponse(Response.Status.INTERNAL_ERROR, 503, "Internal error");
+            return errorResponse(Response.Status.INTERNAL_ERROR, 500, "Internal error");
         }
     }
 
@@ -635,10 +684,13 @@ public class RemoteApiServer extends NanoWSD {
     }
 
     private Response handlePair() throws JSONException {
-        String code = mAuth.generatePairingCode();
+        // The requesting client must prove it can see the TV. Never send the
+        // verification code back over the public discovery endpoint.
+        String code = mAuth.getOrCreatePairingCode();
+        MessageHelpers.showLongMessage(mContext, mContext.getString(R.string.remote_api_current_code, code));
         JSONObject body = new JSONObject();
-        body.put("code", code);
-        body.put("expires_in", 300);
+        long remaining = mApiData.getPairingCodeExpiryMs() - System.currentTimeMillis();
+        body.put("expires_in", Math.max(0, (remaining + 999) / 1000));
         return corsResponse(jsonResponse(body));
     }
 
@@ -764,8 +816,9 @@ public class RemoteApiServer extends NanoWSD {
         String playlistId = reqBody.optString("playlist_id", null);
         Integer playlistIndex = reqBody.has("playlist_index") ? reqBody.getInt("playlist_index") : null;
 
-        RemoteApiBridge.openVideo(url, videoId, positionMs, playlistId, playlistIndex);
-
+        if (!RemoteApiBridge.openVideo(url, videoId, positionMs, playlistId, playlistIndex)) {
+            return errorResponse(Response.Status.BAD_REQUEST, 400, "Invalid video ID or URL");
+        }
         return okResponse();
     }
 
@@ -775,25 +828,23 @@ public class RemoteApiServer extends NanoWSD {
 
     private Response handleGetRecommended() throws JSONException {
         // Blocking network fetch (cached in the bridge) — NanoHTTPD worker thread, so OK.
-        return corsResponse(jsonResponse(orEmptyArray(RemoteApiBridge.getRecommended())));
+        return corsResponse(jsonResponse(orEmptyArray(RemoteApiBridge.getRecommended(mContext))));
     }
 
-    private Response handlePlaySuggestion(String indexStr) throws JSONException {
-        int index;
+    private Response handlePlaySuggestion(String idOrIndex) throws JSONException {
+        // Check IDs first: a valid 11-digit video ID can also parse as a small integer.
+        if (idOrIndex.matches("[A-Za-z0-9_-]{11}")) {
+            return RemoteApiBridge.playSuggestionById(idOrIndex) ? okResponse()
+                    : errorResponse(Response.Status.SERVICE_UNAVAILABLE, 503, "Player not available");
+        }
         try {
-            index = Integer.parseInt(indexStr);
-        } catch (NumberFormatException e) {
-            // Not a number — treat it as a video ID (exactly 11 chars, e.g. dQw4w9WgXcQ).
-            // ID-based play is preferred: indexes go stale when the list refreshes.
-            if (indexStr.matches("[A-Za-z0-9_-]{11}")) {
-                RemoteApiBridge.playSuggestionById(indexStr);
+            if (idOrIndex.matches("[0-9]+") && RemoteApiBridge.playSuggestion(Integer.parseInt(idOrIndex))) {
                 return okResponse();
             }
-            return errorResponse(Response.Status.BAD_REQUEST, 400, "Invalid suggestion index");
+        } catch (NumberFormatException ignored) {
+            // Out of integer range.
         }
-
-        RemoteApiBridge.playSuggestion(index);
-        return okResponse();
+        return errorResponse(Response.Status.BAD_REQUEST, 400, "Invalid suggestion index");
     }
 
     private Response handleSearchResults(IHTTPSession session) throws JSONException {
@@ -1008,14 +1059,6 @@ public class RemoteApiServer extends NanoWSD {
 
     // ---- Device info (cached) ----
 
-    private String resolveDeviceName() {
-        String name = Build.MODEL;
-        if (name == null || name.isEmpty()) {
-            name = "SmartTube Device";
-        }
-        return name;
-    }
-
     private String resolveAppVersion() {
         try {
             return mContext.getPackageManager().getPackageInfo(mContext.getPackageName(), 0).versionName;
@@ -1025,7 +1068,7 @@ public class RemoteApiServer extends NanoWSD {
     }
 
     private String getDeviceName() {
-        return mDeviceName;
+        return mApiData.getDeviceName();
     }
 
     private String getDeviceId() {

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.KeyEvent;
 
 import com.liskovsoft.mediaserviceinterfaces.ContentService;
@@ -11,6 +12,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.ChapterItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
+import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
@@ -33,22 +35,22 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.List;
-import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public class RemoteApiBridge {
     private static PlaybackPresenter sPresenter;
-    private static RemoteApiServer sServer;
+    private static List<String> sLastSuggestionKey = Collections.emptyList();
+    private static long sSuggestionsGeneration;
 
     // Bulk playlist-add caps: bound the blocking continuation loop so a huge playlist
     // can't tie up a NanoHTTPD worker thread indefinitely or flood the queue.
     private static final int MAX_PLAYLIST_CONTINUATIONS = 20;
     private static final int MAX_TOTAL_PLAYLIST_ITEMS = 500;
-
-    // The player exposes suggestions as indexed groups with no count; scan until the
-    // first null group. Bound the scan so a misbehaving provider can't spin forever.
-    private static final int MAX_SUGGESTION_GROUPS = 50;
 
     // Mutated and read from NanoHTTPD request/WebSocket threads; volatile guarantees visibility.
     private static volatile int sZoomPercents = 100;
@@ -58,10 +60,6 @@ public class RemoteApiBridge {
 
     public static void init(PlaybackPresenter presenter) {
         sPresenter = presenter;
-    }
-
-    public static void setServer(RemoteApiServer server) {
-        sServer = server;
     }
 
     private static final Handler sMainHandler = new Handler(Looper.getMainLooper());
@@ -74,6 +72,32 @@ public class RemoteApiBridge {
             action.run();
         } else {
             sMainHandler.post(action);
+        }
+    }
+
+    private interface Read<T> {
+        T get();
+    }
+
+    // A state read must see the player, current video and queue at one point in time.
+    // Never wait indefinitely for a paused/busy UI thread, or run timed-out work later.
+    private static <T> T onMain(Read<T> read) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return read.get();
+        }
+        FutureTask<T> task = new FutureTask<>(read::get);
+        if (!sMainHandler.post(task)) {
+            throw new IllegalStateException("Player thread unavailable");
+        }
+        try {
+            return task.get(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Player request interrupted", e);
+        } catch (TimeoutException | ExecutionException e) {
+            throw new IllegalStateException("Player request failed", e);
+        } finally {
+            task.cancel(false);
         }
     }
 
@@ -100,6 +124,9 @@ public class RemoteApiBridge {
 
     /// Prefer the background image (high-res) over the card image (small grid thumb).
     private static String bestThumbnail(Video video) {
+        if (!TextUtils.isEmpty(video.altCardImageUrl)) {
+            return video.altCardImageUrl;
+        }
         if (video.bgImageUrl != null && !video.bgImageUrl.isEmpty()) {
             return video.bgImageUrl;
         }
@@ -109,12 +136,16 @@ public class RemoteApiBridge {
     // ---- Player State ----
 
     public static JSONObject getPlayerState() {
+        return onMain(RemoteApiBridge::getPlayerStateOnMain);
+    }
+
+    private static JSONObject getPlayerStateOnMain() {
         PlaybackView player = getPlayer();
         if (player == null || !player.isEngineInitialized()) {
             try {
                 JSONObject state = new JSONObject();
                 state.put("state", "idle");
-                state.put("suggestions_count", 0);
+                putSuggestionsState(state, null);
                 Playlist playlist = Playlist.instance();
                 state.put("queue_size", playlist.getAll().size());
                 state.put("queue_index", playlist.getAll().indexOf(playlist.getCurrent()));
@@ -132,6 +163,8 @@ public class RemoteApiBridge {
                 state.put("state", "playing");
             } else if (player.getPlayWhenReady()) {
                 state.put("state", "buffering");
+            } else if (player.containsMedia()) {
+                state.put("state", "paused");
             } else {
                 state.put("state", "idle");
             }
@@ -163,7 +196,7 @@ public class RemoteApiBridge {
             videoTransform.put("flip_enabled", sFlipEnabled);
             state.put("video_transform", videoTransform);
 
-            state.put("suggestions_count", countSuggestions(player));
+            putSuggestionsState(state, video);
 
             Playlist playlist = Playlist.instance();
             state.put("queue_size", playlist.getAll().size());
@@ -221,12 +254,8 @@ public class RemoteApiBridge {
         if (skipDebounced()) {
             return;
         }
-        withPlayerOnMain(player -> {
-            VideoLoaderController controller = sPresenter.getController(VideoLoaderController.class);
-            if (controller != null) {
-                controller.loadNext();
-            }
-        });
+        // The TV saves the current position and handles live edge / child mode here.
+        withPlayerOnMain(player -> sPresenter.onNextClicked());
     }
 
     public static void handlePrevious() {
@@ -252,8 +281,10 @@ public class RemoteApiBridge {
     // ---- Speed / Volume / Pitch ----
 
     public static float getSpeed() {
-        PlaybackView player = getPlayer();
-        return player != null ? player.getSpeed() : 1.0f;
+        return onMain(() -> {
+            PlaybackView player = getPlayer();
+            return player != null ? player.getSpeed() : 1.0f;
+        });
     }
 
     public static void setSpeed(float speed) {
@@ -261,15 +292,17 @@ public class RemoteApiBridge {
     }
 
     public static float getVolume() {
-        // Report the user's intended volume (PlayerData), NOT player.getVolume():
-        // VideoStateController multiplies the persisted value by the video's loudness
-        // normalization on every load, so reading the effective value back and
-        // persisting it again ratchets the volume lower on each video change.
-        if (sPresenter != null && sPresenter.getContext() != null) {
-            return PlayerData.instance(sPresenter.getContext()).getPlayerVolume();
-        }
-        PlaybackView player = getPlayer();
-        return player != null ? player.getVolume() : 1.0f;
+        return onMain(() -> {
+            // Report the user's intended volume (PlayerData), NOT player.getVolume():
+            // VideoStateController multiplies the persisted value by the video's loudness
+            // normalization on every load, so reading the effective value back and
+            // persisting it again ratchets the volume lower on each video change.
+            if (sPresenter != null && sPresenter.getContext() != null) {
+                return PlayerData.instance(sPresenter.getContext()).getPlayerVolume();
+            }
+            PlaybackView player = getPlayer();
+            return player != null ? player.getVolume() : 1.0f;
+        });
     }
 
     public static void setVolume(float volume) {
@@ -298,8 +331,10 @@ public class RemoteApiBridge {
     }
 
     public static float getPitch() {
-        PlaybackView player = getPlayer();
-        return player != null ? player.getPitch() : 1.0f;
+        return onMain(() -> {
+            PlaybackView player = getPlayer();
+            return player != null ? player.getPitch() : 1.0f;
+        });
     }
 
     public static void setPitch(float pitch) {
@@ -309,21 +344,31 @@ public class RemoteApiBridge {
     // ---- Format Listing ----
 
     public static JSONArray getVideoFormats() {
-        PlaybackView player = getPlayer();
-        return player != null ? formatListToJson(player.getVideoFormats()) : new JSONArray();
+        return onMain(() -> {
+            PlaybackView player = getPlayer();
+            return player != null ? formatListToJson(player.getVideoFormats()) : new JSONArray();
+        });
     }
 
     public static JSONArray getAudioFormats() {
-        PlaybackView player = getPlayer();
-        return player != null ? formatListToJson(player.getAudioFormats()) : new JSONArray();
+        return onMain(() -> {
+            PlaybackView player = getPlayer();
+            return player != null ? formatListToJson(player.getAudioFormats()) : new JSONArray();
+        });
     }
 
     public static JSONArray getSubtitleFormats() {
-        PlaybackView player = getPlayer();
-        return player != null ? formatListToJson(player.getSubtitleFormats()) : new JSONArray();
+        return onMain(() -> {
+            PlaybackView player = getPlayer();
+            return player != null ? formatListToJson(player.getSubtitleFormats()) : new JSONArray();
+        });
     }
 
     public static JSONObject getSelectedTracks() {
+        return onMain(RemoteApiBridge::getSelectedTracksOnMain);
+    }
+
+    private static JSONObject getSelectedTracksOnMain() {
         PlaybackView player = getPlayer();
         if (player == null) {
             return new JSONObject();
@@ -377,8 +422,10 @@ public class RemoteApiBridge {
     // ---- Video Transform ----
 
     public static int getResizeMode() {
-        PlaybackView player = getPlayer();
-        return player != null ? player.getResizeMode() : 0;
+        return onMain(() -> {
+            PlaybackView player = getPlayer();
+            return player != null ? player.getResizeMode() : 0;
+        });
     }
 
     public static void setResizeMode(int mode) {
@@ -428,35 +475,45 @@ public class RemoteApiBridge {
         });
     }
 
-    public static void notifySuggestionsUpdated() {
-        RemoteApiServer server = RemoteApiServer.getInstance();
-        if (server != null) {
-            try {
-                JSONObject data = new JSONObject();
-                data.put("suggestions_count", countSuggestions(getPlayer()));
-                server.broadcastEvent("suggestions_updated", data);
-            } catch (JSONException e) {
-                // JSON construction over constant keys can't fail.
-            }
+    private static void putSuggestionsState(JSONObject state, Video current) throws JSONException {
+        UpNext suggestions = UpNext.read(sPresenter);
+        // Compare immutable values. DeArrow can change visible titles or thumbnails
+        // in place without replacing the Video objects or changing their IDs.
+        List<String> key = new ArrayList<>(4 + suggestions.size() * 3);
+        key.add(current != null ? current.videoId : null);
+        key.add(suggestions.next != null ? suggestions.next.videoId : null);
+        key.add(suggestions.next != null ? suggestions.next.getTitleFull() : null);
+        key.add(suggestions.next != null ? bestThumbnail(suggestions.next) : null);
+        for (Video card : suggestions.items()) {
+            key.add(card.videoId);
+            key.add(cardTitle(card));
+            key.add(bestThumbnail(card));
+        }
+        if (!sLastSuggestionKey.equals(key)) {
+            sLastSuggestionKey = key;
+            sSuggestionsGeneration++;
+        }
+        state.put("suggestions_count", suggestions.size());
+        state.put("suggestions_generation", sSuggestionsGeneration);
+        if (suggestions.next != null) {
+            state.put("next_video", videoToJson(suggestions.next));
         }
     }
 
     // ---- Content ----
 
-    public static void openVideo(String url, String videoId, Long positionMs, String playlistId, Integer playlistIndex) {
-        final String resolvedId = (videoId == null && url != null) ? extractVideoIdFromUrl(url) : videoId;
+    public static boolean openVideo(String url, String videoId, Long positionMs, String playlistId, Integer playlistIndex) {
+        final String resolvedId = TextUtils.isEmpty(videoId) ? extractVideoIdFromUrl(url) : videoId;
+        if (resolvedId == null || !resolvedId.matches("[A-Za-z0-9_-]{11}")) {
+            return false;
+        }
         // No explicit playlist id, but the url may carry one (?list=...) — resolve it.
         final String resolvedPlaylistId = (playlistId == null || playlistId.isEmpty()) && url != null
                 ? extractPlaylistIdFromUrl(url) : playlistId;
-        runOnMainThread(() -> {
+        return onMain(() -> {
             if (sPresenter == null) {
-                return;
+                throw new IllegalStateException("Player not available");
             }
-
-            if (resolvedId == null) {
-                return;
-            }
-
             Video video = Video.from(resolvedId);
 
             if (resolvedPlaylistId != null && !resolvedPlaylistId.isEmpty()) {
@@ -473,54 +530,29 @@ public class RemoteApiBridge {
 
             video.isRemote = true;
             sPresenter.openVideo(video);
+            return true;
         });
     }
 
     public static JSONArray getSuggestions() {
-        // SmartTube's own "Up Next": the player's loaded suggestion rows for the current video (populated
-        // by SuggestionsController.loadSuggestions() from cached metadata, in a stable order) — reliable
-        // and consistent across calls, no fresh network fetch.
-        JSONArray result = new JSONArray();
-        Set<String> seen = new HashSet<>();
-        Video current = Playlist.instance().getCurrent();
-
-        // Exclude the current video's OWN group. SuggestionsController.appendSectionPlaylistIfNeeded()
-        // adds that group as a suggestion row ("section playlist"); when the video was reached via
-        // autoplay/Home, that group IS the Home/recommended feed — the "Up Next mixed with home
-        // recommended" bug. Pre-seeding `seen` with the group's ids makes the loop skip them, leaving
-        // only the video's actual related suggestions.
-        if (current != null && current.getGroup() != null) {
-            VideoGroup ownGroup = current.getGroup();
-            if (ownGroup.getVideos() != null) {
-                for (Video v : ownGroup.getVideos()) {
-                    if (v.videoId != null) {
-                        seen.add(v.videoId);
-                    }
-                }
-            }
-        }
-
-        forEachSuggestion(getPlayer(), video -> {
-            if (video.videoId != null && seen.add(video.videoId)) {
+        return onMain(() -> {
+            JSONArray result = new JSONArray();
+            for (Video item : UpNext.read(sPresenter).items()) {
                 try {
-                    result.put(videoToJson(video));
+                    result.put(cardToJson(item));
                 } catch (JSONException e) {
-                    // skip this video
+                    throw new IllegalStateException("Cannot encode suggestion", e);
                 }
             }
-            return false;
+            return result;
         });
-        return result;
     }
 
-    /**
-     * Chapters of the currently playing video, as parsed from YouTube metadata by
-     * SuggestionsController. Read-only snapshot — safe to call from NanoHTTPD worker
-     * threads (same direct-read style as getSuggestions()); the chapter list field
-     * is volatile and ChapterItems are immutable once parsed. Returns [] when
-     * nothing is playing or the video has no chapters.
-     */
     public static JSONArray getChapters() {
+        return onMain(RemoteApiBridge::getChaptersOnMain);
+    }
+
+    private static JSONArray getChaptersOnMain() {
         JSONArray result = new JSONArray();
 
         if (sPresenter == null) {
@@ -571,134 +603,79 @@ public class RemoteApiBridge {
 
     // ---- Recommended feed (YouTube Home) ----
 
-    private static final Object sRecommendedLock = new Object();
-    private static JSONArray sRecommendedCache;
-    private static long sRecommendedCacheAt;
-    private static final long RECOMMENDED_TTL_MS = 5 * 60 * 1000;
+    private static final HomeRecommendations sHome = new HomeRecommendations();
+    private static final Object sHomeFetchLock = new Object();
 
-    /**
-     * The user's actual Home recommendations — unlike getSuggestions(), which returns
-     * the videos related to what's currently playing. Blocking network call; must be
-     * invoked from a worker thread (NanoHTTPD request threads are fine).
-     */
-    public static JSONArray getRecommended() {
-        synchronized (sRecommendedLock) {
-            if (sRecommendedCache != null && System.currentTimeMillis() - sRecommendedCacheAt < RECOMMENDED_TTL_MS) {
-                return sRecommendedCache;
-            }
-        }
-
-        JSONArray result = new JSONArray();
-        try {
-            MediaGroup group = YouTubeServiceManager.instance().getContentService().getRecommended();
-            if (group != null && group.getMediaItems() != null) {
-                for (MediaItem item : group.getMediaItems()) {
-                    if (item.getVideoId() == null) {
-                        continue;
-                    }
-                    result.put(mediaItemToJson(item));
-                }
-            }
-        } catch (Exception e) {
-            // Network/parse failure — return whatever we collected (possibly empty).
-        }
-
-        if (result.length() > 0) {
-            synchronized (sRecommendedLock) {
-                sRecommendedCache = result;
-                sRecommendedCacheAt = System.currentTimeMillis();
-            }
-        }
-        return result;
+    public static void recordHomeRow(Context context, VideoGroup row) {
+        sHome.observe(context);
+        sHome.recordRow(row);
     }
 
-    /**
-     * Play a suggestion by video ID — robust against the list refreshing between
-     * the client fetching it and the user clicking (indexes go stale, IDs don't).
-     * Prefers the player's own suggestion Video object so playback keeps its
-     * metadata/context; falls back to opening the bare ID.
-     */
-    public static void playSuggestionById(String videoId) {
-        runOnMainThread(() -> {
-            if (videoId == null || sPresenter == null) {
-                return;
-            }
+    public static void recordHomeContinuation(VideoGroup row) {
+        sHome.recordContinuation(row);
+    }
 
-            boolean[] found = {false};
-            forEachSuggestion(getPlayer(), video -> {
-                if (videoId.equals(video.videoId)) {
-                    video.pendingPosMs = 0;
-                    sPresenter.openVideo(video);
-                    found[0] = true;
-                    return true;
-                }
-                return false;
+    /** Called on the HTTP worker. Only workers take this lock, never the TV's UI thread. */
+    public static JSONArray getRecommended(Context context) {
+        synchronized (sHomeFetchLock) {
+            long revision = onMain(() -> {
+                sHome.observe(context);
+                return sHome.revision();
             });
-
-            if (!found[0]) {
-                Video video = Video.from(videoId);
-                video.isRemote = true;
-                sPresenter.openVideo(video);
+            JSONArray cached = onMain(() -> sHome.cached(context));
+            if (cached != null) {
+                return cached;
             }
+
+            // getRecommended() in MediaServiceCore only returns row zero. getHome()
+            // resolves nested shelves and lets us skip empty and non-video rows.
+            List<MediaGroup> groups;
+            try {
+                groups = YouTubeServiceManager.instance().getContentService().getHome();
+            } catch (RuntimeException e) {
+                Log.e("RemoteApiBridge", "Home recommendations failed: %s", e.getMessage());
+                throw new IllegalStateException("Home recommendations unavailable", e);
+            }
+            if (groups == null) {
+                throw new IllegalStateException("Home recommendations unavailable");
+            }
+            return onMain(() -> sHome.accept(context, revision, groups));
+        }
+    }
+
+    public static boolean playSuggestionById(String videoId) {
+        return onMain(() -> {
+            if (sPresenter == null || videoId == null) {
+                return false;
+            }
+            UpNext suggestions = UpNext.read(sPresenter);
+            Video item = suggestions.get(videoId);
+            if (item != null) {
+                return playSuggestion(item);
+            }
+            if (suggestions.next != null && videoId.equals(suggestions.next.videoId)) {
+                return playSuggestion(suggestions.next);
+            }
+            // An ID is still unambiguous if the client fetched a previous list.
+            Video video = Video.from(videoId);
+            video.isRemote = true;
+            sPresenter.openVideo(video);
+            return true;
         });
     }
 
-    public static void playSuggestion(int index) {
-        withPlayerOnMain(player -> {
-            int[] currentIndex = {0};
-            forEachSuggestion(player, video -> {
-                if (currentIndex[0] == index) {
-                    video.pendingPosMs = 0;
-                    sPresenter.openVideo(video);
-                    return true;
-                }
-                currentIndex[0]++;
-                return false;
-            });
-        });
+    public static boolean playSuggestion(int index) {
+        return onMain(() -> playSuggestion(UpNext.read(sPresenter).get(index)));
     }
 
-    @FunctionalInterface
-    private interface SuggestionVisitor {
-        /** Return true to stop iterating. */
-        boolean visit(Video video);
-    }
-
-    // Walk every playable suggestion video across all groups for the given player,
-    // hiding the indexed-group scan and the null-group termination. No-op if player
-    // is null. Stops early once the visitor returns true.
-    private static void forEachSuggestion(PlaybackView player, SuggestionVisitor visitor) {
-        if (player == null) {
-            return;
+    private static boolean playSuggestion(Video item) {
+        if (item == null) {
+            return false;
         }
-        for (int i = 0; i < MAX_SUGGESTION_GROUPS; i++) {
-            VideoGroup group = player.getSuggestionsByIndex(i);
-            if (group == null) {
-                break;
-            }
-            for (Video video : group.getVideos()) {
-                if (video.hasVideo() && visitor.visit(video)) {
-                    return;
-                }
-            }
-        }
-    }
-
-    // Total number of items across all suggestion groups (counts group sizes, not
-    // filtered by hasVideo — mirrors what the player's grid shows).
-    private static int countSuggestions(PlaybackView player) {
-        if (player == null) {
-            return 0;
-        }
-        int count = 0;
-        for (int i = 0; i < MAX_SUGGESTION_GROUPS; i++) {
-            VideoGroup group = player.getSuggestionsByIndex(i);
-            if (group == null) {
-                break;
-            }
-            count += group.getSize();
-        }
-        return count;
+        item.pendingPosMs = 0;
+        // Use the TV click path: save the current position and retain queue/playlist context.
+        sPresenter.onSuggestionItemClicked(item);
+        return true;
     }
 
     // ---- Subtitles ----
@@ -713,8 +690,10 @@ public class RemoteApiBridge {
     }
 
     public static boolean areSubtitlesOn() {
-        PlaybackView player = getPlayer();
-        return player != null && isSubtitleButtonOn(player);
+        return onMain(() -> {
+            PlaybackView player = getPlayer();
+            return player != null && isSubtitleButtonOn(player);
+        });
     }
 
     private static boolean isSubtitleButtonOn(PlaybackView player) {
@@ -738,8 +717,10 @@ public class RemoteApiBridge {
     }
 
     public static boolean isMuted() {
-        PlaybackView player = getPlayer();
-        return player != null && player.getVolume() == 0f;
+        return onMain(() -> {
+            PlaybackView player = getPlayer();
+            return player != null && player.getVolume() == 0f;
+        });
     }
 
     // ---- Picture-in-Picture ----
@@ -768,8 +749,10 @@ public class RemoteApiBridge {
     }
 
     public static boolean isPipActive() {
-        PlaybackView player = getPlayer();
-        return player != null && player.isInPIPMode();
+        return onMain(() -> {
+            PlaybackView player = getPlayer();
+            return player != null && player.isInPIPMode();
+        });
     }
 
     // ---- Search ----
@@ -829,6 +812,10 @@ public class RemoteApiBridge {
     // ---- Queue Management ----
 
     public static JSONArray getQueue() {
+        return onMain(RemoteApiBridge::getQueueOnMain);
+    }
+
+    private static JSONArray getQueueOnMain() {
         Playlist playlist = Playlist.instance();
         List<Video> all = playlist.getAll();
         Video current = playlist.getCurrent();
@@ -848,31 +835,60 @@ public class RemoteApiBridge {
         return result;
     }
 
-    public static void addToQueue(String videoId) {
+    private static void editQueue(Runnable action) {
         runOnMainThread(() -> {
-            if (videoId == null) {
+            action.run();
+            if (getPlayer() != null) {
+                SuggestionsController controller = sPresenter.getController(SuggestionsController.class);
+                if (controller != null) {
+                    controller.refreshNextTitle();
+                }
+            }
+        });
+    }
+
+    private static Playlist queueForInsertion() {
+        Playlist playlist = Playlist.instance();
+        // A clear during playback drops the cursor. Anchor new entries to the
+        // playing video so the very first "play next" can actually be reached.
+        PlaybackView player = getPlayer();
+        if (playlist.getCurrent() == null && player != null && player.isEngineInitialized()) {
+            playlist.setCurrent(sPresenter.getVideo());
+        }
+        return playlist;
+    }
+
+    private static void enqueue(String videoId, boolean next) {
+        if (TextUtils.isEmpty(videoId)) {
+            return;
+        }
+        editQueue(() -> {
+            Playlist playlist = queueForInsertion();
+            if (playlist.getCurrent() != null && videoId.equals(playlist.getCurrent().videoId)) {
                 return;
             }
-            Video video = Video.from(videoId);
+            Video card = UpNext.read(sPresenter).get(videoId);
+            Video video = card != null ? card.copyForQueue() : Video.from(videoId);
             video.isRemote = true;
-            Playlist.instance().add(video);
+            if (next) {
+                playlist.next(video);
+            } else {
+                playlist.add(video);
+            }
         });
+    }
+
+    public static void addToQueue(String videoId) {
+        enqueue(videoId, false);
     }
 
     public static void playNext(String videoId) {
-        runOnMainThread(() -> {
-            if (videoId == null) {
-                return;
-            }
-            Video video = Video.from(videoId);
-            video.isRemote = true;
-            Playlist.instance().next(video);
-        });
+        enqueue(videoId, true);
     }
 
     public static void removeFromQueue(String videoId) {
-        runOnMainThread(() -> {
-            if (videoId == null) {
+        editQueue(() -> {
+            if (TextUtils.isEmpty(videoId)) {
                 return;
             }
             Playlist playlist = Playlist.instance();
@@ -886,15 +902,15 @@ public class RemoteApiBridge {
     }
 
     public static void clearQueue() {
-        runOnMainThread(() -> Playlist.instance().clear());
+        editQueue(() -> Playlist.instance().clear());
     }
 
     public static void shuffleQueue() {
-        runOnMainThread(() -> Playlist.instance().shuffle());
+        editQueue(() -> Playlist.instance().shuffle());
     }
 
     public static void moveQueueItem(int from, int to) {
-        runOnMainThread(() -> Playlist.instance().move(from, to));
+        editQueue(() -> Playlist.instance().move(from, to));
     }
 
     /**
@@ -931,8 +947,8 @@ public class RemoteApiBridge {
             return;
         }
 
-        runOnMainThread(() -> {
-            Playlist playlist = Playlist.instance();
+        editQueue(() -> {
+            Playlist playlist = queueForInsertion();
             for (Video video : videos) {
                 playlist.add(video);
             }
@@ -944,6 +960,10 @@ public class RemoteApiBridge {
             PlaybackView player = getPlayer();
             if (sPresenter != null && (player == null || !player.containsMedia())) {
                 Video current = playlist.getCurrent();
+                if (current == null && !playlist.getAll().isEmpty()) {
+                    current = playlist.getAll().get(0);
+                    playlist.setCurrent(current);
+                }
                 if (current != null) {
                     current.isRemote = true;
                     sPresenter.openVideo(current);
@@ -1075,15 +1095,24 @@ public class RemoteApiBridge {
 
     // The fields shared by every video-list endpoint (suggestions, queue, player
     // state). Callers add their own extras (index/is_current, channel_id, …).
+    private static String cardTitle(Video video) {
+        // The card presenter prefers the original title (or the DeArrow replacement).
+        return !TextUtils.isEmpty(video.getTitle()) ? video.getTitle() : video.getTitleFull();
+    }
+
+    static JSONObject cardToJson(Video video) throws JSONException {
+        return videoToJson(video, cardTitle(video));
+    }
+
     private static JSONObject videoToJson(Video video) throws JSONException {
+        // Bare-ID playback may only have a metadata title.
+        return videoToJson(video, video.getTitleFull());
+    }
+
+    private static JSONObject videoToJson(Video video, String title) throws JSONException {
         JSONObject json = new JSONObject();
         json.put("video_id", video.videoId);
-        // Use getTitleFull(), not getTitle(): a video opened by bare id (search → play, remote
-        // API) has a null `title` field — only `metadataTitle` gets populated once metadata loads
-        // (author/channel/duration do too, which is why those show but the title was missing).
-        // getTitle() ignores metadataTitle; getTitleFull() falls back to it. Otherwise org.json
-        // drops the null and the client shows "untitled" / "no video loaded".
-        json.put("title", video.getTitleFull());
+        json.put("title", title);
         json.put("author", video.getAuthor());
         json.put("thumbnail_url", bestThumbnail(video));
         json.put("duration_ms", video.getDurationMs());
@@ -1092,7 +1121,7 @@ public class RemoteApiBridge {
     }
 
     // YouTube-API MediaItem → the same wire shape as videoToJson(), used by the
-    // recommended feed and search results. Author falls back to the second title.
+    // search results. Author falls back to the second title.
     private static JSONObject mediaItemToJson(MediaItem item) throws JSONException {
         JSONObject json = new JSONObject();
         json.put("video_id", item.getVideoId());
@@ -1177,7 +1206,7 @@ public class RemoteApiBridge {
             return null;
         }
 
-        if (uri == null) {
+        if (uri == null || !uri.isHierarchical()) {
             return null;
         }
 
@@ -1227,7 +1256,7 @@ public class RemoteApiBridge {
             return null;
         }
 
-        if (uri == null) {
+        if (uri == null || !uri.isHierarchical()) {
             return null;
         }
 

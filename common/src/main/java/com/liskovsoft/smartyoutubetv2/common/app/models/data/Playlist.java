@@ -112,16 +112,10 @@ public class Playlist {
             return;
         }
 
-        boolean isLastElement = !mPlaylist.isEmpty() && video.equals(mPlaylist.get(mPlaylist.size() - 1));
-
+        // Removing a later item never moves the current video. Re-adding the
+        // last item used to advance the cursor even though playback hadn't moved.
         remove(video);
-
         mPlaylist.add(video);
-
-        // Replacing last element? Increase index then.
-        if (isLastElement) {
-            mCurrentIndex++;
-        }
 
         // Video opened from the browser or suggestions.
         // In this case remove all next items.
@@ -138,13 +132,7 @@ public class Playlist {
 
         remove(video);
 
-        int nextIdx = mPlaylist.size() > mCurrentIndex ? mCurrentIndex + 1 : mPlaylist.size() - 1;
-
-        // IndexOutOfBoundsException fix
-        if (nextIdx < 0) {
-            return;
-        }
-
+        int nextIdx = Math.max(0, Math.min(mCurrentIndex + 1, mPlaylist.size()));
         mPlaylist.add(nextIdx, video);
 
         // Video opened from the browser or suggestions.

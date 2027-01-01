@@ -367,8 +367,10 @@ public class VideoStateController extends BasePlayerController {
     }
 
     private void clearStateOfNextVideo() {
-        if (getVideo() != null && getVideo().nextMediaItem != null) {
-            resetPosition(Video.from(getVideo().nextMediaItem));
+        SuggestionsController suggestions = getController(SuggestionsController.class);
+        if (suggestions != null) {
+            // Queue and section selection can supersede the metadata autoplay video.
+            resetPosition(suggestions.peekNext());
         }
     }
 

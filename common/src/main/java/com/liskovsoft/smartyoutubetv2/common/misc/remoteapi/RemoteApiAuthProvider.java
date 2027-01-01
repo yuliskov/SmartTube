@@ -3,8 +3,8 @@ package com.liskovsoft.smartyoutubetv2.common.misc.remoteapi;
 import com.liskovsoft.smartyoutubetv2.common.prefs.RemoteApiData;
 
 import java.security.SecureRandom;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class RemoteApiAuthProvider {
     private static final int PAIRING_CODE_LENGTH = 6;
@@ -19,17 +19,25 @@ public class RemoteApiAuthProvider {
 
     private final RemoteApiData mApiData;
     private final SecureRandom mSecureRandom;
-    // Accessed concurrently from NanoHTTPD request threads, so use a concurrent map.
+    // Verification and rate-limit checks are synchronized across HTTP request threads.
     // The value holds a 64-bit timestamp, so it must be long[] (an int can't hold currentTimeMillis()).
     private final Map<String, long[]> mFailedAttempts;
 
     public RemoteApiAuthProvider(RemoteApiData apiData) {
         mApiData = apiData;
         mSecureRandom = new SecureRandom();
-        mFailedAttempts = new ConcurrentHashMap<>();
+        mFailedAttempts = new HashMap<>();
     }
 
-    public String generatePairingCode() {
+    public String getOrCreatePairingCode() {
+        // Settings and the HTTP server have separate providers sharing the same preferences.
+        synchronized (mApiData) {
+            String code = mApiData.getPairingCode();
+            return mApiData.isPairingCodeValid(code) ? code : generatePairingCode();
+        }
+    }
+
+    private String generatePairingCode() {
         StringBuilder codeBuilder = new StringBuilder();
 
         for (int i = 0; i < PAIRING_CODE_LENGTH; i++) {
@@ -49,9 +57,13 @@ public class RemoteApiAuthProvider {
         return code;
     }
 
-    public String verifyPairingCode(String code, String clientIp) {
+    public synchronized String verifyPairingCode(String code, String clientIp) {
         if (!checkRateLimit(clientIp)) {
             return null;
+        }
+
+        if (code != null && code.matches("[0-9]{6}")) {
+            code = code.substring(0, 3) + " " + code.substring(3);
         }
 
         // Atomically validate AND invalidate the code: a second concurrent verify with
@@ -74,7 +86,7 @@ public class RemoteApiAuthProvider {
     }
 
     /** True when the client has exceeded the pairing rate limit and should be told to back off. */
-    public boolean isRateLimited(String clientIp) {
+    public synchronized boolean isRateLimited(String clientIp) {
         return !checkRateLimit(clientIp);
     }
 

@@ -14,7 +14,8 @@ public interface PlayerUI {
     void updateSuggestions(VideoGroup group);
     void removeSuggestions(VideoGroup group);
     int getSuggestionsIndex(VideoGroup group);
-    VideoGroup getSuggestionsByIndex(int index);
+    /** Current adapter items in display order. Player thread only. Null after the last row. */
+    List<Video> getSuggestionRow(int index);
     void focusSuggestedItem(int index);
     void focusSuggestedItem(Video video);
     void resetSuggestedPosition();

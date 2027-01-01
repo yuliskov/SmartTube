@@ -40,6 +40,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.AppDataSourceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.BrowseProcessorManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager.AccountChangeListener;
+import com.liskovsoft.smartyoutubetv2.common.misc.remoteapi.RemoteApiBridge;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AccountsData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
@@ -745,6 +746,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                 }
 
                                 VideoGroup videoGroup = VideoGroup.from(mediaGroup, section, groupIndex.incrementAndGet());
+                                if (section.getId() == MediaGroup.TYPE_HOME) {
+                                    RemoteApiBridge.recordHomeRow(getContext(), videoGroup);
+                                }
 
                                 if (TextUtils.isEmpty(videoGroup.getTitle())) {
                                     videoGroup.setTitle(getContext().getString(R.string.suggestions));
@@ -859,6 +863,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                             getView().showProgressBar(false);
 
                             VideoGroup videoGroup = VideoGroup.from(group, continueGroup);
+                            if (videoGroup.getSection() != null && videoGroup.getSection().getId() == MediaGroup.TYPE_HOME) {
+                                RemoteApiBridge.recordHomeContinuation(videoGroup);
+                            }
                             getView().updateSection(videoGroup);
                             mBrowseProcessor.process(videoGroup);
 
@@ -1027,7 +1034,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
-        Helpers.removeIf(mediaGroups, value -> Helpers.containsAny(
+        Helpers.removeIf(mediaGroups, value -> value == null || isHiddenHomeRow(getContext(), value));
+    }
+
+    public static boolean isHiddenHomeRow(Context context, MediaGroup value) {
+        return Helpers.containsAny(
                 value.getTitle(),
                 "Primetime", // Free movies and shows row
                 "News", // Top news
@@ -1038,10 +1049,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 "FORMULA 1" // Sports (FORMULA 1 BRITISH GRAND PRIX)
         ) || Helpers.equalsAny(
                 value.getTitle(),
-                //getContext().getString(R.string.news_row_name),
-                getContext().getString(R.string.breaking_news_row_name),
-                getContext().getString(R.string.covid_news_row_name)
-        ));
+                //context.getString(R.string.news_row_name),
+                context.getString(R.string.breaking_news_row_name),
+                context.getString(R.string.covid_news_row_name)
+        );
     }
 
     private int moveToTopIfNeeded(MediaGroup mediaGroup) {
