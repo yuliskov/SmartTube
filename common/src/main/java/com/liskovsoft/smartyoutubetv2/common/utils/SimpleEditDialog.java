@@ -25,7 +25,7 @@ public class SimpleEditDialog {
     }
 
     public static void show(Context context, String dialogTitle, String dialogHint, String defaultValue, OnChange onChange, Runnable onDismiss) {
-        show(context, dialogTitle, dialogHint, defaultValue, onChange, onDismiss, false);
+        show(context, dialogTitle, dialogHint, defaultValue, onChange, onDismiss, InputType.TYPE_NULL);
     }
 
     public static void showPassword(Context context, String dialogTitle, String defaultValue, OnChange onChange) {
@@ -33,17 +33,31 @@ public class SimpleEditDialog {
     }
 
     public static void showPassword(Context context, String dialogTitle, String defaultValue, OnChange onChange, Runnable onDismiss) {
-        show(context, dialogTitle, dialogTitle, defaultValue, onChange, onDismiss, true);
+        show(context, dialogTitle, dialogTitle, defaultValue, onChange, onDismiss, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
     }
 
-    private static void show(Context context, String dialogTitle, String dialogHint, String defaultValue, OnChange onChange, Runnable onDismiss, boolean isPassword) {
+    public static void checkPassword(Context context, String dialogTitle, String password, OnChange onChange) {
+        checkPassword(context, dialogTitle, password, onChange, null);
+    }
+
+    /**
+     * Asks for an already saved password. An all digits one gets the number pad.
+     */
+    public static void checkPassword(Context context, String dialogTitle, String password, OnChange onChange, Runnable onDismiss) {
+        int inputType = password.matches("[0-9]+") ?
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD :
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        show(context, dialogTitle, dialogTitle, null, onChange, onDismiss, inputType);
+    }
+
+    private static void show(Context context, String dialogTitle, String dialogHint, String defaultValue, OnChange onChange, Runnable onDismiss, int inputType) {
         AlertDialog.Builder builder = new AlertDialog.Builder(context, R.style.AppDialog);
         LayoutInflater inflater = LayoutInflater.from(context);
         View contentView = inflater.inflate(R.layout.simple_edit_dialog, null);
 
         EditText editField = contentView.findViewById(R.id.simple_edit_value);
-        if (isPassword) {
-            editField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        if (inputType != InputType.TYPE_NULL) {
+            editField.setInputType(inputType);
         }
         KeyHelpers.fixShowKeyboard(editField);
 

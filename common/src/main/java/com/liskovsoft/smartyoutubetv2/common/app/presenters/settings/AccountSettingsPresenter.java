@@ -215,10 +215,10 @@ public class AccountSettingsPresenter extends BasePresenter<Void> {
         }
 
         settingsPresenter.closeDialog();
-        SimpleEditDialog.showPassword(
+        SimpleEditDialog.checkPassword(
                 getContext(),
                 getContext().getString(R.string.enter_account_password),
-                null,
+                password,
                 newValue -> {
                     if (Utils.passwordMatch(password, newValue)) {
                         AccountsData.instance(getContext()).setAccountPassword(null);
@@ -237,10 +237,10 @@ public class AccountSettingsPresenter extends BasePresenter<Void> {
             return;
         }
 
-        SimpleEditDialog.showPassword(
+        SimpleEditDialog.checkPassword(
                 getContext(),
                 getContext().getString(R.string.enter_account_password),
-                null,
+                password,
                 newValue -> {
                     if (Utils.passwordMatch(password, newValue)) {
                         AccountsData.instance(getContext()).setPasswordAccepted(true);
