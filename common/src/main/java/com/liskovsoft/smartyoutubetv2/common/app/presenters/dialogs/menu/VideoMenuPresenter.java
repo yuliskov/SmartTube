@@ -30,6 +30,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu.provide
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelUploadsView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
+import com.liskovsoft.smartyoutubetv2.common.misc.PlaylistState;
 import com.liskovsoft.smartyoutubetv2.common.misc.StreamReminderService;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
@@ -164,7 +165,8 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     private void bootstrapPrepareAndShowDialogSigned() {
         mPlaylistInfos = null;
         RxHelper.disposeActions(mPlaylistsInfoAction);
-        if (isAddToRecentPlaylistButtonEnabled()) {
+        String lastPlaylistId = GeneralData.instance(getContext()).getLastPlaylistId();
+        if (isAddToRecentPlaylistButtonEnabled() && !PlaylistState.isKnown(mVideo, lastPlaylistId)) {
             mPlaylistsInfoAction = mMediaItemService.getPlaylistsInfoObserve(mVideo.videoId)
                     .subscribe(
                             videoPlaylistInfos -> {
@@ -274,18 +276,20 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     }
 
     private void appendSimpleAddToRecentPlaylistButton(String playlistId, String playlistTitle) {
-        if (mPlaylistInfos == null) {
+        if (mPlaylistInfos == null && !PlaylistState.isKnown(mVideo, playlistId)) {
             return;
         }
 
         boolean isSelected = false;
-        for (PlaylistInfo playlistInfo : mPlaylistInfos) {
-            if (playlistInfo.getPlaylistId().equals(playlistId)) {
-                isSelected = playlistInfo.isSelected();
-                break;
+        if (mPlaylistInfos != null) {
+            for (PlaylistInfo playlistInfo : mPlaylistInfos) {
+                if (playlistInfo.getPlaylistId().equals(playlistId)) {
+                    isSelected = playlistInfo.isSelected();
+                    break;
+                }
             }
         }
-        boolean add = !isSelected;
+        boolean add = !PlaylistState.contains(mVideo, playlistId, isSelected);
         mDialogPresenter.appendSingleButton(
                 UiOptionItem.from(getContext().getString(
                         add ? R.string.dialog_add_to : R.string.dialog_remove_from, playlistTitle),
@@ -933,11 +937,16 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
 
     private void addRemoveFromPlaylist(String playlistId, String playlistTitle, boolean add) {
         RxHelper.disposeActions(mAddToPlaylistAction);
+        Video video = mVideo;
+        PlaylistState.onEdit(video, playlistId, add);
         if (add) {
             Observable<Void> editObserve = mVideo.mediaItem != null ?
                     mMediaItemService.addToPlaylistObserve(playlistId, mVideo.mediaItem) : mMediaItemService.addToPlaylistObserve(playlistId, mVideo.videoId);
             // Handle error: Maximum playlist size exceeded (> 5000 items)
-            mAddToPlaylistAction = RxHelper.execute(editObserve, error -> MessageHelpers.showLongMessage(getContext(), error.getMessage()));
+            mAddToPlaylistAction = RxHelper.execute(editObserve, error -> {
+                PlaylistState.onEditFailed(video, playlistId);
+                MessageHelpers.showLongMessage(getContext(), error.getMessage());
+            });
             mDialogPresenter.closeDialog();
             MessageHelpers.showMessage(getContext(),
                     getContext().getString(R.string.added_to, playlistTitle));
@@ -947,7 +956,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                 mCallback.onItemAction(mVideo, VideoMenuCallback.ACTION_REMOVE_FROM_PLAYLIST);
             }
             Observable<Void> editObserve = mMediaItemService.removeFromPlaylistObserve(playlistId, mVideo.videoId);
-            mAddToPlaylistAction = RxHelper.execute(editObserve);
+            mAddToPlaylistAction = RxHelper.execute(editObserve, error -> PlaylistState.onEditFailed(video, playlistId));
             mDialogPresenter.closeDialog();
             MessageHelpers.showMessage(getContext(),
                     getContext().getString(R.string.removed_from, playlistTitle));
