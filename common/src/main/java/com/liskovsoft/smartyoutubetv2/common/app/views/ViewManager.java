@@ -152,6 +152,12 @@ public class ViewManager {
                 try {
                     Log.d(TAG, "Launching parent activity: " + parentActivity.getSimpleName());
                     Intent intent = new Intent(activity, parentActivity);
+                    // With singleTop, the parent may already be below this activity.
+                    // Reuse that instance in the split pane instead of creating another.
+                    if (android.os.Build.VERSION.SDK_INT >= 24 && activity.isInMultiWindowMode()
+                            && !activity.isInPictureInPictureMode()) {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                    }
 
                     safeStartActivity(activity, intent);
                 } catch (ActivityNotFoundException e) {
