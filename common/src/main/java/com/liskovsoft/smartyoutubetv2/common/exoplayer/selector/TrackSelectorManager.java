@@ -18,6 +18,7 @@ import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.AudioTrack;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.MediaTrack;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.SubtitleTrack;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.VideoTrack;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.selector.RestoreTrackSelector;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.selector.RestoreTrackSelector.TrackSelectorCallback;
@@ -468,6 +469,14 @@ public class TrackSelectorManager implements TrackSelectorCallback {
 
         Renderer renderer = mRenderers[originTrack.rendererIndex];
 
+        if (originTrack.isVideoLanguage && originTrack.format != null && renderer != null) {
+            MediaTrack videoLanguageTrack = findVideoLanguageSubtitle(renderer.mediaTracks);
+            if (videoLanguageTrack != null) {
+                Log.d(TAG, "findBestMatch: Found in the video language: " + videoLanguageTrack.format);
+                return videoLanguageTrack;
+            }
+        }
+
         MediaTrack result = createAutoSelection(originTrack.rendererIndex);
 
         if (originTrack.format != null) { // not auto selection
@@ -558,6 +567,73 @@ public class TrackSelectorManager implements TrackSelectorCallback {
         Log.d(TAG, "findBestMatch: Found: " + result.format);
 
         return result;
+    }
+
+    /**
+     * Subtitles in the spoken language of the video: creator's subs if any, else the auto-generated ones.<br/>
+     * The auto-generated (ASR) track has id "a.&lt;lang&gt;", and auto-translations reuse the id of that track.<br/>
+     * So the ASR id that repeats most is the original one (not an auto-dub transcript), and its first track isn't translated.
+     */
+    static MediaTrack findVideoLanguageSubtitle(MediaTrack[][] mediaTracks) {
+        if (mediaTracks == null) {
+            return null;
+        }
+
+        List<MediaTrack> tracks = new ArrayList<>();
+        Map<String, Integer> asrCounts = new HashMap<>();
+        String asrId = null;
+
+        for (MediaTrack[] group : mediaTracks) {
+            if (group == null) {
+                continue;
+            }
+
+            for (MediaTrack track : group) {
+                if (track == null || track.format == null || track.format.id == null) {
+                    continue;
+                }
+
+                tracks.add(track);
+                String id = track.format.id;
+
+                if (id.startsWith("a.")) {
+                    int count = asrCounts.containsKey(id) ? asrCounts.get(id) + 1 : 1;
+                    asrCounts.put(id, count);
+                    if (asrId == null || count > asrCounts.get(asrId)) {
+                        asrId = id;
+                    }
+                }
+            }
+        }
+
+        if (asrId == null) {
+            return null;
+        }
+
+        String language = subtitleLanguage(asrId);
+        MediaTrack asrTrack = null;
+
+        for (MediaTrack track : tracks) {
+            String id = track.format.id;
+
+            if (!id.startsWith("a.") && language.equals(subtitleLanguage(id)) && !SubtitleTrack.isAuto(track.format.language)) {
+                return track; // creator's subs
+            }
+
+            if (asrTrack == null && id.equals(asrId)) {
+                asrTrack = track;
+            }
+        }
+
+        return asrTrack;
+    }
+
+    /**
+     * "a.en" or ".en-GB.xyz" -> "en"
+     */
+    private static String subtitleLanguage(String vssId) {
+        String[] parts = vssId.split("\\.");
+        return parts.length > 1 ? parts[1].split("-")[0] : "";
     }
 
     private void applyOverride(int rendererIndex) {
