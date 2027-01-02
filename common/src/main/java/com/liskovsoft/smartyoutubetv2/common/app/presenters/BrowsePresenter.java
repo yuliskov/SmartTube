@@ -16,6 +16,7 @@ import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.RestoreHint;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsItem;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -162,6 +163,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         if ((isSubscriptionsSection() && getGeneralData().isRememberSubscriptionsPositionEnabled()) ||
                 (isPinnedSection() && getGeneralData().isRememberPinnedPositionEnabled())) {
+            if (mCurrentVideo != null) {
+                mCurrentVideo.restoreHint = RestoreHint.from(mCurrentVideo);
+            }
+
             getGeneralData().setSelectedItem(mCurrentSection.getId(), mCurrentVideo);
         }
     }

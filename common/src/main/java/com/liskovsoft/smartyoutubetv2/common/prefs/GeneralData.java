@@ -4,11 +4,13 @@ import android.content.Context;
 
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.RestoreHint;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs.ProfileChangeListener;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -656,6 +658,7 @@ public class GeneralData implements ProfileChangeListener {
         mLocalDriveBackupFreqDays = Helpers.parseInt(split, 70, 1);
         //mIsRemapFastForwardToSpeedToggleEnabled = Helpers.parseBoolean(split, 71, false);
         mIsRemapSToSpeedToggleEnabled = Helpers.parseBoolean(split, 72, true);
+        restoreHints(Helpers.parseMap(split, 73, Helpers::parseInt, RestoreHint::fromString));
     }
 
     public void persistNow() {
@@ -681,7 +684,32 @@ public class GeneralData implements ProfileChangeListener {
                 mIsHideWatchedFromNotificationsEnabled, mChangelog, mPlayerExitShortcut, null, mIsFullscreenModeEnabled, null,
                 mIsRememberPinnedPositionEnabled, mSelectedItems, mIsFirstUseTooltipEnabled, mIsDeviceSpecificBackupEnabled, null,
                 null, mSearchExitShortcut, mGDriveBackupFreqDays, mLocalDriveBackupFreqDays, null,
-                mIsRemapSToSpeedToggleEnabled));
+                mIsRemapSToSpeedToggleEnabled, getRestoreHints()));
+    }
+
+    /**
+     * Stored separately to keep the format of the {@link Video}
+     */
+    private Map<Integer, RestoreHint> getRestoreHints() {
+        Map<Integer, RestoreHint> result = new HashMap<>();
+
+        for (Map.Entry<Integer, Video> entry : mSelectedItems.entrySet()) {
+            if (entry.getValue() != null && entry.getValue().restoreHint != null) {
+                result.put(entry.getKey(), entry.getValue().restoreHint);
+            }
+        }
+
+        return result;
+    }
+
+    private void restoreHints(Map<Integer, RestoreHint> hints) {
+        for (Map.Entry<Integer, RestoreHint> entry : hints.entrySet()) {
+            Video item = mSelectedItems.get(entry.getKey());
+
+            if (item != null) {
+                item.restoreHint = entry.getValue();
+            }
+        }
     }
 
     @Override
