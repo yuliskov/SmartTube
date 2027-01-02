@@ -97,9 +97,12 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     public static final long UI_TWEAK_DEFAULT = UI_TWEAK_ROUNDED_CORNERS;
     @SuppressLint("StaticFieldLeak")
     private static MainUIData sInstance;
+    private static final String CARD_MULTILINE_SCROLL_ENABLED = "card_multiline_scroll_enabled";
+
     private final Context mContext;
     private final AppPrefs mPrefs;
     private boolean mIsCardMultilineTitleEnabled;
+    private boolean mIsCardMultilineScrollEnabled;
     private boolean mIsCardMultilineSubtitleEnabled;
     private boolean mIsCardTextAutoScrollEnabled;
     private int mCardTitleLinesNum;
@@ -139,6 +142,15 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         }
 
         return sInstance;
+    }
+
+    public boolean isCardMultilineScrollEnabled() {
+        return mIsCardMultilineScrollEnabled;
+    }
+
+    public void setCardMultilineScrollEnabled(boolean enable) {
+        mIsCardMultilineScrollEnabled = enable;
+        mPrefs.setProfileData(CARD_MULTILINE_SCROLL_ENABLED, String.valueOf(enable));
     }
 
     public boolean isCardMultilineTitleEnabled() {
@@ -491,6 +503,8 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
         mIsUnlocalizedTitlesEnabled = Helpers.parseBoolean(split, 22, false);
         mUiTweaks = Helpers.parseLong(split, 23, UI_TWEAK_DEFAULT);
         mCardSize = Helpers.parseInt(split, 24, CARD_SIZE_MEDIUM);
+        mIsCardMultilineScrollEnabled = Boolean.parseBoolean(
+                mPrefs.getProfileData(CARD_MULTILINE_SCROLL_ENABLED));
 
         int idx = -1;
         for (Long menuItem : MENU_ITEM_DEFAULT_ORDER) {
