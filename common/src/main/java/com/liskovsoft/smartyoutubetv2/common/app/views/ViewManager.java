@@ -39,6 +39,7 @@ public class ViewManager {
     @SuppressLint("StaticFieldLeak")
     private static ViewManager sInstance;
     private final Context mContext;
+    private java.lang.ref.WeakReference<Activity> visiblePane = new java.lang.ref.WeakReference<>(null);
     private final Map<Class<?>, Class<? extends Activity>> mViewMapping;
     private final Map<Class<? extends Activity>, Class<? extends Activity>> mParentMapping;
     private final Stack<Class<? extends Activity>> mActivityStack;
@@ -151,6 +152,12 @@ public class ViewManager {
                 try {
                     Log.d(TAG, "Launching parent activity: " + parentActivity.getSimpleName());
                     Intent intent = new Intent(activity, parentActivity);
+                    // With singleTop, the parent may already be below this activity.
+                    // Reuse that instance in the split pane instead of creating another.
+                    if (android.os.Build.VERSION.SDK_INT >= 24 && activity.isInMultiWindowMode()
+                            && !activity.isInPictureInPictureMode()) {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                    }
 
                     safeStartActivity(activity, intent);
                 } catch (ActivityNotFoundException e) {
@@ -193,6 +200,16 @@ public class ViewManager {
 
         Intent intent = new Intent(mContext, activityClass);
 
+        // Keep internal navigation in the current split pane. Background
+        // launches still require NEW_TASK with the application context.
+        Activity pane = visiblePane.get();
+        if (android.os.Build.VERSION.SDK_INT >= 24 && pane != null && !pane.isFinishing()
+                && !pane.isDestroyed() && pane.isInMultiWindowMode() && !pane.isInPictureInPictureMode()) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            safeStartActivity(pane, intent);
+            return;
+        }
+
         // Fix: Calling startActivity() from outside of an Activity  context requires the FLAG_ACTIVITY_NEW_TASK flag
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
@@ -219,6 +236,7 @@ public class ViewManager {
             return;
         }
 
+        visiblePane = new java.lang.ref.WeakReference<>(activity);
         Class<? extends Activity> activityClass = activity.getClass();
 
         // Open from phone's history fix. Not parent? Make the root then.
@@ -272,6 +290,7 @@ public class ViewManager {
     }
 
     public void removeTop(Activity activity) {
+        if (visiblePane.get() == activity) visiblePane.clear();
         mActivityStack.remove(activity.getClass());
     }
 
