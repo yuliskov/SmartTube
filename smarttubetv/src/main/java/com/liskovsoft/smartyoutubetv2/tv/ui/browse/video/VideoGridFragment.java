@@ -9,6 +9,7 @@ import androidx.leanback.widget.Row;
 import androidx.leanback.widget.RowPresenter;
 import androidx.leanback.widget.VerticalGridPresenter;
 
+import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
@@ -35,6 +36,10 @@ import java.util.List;
 public class VideoGridFragment extends GridFragment implements VideoSection {
     private static final String TAG = VideoGridFragment.class.getSimpleName();
     private static final int RESTORE_MAX_SIZE = 10_000;
+    /**
+     * How many new videos could be added on top since the last visit
+     */
+    private static final int RESTORE_MAX_SHIFT = 300;
     private VideoGroupObjectAdapter mGridAdapter;
     private final List<VideoGroup> mPendingUpdates = new ArrayList<>();
     private UriBackgroundManager mBackgroundManager;
@@ -198,8 +203,13 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
     private void restorePosition() {
         setPosition(mSelectedItemIndex);
         selectItem(mSelectedItem);
+        selectNextItem();
 
-        if ((mSelectedItemIndex == -1 && mSelectedItem == null) || mGridAdapter == null || mGridAdapter.size() > RESTORE_MAX_SIZE) {
+        if (!isRestoring() || mGridAdapter == null || mGridAdapter.size() > getRestoreMaxSize()) {
+            if (mSelectedItem != null) {
+                Log.d(TAG, "restorePosition: video %s not found", mSelectedItem.videoId);
+            }
+
             stopRestore();
             return;
         }
@@ -220,6 +230,43 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
 
         // Run after all rx handlers
         Utils.post(mShowLoading);
+    }
+
+    private boolean isRestoring() {
+        return mSelectedItemIndex != -1 || mSelectedItem != null;
+    }
+
+    /**
+     * The section may be endless (e.g. Subscriptions). Don't load all of it because of the one missing video.
+     */
+    private int getRestoreMaxSize() {
+        if (mSelectedItem == null) {
+            return RESTORE_MAX_SIZE;
+        }
+
+        int position = mSelectedItem.restoreHint != null ? mSelectedItem.restoreHint.getPosition() : 0;
+
+        return Math.min(position + RESTORE_MAX_SHIFT, RESTORE_MAX_SIZE);
+    }
+
+    /**
+     * The selected video isn't there but the videos that were below it are. Select the closest one.
+     */
+    private void selectNextItem() {
+        if (mSelectedItem == null || mSelectedItem.restoreHint == null || mGridAdapter == null) {
+            return;
+        }
+
+        for (String videoId : mSelectedItem.restoreHint.getNextVideoIds()) {
+            int index = mGridAdapter.indexOfVideoId(videoId);
+
+            if (index != -1) {
+                Log.d(TAG, "restorePosition: video %s not found, selecting the next one %s", mSelectedItem.videoId, videoId);
+                setSelectedPosition(index);
+                mSelectedItem = null;
+                return;
+            }
+        }
     }
 
     private void stopRestore() {
@@ -306,6 +353,11 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
                 mBackgroundManager.setBackgroundFrom((Video) item);
 
                 mMainPresenter.onVideoItemSelected((Video) item);
+
+                // The user is already browsing. Don't move the focus away later.
+                if (isRestoring() && mGridAdapter.indexOf((Video) item) > 0) {
+                    stopRestore();
+                }
 
                 checkScrollEnd((Video) item);
             }

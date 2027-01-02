@@ -161,6 +161,19 @@ public class VideoGroupObjectAdapter extends ObjectAdapter {
         return -1;
     }
 
+    public int indexOfVideoId(String videoId) {
+        int index = -1;
+
+        for (Video video : mVideoItems) {
+            index++;
+            if (Helpers.equals(video.videoId, videoId)) {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
     /**
      * Clear takes some time. Do not call it immediately before the add or you'll get an exception!
      * IndexOutOfBoundsException: Invalid item position... GridLayoutManager.getViewForPosition

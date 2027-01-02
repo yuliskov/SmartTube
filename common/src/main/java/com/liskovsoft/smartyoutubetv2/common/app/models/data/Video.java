@@ -110,6 +110,7 @@ public final class Video {
     private long durationMs = -1;
     private WeakReference<VideoGroup> group; // Memory leak fix. Used to get next page when scrolling.
     public List<NotificationState> notificationStates;
+    public RestoreHint restoreHint; // set on the last selected video of the section
 
     public Video() {
        // NOP
