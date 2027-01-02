@@ -9,8 +9,10 @@ import android.widget.TextView;
 import androidx.leanback.widget.ImageCardView;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.util.ViewUtil;
+import com.liskovsoft.smartyoutubetv2.tv.ui.widgets.marqueetextviewcompat.MarqueeTextViewCompat;
 
 public class ComplexImageCardView extends ImageCardView {
     private ComplexImageView mComplexImageView;
@@ -141,6 +143,10 @@ public class ComplexImageCardView extends ImageCardView {
 
         titleView.setMaxLines(lines);
         titleView.setLines(lines);
+        if (titleView instanceof MarqueeTextViewCompat) {
+            ((MarqueeTextViewCompat) titleView).setMultilineMarqueeEnabled(lines > 1
+                    && MainUIData.instance(getContext()).isCardMultilineScrollEnabled());
+        }
     }
 
     public void setContentLinesNum(int lines) {
